@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Foreground artwork from DovieW/browser-mods assets/icon.png. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background>
+        <shape android:shape="rectangle">
+            <solid android:color="#10141B" />
+        </shape>
+    </background>
+    <foreground android:drawable="@drawable/mods_launcher_art" />
+</adaptive-icon>

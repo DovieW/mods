@@ -1,0 +1,10 @@
+{
+  "schema_version":1,
+  "shared":{
+    "instructions":"Fixture guidance.",
+    "defaults":{"model":"fixture","model_reasoning_effort":"medium","service_tier":"fast","approval_policy":"on-request","default_permissions":":read-only"},
+    "skills":{"chrome-toolkit":"automatic","dovie-android-control":"manual"},
+    "plugins":{}, "plugin_mcp":{}, "mcp":{}
+  },
+  "hosts":{"kubuntu-desktop":{"instructions":"This is the Kubuntu desktop."},"kubuntu-laptop":{"instructions":"This is the Kubuntu IdeaPad."}}
+}

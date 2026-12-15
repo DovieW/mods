@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "mods": [
+    {
+      "id": "dictation",
+      "category": "AI",
+      "description": "Speak, transcribe and edit text in your current keyboard.",
+      "keywords": [
+        "voice",
+        "microphone",
+        "history",
+        "transcription",
+        "speech",
+        "provider",
+        "models",
+        "prompts",
+        "run history",
+        "diagnostics"
+      ]
+    },
+    {
+      "id": "instant-actions",
+      "category": "AI",
+      "description": "Run supported actions from spoken or typed requests.",
+      "keywords": [
+        "intents",
+        "apps",
+        "automation",
+        "permissions",
+        "provider",
+        "models",
+        "shortcuts"
+      ]
+    },
+    {
+      "id": "rotation",
+      "category": "Display",
+      "description": "Choose orientation for individual apps.",
+      "keywords": [
+        "display",
+        "landscape",
+        "portrait"
+      ]
+    },
+    {
+      "id": "screen-time",
+      "category": "Productivity",
+      "description": "Set daily limits for apps and return Home when time runs out.",
+      "keywords": [
+        "Instagram",
+        "timer",
+        "app limits",
+        "digital wellbeing",
+        "focus",
+        "usage",
+        "block",
+        "screen time"
+      ]
+    },
+    {
+      "id": "brightness",
+      "category": "Display",
+      "description": "Switch adaptive brightness from Quick Settings.",
+      "keywords": [
+        "screen",
+        "tile"
+      ]
+    },
+    {
+      "id": "tailscale",
+      "category": "Connectivity",
+      "description": "Schedule VPN reconnection and time exit-node use.",
+      "keywords": [
+        "recovery",
+        "exit node",
+        "vpn",
+        "defer",
+        "pause",
+        "reconnect",
+        "timer"
+      ]
+    },
+    {
+      "id": "recovery",
+      "category": "System",
+      "description": "Restore supported services with explicit access.",
+      "keywords": [
+        "shizuku",
+        "termux",
+        "diagnostics",
+        "permissions",
+        "reboot"
+      ]
+    },
+    {
+      "id": "phone-control",
+      "category": "Devices",
+      "description": "Review and manage supervised remote sessions.",
+      "keywords": [
+        "trust",
+        "support",
+        "access",
+        "permissions"
+      ]
+    },
+    {
+      "id": "obsidian",
+      "category": "Productivity",
+      "description": "Find notes and review vault synchronization.",
+      "keywords": [
+        "vault",
+        "sync",
+        "notes"
+      ]
+    },
+    {
+      "id": "bus-reminder",
+      "category": "Travel",
+      "description": "Get a reminder before your stop.",
+      "keywords": [
+        "travel",
+        "location",
+        "alert",
+        "transit"
+      ]
+    },
+    {
+      "id": "clipboard",
+      "category": "Clipboard",
+      "description": "Manage history, retention and image text recognition.",
+      "keywords": [
+        "copy",
+        "paste",
+        "screenshots",
+        "ocr",
+        "image",
+        "model",
+        "privacy"
+      ]
+    },
+    {
+      "id": "remote-send",
+      "category": "Devices",
+      "description": "Send encrypted text and files, or dictate from Home to the active PC.",
+      "keywords": [
+        "pairing",
+        "paste",
+        "trust",
+        "direct",
+        "relay",
+        "settings",
+        "folders",
+        "clipboard",
+        "home dictation",
+        "follow",
+        "remmina",
+        "rdp",
+        "volume down",
+        "auto send",
+        "devices",
+        "revoke",
+        "history"
+      ]
+    },
+    {
+      "id": "flashlight",
+      "category": "System",
+      "description": "Set a timer to turn the flashlight off.",
+      "keywords": [
+        "torch",
+        "light",
+        "timer"
+      ]
+    },
+    {
+      "id": "headphones",
+      "category": "Audio",
+      "description": "Keep media playback off the speaker.",
+      "keywords": [
+        "bluetooth",
+        "sound",
+        "guard"
+      ]
+    },
+    {
+      "id": "bluetooth-handoff",
+      "category": "Audio",
+      "description": "Move Bluetooth audio between devices.",
+      "keywords": [
+        "switch",
+        "sound",
+        "devices"
+      ]
+    },
+    {
+      "id": "home-wifi-handoff",
+      "category": "Connectivity",
+      "description": "Help a paired computer join home Wi-Fi.",
+      "keywords": [
+        "hotspot",
+        "network",
+        "location",
+        "internet",
+        "connectivity"
+      ]
+    },
+    {
+      "id": "link-opening",
+      "category": "System",
+      "description": "Choose which browser or app opens each site and path.",
+      "keywords": [
+        "links",
+        "open by default",
+        "github",
+        "chrome",
+        "domains",
+        "urls",
+        "rules"
+      ]
+    },
+    {
+      "id": "smart-dnd",
+      "category": "Notifications",
+      "description": "Control Do Not Disturb using local rules.",
+      "keywords": [
+        "silence",
+        "quiet",
+        "mode",
+        "focus",
+        "notifications"
+      ]
+    }
+  ]
+}

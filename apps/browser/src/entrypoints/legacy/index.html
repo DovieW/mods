@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Dovie's Browser Mods</title>
+    <link vite-ignore rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <svg
+      class="icon-definitions"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <symbol id="icon-search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="m16 16 4 4" />
+      </symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24">
+        <path d="M3 7h3m6 0h9M3 17h9m6 0h3" />
+        <circle cx="9" cy="7" r="3" />
+        <circle cx="15" cy="17" r="3" />
+      </symbol>
+      <symbol id="icon-save" viewBox="0 0 24 24">
+        <path d="M5 3h12l4 4v14H3V3h2Zm2 0v7h10V3M7 21v-7h10v7" />
+      </symbol>
+      <symbol id="icon-filter" viewBox="0 0 24 24">
+        <path d="M3 5h18l-7 8v6l-4 2v-8Z" />
+      </symbol>
+      <symbol id="icon-more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </symbol>
+      <symbol id="icon-export" viewBox="0 0 24 24">
+        <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
+      </symbol>
+      <symbol id="icon-import" viewBox="0 0 24 24">
+        <path d="M12 16V4m-4 4 4-4 4 4M4 16v5h16v-5" />
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24">
+        <path d="M7 5v14M17 5v14" />
+      </symbol>
+      <symbol id="icon-volume" viewBox="0 0 24 24">
+        <path
+          d="M11 4 6 8H3v8h3l5 4ZM15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"
+        />
+      </symbol>
+      <symbol id="icon-muted" viewBox="0 0 24 24">
+        <path d="M11 4 6 8H3v8h3l5 4ZM16 9l5 6m0-6-5 6" />
+      </symbol>
+      <symbol id="icon-revoke" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 0 1 8 0v3M3 3l18 18" />
+      </symbol>
+    </svg>
+    <header>
+      <img src="logo48.png" width="28" height="28" alt="" />
+      <h1>Dovie's Browser Mods</h1>
+      <div class="header-actions">
+        <a href="options.html" target="_blank" title="Options">Options</a>
+        <button
+          id="pauseAll"
+          class="icon-button"
+          type="button"
+          title="Pause all media (may request site access)"
+          aria-label="Pause all media"
+        >
+          <svg><use href="#icon-pause" /></svg
+          ><span class="button-label">Pause</span>
+        </button>
+        <button
+          id="manageShortcuts"
+          class="icon-button"
+          type="button"
+          title="Manage keyboard shortcuts"
+          aria-label="Manage keyboard shortcuts"
+        >
+          <svg><use href="#icon-settings" /></svg
+          ><span class="button-label">Edit keys</span>
+        </button>
+      </div>
+    </header>
+    <div id="status" role="status" aria-live="polite" hidden></div>
+    <div id="shortcutView">
+      <div class="search-box">
+        <svg aria-hidden="true"><use href="#icon-search" /></svg
+        ><input
+          id="search"
+          type="search"
+          aria-label="Search shortcuts"
+          placeholder="Search"
+          autocomplete="off"
+        />
+      </div>
+      <section class="memory-section" aria-label="Shortcut memory">
+        <p id="memorySummary" role="status">Loading…</p>
+        <div class="memory-actions">
+          <button
+            id="openSettings"
+            class="icon-button"
+            type="button"
+            aria-controls="tabSettings"
+          >
+            <svg aria-hidden="true"><use href="#icon-settings" /></svg
+            ><span class="button-label">Settings</span>
+          </button>
+          <button
+            id="rememberShortcuts"
+            class="icon-button"
+            type="button"
+            disabled
+            title="Remember current shortcuts"
+            aria-label="Remember current shortcuts"
+          >
+            <svg><use href="#icon-save" /></svg
+            ><span class="button-label">Save</span>
+          </button>
+          <label
+            class="icon-button filter-button"
+            title="Show missing or changed only"
+            ><input
+              id="onlyDifferences"
+              type="checkbox"
+              aria-label="Show missing or changed only"
+            /><svg aria-hidden="true"><use href="#icon-filter" /></svg
+            ><span class="button-label">Changes</span></label
+          >
+          <button
+            id="moreTools"
+            class="icon-button"
+            type="button"
+            title="Backup options"
+            aria-label="Backup options"
+            aria-expanded="false"
+            aria-controls="backupTools"
+          >
+            <svg><use href="#icon-more" /></svg
+            ><span class="button-label">Backup</span>
+          </button>
+        </div>
+      </section>
+      <div id="backupTools" hidden>
+        <label id="snapshotLabel" class="sr-only" for="snapshotPlatform" hidden
+          >Saved platform</label
+        >
+        <select
+          id="snapshotPlatform"
+          aria-label="Saved platform"
+          hidden
+        ></select>
+        <button
+          id="exportShortcuts"
+          class="icon-button"
+          type="button"
+          disabled
+          title="Export shortcut backup"
+          aria-label="Export shortcut backup"
+        >
+          <svg><use href="#icon-export" /></svg
+          ><span class="button-label">Export</span>
+        </button>
+        <button
+          id="importShortcuts"
+          class="icon-button"
+          type="button"
+          disabled
+          title="Import shortcut backup"
+          aria-label="Import shortcut backup"
+        >
+          <svg><use href="#icon-import" /></svg
+          ><span class="button-label">Import</span>
+        </button>
+        <button
+          id="revokeMedia"
+          class="icon-button"
+          type="button"
+          title="Remove media site access"
+          aria-label="Remove media site access"
+          hidden
+        >
+          <svg><use href="#icon-revoke" /></svg
+          ><span class="button-label">Revoke media</span>
+        </button>
+        <input
+          id="backupFile"
+          type="file"
+          accept=".json,application/json"
+          hidden
+        />
+      </div>
+      <div id="replaceSnapshot" hidden>
+        <p id="replaceSummary"></p>
+        <div>
+          <button id="confirmSnapshot" type="button">Replace</button
+          ><button id="cancelSnapshot" type="button">Cancel</button>
+        </div>
+      </div>
+      <main id="shortcutsContainer" aria-label="Shortcuts">
+        <p class="hint">Loading…</p>
+      </main>
+      <section
+        id="audioSection"
+        class="audio-section"
+        aria-label="Audio tabs"
+        hidden
+      >
+        <h2>Audio</h2>
+        <div id="audioTabs"></div>
+      </section>
+    </div>
+    <section id="tabSettings" aria-label="Tab switching settings" hidden>
+      <div class="settings-heading">
+        <h2>Tab switching</h2>
+        <button id="closeSettings" type="button">Back</button>
+      </div>
+      <p class="hint">
+        For Older / Newer recent tab. Changes save automatically with Chrome
+        Sync; tab history stays on this device.
+      </p>
+      <fieldset id="tabSettingsFields" disabled>
+        <label class="setting-check"
+          ><input id="resetAfterPause" type="checkbox" />Start a fresh switch
+          after a pause</label
+        >
+        <p class="setting-help">
+          Turn off to keep walking the same history until you select another
+          tab.
+        </p>
+        <div class="pause-setting">
+          <label for="pauseSeconds">Pause before a fresh switch</label>
+          <div class="pause-value">
+            <input
+              id="pauseSeconds"
+              type="number"
+              min="0.25"
+              max="10"
+              step="0.05"
+              value="1.5"
+              required
+              aria-describedby="pauseHelp"
+            /><span>seconds</span>
+          </div>
+          <input
+            id="pauseSlider"
+            type="range"
+            min="0.25"
+            max="10"
+            step="0.05"
+            value="1.5"
+            aria-label="Pause in seconds"
+            aria-describedby="pauseHelp"
+          />
+          <p id="pauseHelp" class="setting-help">
+            0.25–10 seconds. Default: 1.5. After the pause, Older returns to
+            your last-used tab; Newer starts at the beginning of a fresh
+            history.
+          </p>
+        </div>
+        <label class="setting-check"
+          ><input id="includeOtherWindows" type="checkbox" />Include tabs from
+          other windows</label
+        >
+        <p class="setting-help">
+          Uses normal windows in the same regular or incognito context.
+        </p>
+        <label class="setting-check"
+          ><input id="wrap" type="checkbox" />Wrap around at the ends</label
+        >
+        <p class="setting-help">
+          Continue from the opposite end instead of stopping.
+        </p>
+        <label class="setting-check"
+          ><input id="rememberPreviews" type="checkbox" />Remember tabs I pass
+          through</label
+        >
+        <p class="setting-help">
+          Off: only the tab you finish on moves to the top of recent history.
+          On: every tab you pass through counts as used.
+        </p>
+        <label class="setting-check"
+          ><input id="closeOtherNewTabs" type="checkbox" />Close other empty New
+          Tabs in this window</label
+        >
+        <label class="setting-check"
+          ><input id="closeNewTabsInOtherGroups" type="checkbox" />Also close
+          empty New Tabs in other groups</label
+        >
+      </fieldset>
+      <div class="settings-footer">
+        <button id="resetTabSettings" type="button" disabled>
+          Restore defaults
+        </button>
+        <p id="tabSettingsStatus" role="status" aria-live="polite">
+          Loading settings…
+        </p>
+      </div>
+    </section>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

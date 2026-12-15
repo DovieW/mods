@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "version": "0.23.3",
+  "name": "Dovie's Browser Mods",
+  "description": "Simple Chrome extension that adds useful shortcuts.",
+  "icons": {
+    "16": "logo16.png",
+    "48": "logo48.png",
+    "128": "logo128.png"
+  },
+  "permissions": [
+    "tabs",
+    "storage",
+    "tabGroups",
+    "scripting",
+    "sidePanel",
+    "offscreen",
+    "debugger",
+    "alarms",
+    "declarativeNetRequestWithHostAccess",
+    "clipboardWrite",
+    "activeTab"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Dovie's Browser Mods"
+  },
+  "side_panel": {
+    "default_path": "assistant.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "minimum_chrome_version": "127",
+  "optional_host_permissions": ["http://*/*", "https://*/*", "<all_urls>"],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "optional_permissions": [
+    "history",
+    "bookmarks",
+    "downloads",
+    "nativeMessaging",
+    "idle",
+    "identity",
+    "management",
+    "contextMenus",
+    "tabCapture",
+    "sessions"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "launcher.html",
+        "launcher.js",
+        "unicode-warning.html",
+        "blocked.html",
+        "workspace.css",
+        "theme/*.css"
+      ],
+      "matches": ["http://*/*", "https://*/*"]
+    }
+  ]
+}

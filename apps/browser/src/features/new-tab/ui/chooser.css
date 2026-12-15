@@ -1,0 +1,219 @@
+@import "./scenes.css";
+.nt-chooser {
+  color: #e6edf3;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  width: 100%;
+  container-type: inline-size;
+  --workspace-accent: #58a6ff;
+  --workspace-border: #58626f;
+}
+.nt-chooser .nt-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.nt-chooser .nt-option {
+  position: relative;
+  display: block;
+  min-width: 0;
+  height: auto;
+  background: none;
+  border: none;
+  border-radius: 11px;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.nt-chooser .nt-option:hover .nt-preview {
+  outline: 2px solid #8b949e;
+}
+.nt-chooser .nt-option[aria-pressed="true"] .nt-preview {
+  outline: 2px solid #58a6ff;
+  outline-offset: 2px;
+}
+.nt-chooser .nt-option[aria-pressed="true"] .nt-name {
+  color: #79c0ff;
+}
+.nt-option[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  background: #1f6feb;
+  color: white;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #b6dfff;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 19px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.nt-chooser .nt-name {
+  display: block;
+  margin: 6px 0 0 2px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.nt-preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.66;
+  background-position: center;
+  background-size: cover;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px #ffffff24;
+  color: white;
+  font: 400 clamp(16px, 3.3cqw, 34px)/1 system-ui;
+  letter-spacing: -0.045em;
+  text-shadow: 0 2px 5px #0006;
+}
+.nt-preview[data-scene="chat"] {
+  background:
+    radial-gradient(#394453 1px, transparent 1.3px) center/13px 13px,
+    #02060b;
+}
+.nt-chat {
+  font-size: 13px;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+  background: #02060b;
+  padding: 5px;
+}
+.nt-chat:after {
+  content: "";
+  display: block;
+  margin-top: 5px;
+  border-radius: 10px;
+  width: 100%;
+  height: 9px;
+  background: #212933;
+}
+.nt-browser {
+  width: 25%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #4285f4 27%, white 29% 34%, transparent 36%),
+    conic-gradient(from -60deg, #e94235 33%, #fabb05 33% 67%, #34a853 67%);
+}
+.nt-preview[data-scene="chrome"] {
+  background: #e6edf3;
+}
+.nt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 24px 0 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nt-chooser .nt-header h3 {
+  font: 600 15px system-ui;
+  margin: 0;
+}
+.nt-chooser .nt-header label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.nt-chooser .nt-foot {
+  font-size: 13px;
+  color: #a9b5c2;
+  margin: 18px 0 0;
+}
+.nt-chooser [role="status"] {
+  color: #79c0ff;
+  font-size: 13px;
+}
+@container (max-width:620px) {
+  .nt-chooser .nt-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width:350px) {
+  .nt-chooser .nt-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.nt-chooser .nt-style {
+  position: relative;
+  aspect-ratio: 2.8;
+}
+.nt-chooser .nt-header span {
+  font-size: 13px;
+  color: #a9b5c2;
+}
+.nt-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.nt-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: #a9b5c2;
+}
+.nt-fields label:last-child {
+  grid-column: 1/-1;
+}
+.nt-fields select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  color: #e6edf3;
+  border: 1px solid #394553;
+  background: #161d27;
+  border-radius: 7px;
+  font: inherit;
+}
+.nt-reset {
+  border: none;
+  color: #79c0ff;
+  background: none;
+  font-size: 13px;
+  cursor: pointer;
+}
+@container (max-width:540px) {
+  .nt-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.nt-chooser input {
+  min-width: 0;
+  max-width: 100%;
+  accent-color: #58a6ff;
+}
+.nt-chooser input[type="file"] {
+  width: 100%;
+  max-width: 230px;
+}
+.nt-chooser input::file-selector-button {
+  color: #e6edf3;
+  background: #212933;
+  border: 1px solid #394553;
+  border-radius: 7px;
+  padding: 7px;
+}
+.nt-chooser input[type="color"] {
+  width: 100%;
+  height: 32px;
+  background: none;
+  border: 0;
+}
+.nt-fields label {
+  min-width: 0;
+}
+.nt-chooser .nt-header label:has(input[type="file"]) {
+  min-width: 0;
+  flex-wrap: wrap;
+}

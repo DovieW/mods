@@ -1,0 +1,15 @@
+{
+  "checked_on": "2026-12-07",
+  "usd_per_audio_minute": {
+    "gpt-4o-mini-transcribe": 0.003,
+    "gpt-live-transcribe": 0.017,
+    "gpt-transcribe": 0.0045,
+    "whisper-large-v3-turbo": 0.000666666666667
+  },
+  "sources": {
+    "gpt-4o-mini-transcribe": "https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true",
+    "gpt-live-transcribe": "https://developers.openai.com/api/docs/models/gpt-live-transcribe",
+    "gpt-transcribe": "https://developers.openai.com/api/docs/models/gpt-transcribe",
+    "whisper-large-v3-turbo": "https://console.groq.com/docs/speech-to-text"
+  }
+}

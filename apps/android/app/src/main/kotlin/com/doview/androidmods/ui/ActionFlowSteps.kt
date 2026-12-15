@@ -1,0 +1,60 @@
+package com.doview.androidmods.ui
+
+import com.doview.androidmods.actions.FlowRequestKind
+import com.doview.androidmods.ui.ActionFlowStep.*
+
+internal enum class ActionFlowStep(
+    val title: String,
+    val column: Int,
+    val row: Int,
+    val explanation: String,
+    val request: FlowRequestKind? = null,
+) {
+    RECORD("Record speech", 2, 0,
+        "Start and stop dictation with your shortcut or the overlay. Instant Actions runs when enabled. An optional screenshot of the original app window is captured at the start in automatic mode, or when an addressed command needs routing."),
+    OPENING("Opening speech", 1, 1,
+        "In protected ChatGPT conversations, or when every app requires the selected activation phrase, routing waits for the finished transcript and only runs for an addressed command. In automatic mode, the selected Instant Actions model transcribes about the first three seconds, live or as an audio file. The opening decision can finish while you speak. Needs more context waits for the full transcript before a question appears.", FlowRequestKind.OPENING),
+    TRANSCRIBE("Full transcript", 2, 1,
+        "When recording stops, Dictation waits for the live transcript if enabled, then falls back to the configured file model if needed. Silence, empty text, and a failed recording stop or retry here."),
+    RETRY("Transcription retry", 3, 1,
+        "If transcription fails, the overlay offers Retry using the same recording. Cancelling closes the overlay. There is no routing request until text is available."),
+    DIRECT("Direct device command", 0, 2,
+        "A clear command to open an installed app or supported Android settings page can run locally. The action must be enabled and have no custom routing preferences. The phone must be unlocked."),
+    FINAL("Check the complete speech", 2, 2,
+        "The app can reuse an opening result only if its text matches the final transcript and the decision is complete. Otherwise it classifies the full transcript. A literal dictation request uses text delivery directly. Ordinary dictation also continues when routing is disabled or unavailable."),
+    DESTINATION("Choose a destination", 2, 3,
+        "OpenAI Decisions ranks the enabled destinations, Dictation, Cancel, and Needs more context. The allowed option with the highest probability wins. Needs more context asks what the speaker wants to do. If the final decision is unavailable, the original words go to dictation.", FlowRequestKind.DESTINATION),
+    ASSISTANT("Check Ask AI intent", 3, 3,
+        "If the full transcript refers to the assistant and the main decision picks Dictation or fails, a narrower decision checks who should answer. It only runs when Ask AI is enabled. An Ask AI result goes straight to the details model.", FlowRequestKind.ASSISTANT),
+    ACTION("Choose an action", 2, 4,
+        "With several enabled actions in the selected destination, the model ranks those actions and Needs more context. The details model can turn a request for more context into a focused question. If there is only one enabled action, the app selects it directly.", FlowRequestKind.ACTION),
+    DICTATE("Deliver the text", 0, 5,
+        "Ordinary dictation, a literal request, or a details response of dictate uses the current composer and its Auto Send rules. Just dictate on a follow-up pastes the original transcript with Auto Send off. If insertion is unavailable, the composer can fall back to the clipboard."),
+    CANCEL("Cancel the run", 1, 5,
+        "The user can dismiss or cancel the recording. A spoken cancel route or a details response of cancel stops the action. The clarification overlay’s Close button ends the turn and archives it according to your history settings."),
+    DETAILS("Work out the details", 2, 5,
+        "The configured details model gets the original speech, available actions, and the candidate action. Its structured result can run an action, ask for clarification, answer, request a web lookup, dictate, or cancel. The app checks the result against enabled actions and the supported inputs before executing it.", FlowRequestKind.DETAILS),
+    CLARIFY("Ask a follow-up", 3, 5,
+        "The details model returns clarify when an important argument or operation is unclear. Android Mods can also ask if a result lacks usable details, or a named app is unavailable. The overlay offers Reply, Type, Paste text, and Close."),
+    ERROR("Action unavailable", 4, 5,
+        "A missing details provider, failed request, failed search, or failed integration can show an error. The overlay offers Paste text or Close. A rejected route or a disabled action can fall back to dictation."),
+    RUN("Run the action", 0, 7,
+        "A valid action runs through a supported Android intent, shortcut, or API. Android Mods verifies the integration is available and the action is still enabled. An app can open, a draft can be prepared, or a short confirmation can appear. Actions lists the available operations."),
+    ANSWER("Show the answer", 1, 7,
+        "Ask AI shows the interpreted answer in the overlay with Paste, Copy, and Close. Answers from Web Search include tappable citations. Pasting an answer leaves Auto Send off."),
+    SEARCH("Search the web", 2, 7,
+        "When Ask AI requests a lookup, OpenAI receives the interpreted question and can make up to four web tool calls. The overlay shows lookup and writing progress, then the answer and its citations.", FlowRequestKind.SEARCH),
+    REPLY("Voice or typed reply", 3, 7,
+        "A voice reply is transcribed. A typed reply uses the text you entered. The app adds the question and reply to the original transcript. If the voice reply is unclear, the same question stays available. Otherwise the details model sees the combined turn.", FlowRequestKind.REPLY_DETAILS),
+    REVISE("Recheck a changed request", 4, 7,
+        "The app reroutes after a reply to a missing destination. A correction or a different destination can also trigger rerouting. If the corrected route is unavailable, the app asks again. The details model can ask another follow-up.", FlowRequestKind.REPLY_DESTINATION),
+}
+
+internal val actionFlowConnections =
+    listOf(RECORD to OPENING, RECORD to TRANSCRIBE, OPENING to FINAL, TRANSCRIBE to FINAL, TRANSCRIBE to RETRY, RETRY to TRANSCRIBE,
+        FINAL to DIRECT, FINAL to DESTINATION, FINAL to DETAILS, FINAL to DICTATE,
+        DESTINATION to ASSISTANT, DESTINATION to ACTION, DESTINATION to DICTATE, DESTINATION to CANCEL,
+        DESTINATION to CLARIFY, ASSISTANT to DETAILS, ACTION to DETAILS,
+        DETAILS to RUN, DETAILS to CLARIFY, DETAILS to DICTATE, DETAILS to CANCEL, DETAILS to ERROR,
+        DETAILS to ANSWER, DETAILS to SEARCH, SEARCH to ANSWER, SEARCH to ERROR,
+        CLARIFY to REPLY, CLARIFY to DICTATE, CLARIFY to CANCEL, REPLY to DETAILS, REPLY to REVISE, REVISE to ACTION)

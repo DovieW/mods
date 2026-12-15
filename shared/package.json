@@ -1,0 +1,18 @@
+{
+  "name": "@doview/mods-shared",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "standards",
+    "design",
+    "tooling",
+    "templates"
+  ],
+  "scripts": {
+    "test": "node tooling/checks/theme.mjs"
+  },
+  "peerDependencies": {
+    "typescript": ">=5.9 <7"
+  }
+}

@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Dovie's Desktop Mods
+GenericName=Desktop enhancements
+Comment=Open mods, image actions and device settings
+Exec=/bin/sh -c "exec ~/.local/bin/mods"
+Icon=io.github.doview.mods
+Categories=Utility;Settings;
+Keywords=Screenshot;Clipboard;Shortcuts;Codex;AI;
+Actions=Images;Customize;
+
+[Desktop Action Images]
+Name=Image Actions
+Exec=/bin/sh -c "exec ~/.local/bin/mods screenshot actions"
+
+[Desktop Action Customize]
+Name=AI Customization
+Exec=/bin/sh -c "exec ~/.local/bin/ai-customization"

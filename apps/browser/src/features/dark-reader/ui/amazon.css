@@ -1,0 +1,163 @@
+/* Keep product media, brand banners, rating sprites and navigation intact. */
+body
+  :is(
+    #a-page,
+    #pageContent,
+    #dp,
+    #dp-container,
+    #ppd,
+    #centerCol,
+    #rightCol,
+    #leftCol,
+    #search,
+    #s-results-list-atf,
+    #s-refinements,
+    #sc-active-cart,
+    #sc-subtotal-box,
+    #huc-page-container,
+    #ordersContainer,
+    #productDetails,
+    #productDescription,
+    #bookDescription_feature_div,
+    #detailBullets_feature_div,
+    #customer-reviews-content,
+    .s-result-item,
+    .a-container,
+    .a-expander-content,
+    .a-carousel-container,
+    .a-color-base-background,
+    .a-popover-inner,
+    .a-modal-scroller
+  ) {
+  color: var(--bm-ink) !important;
+  background-color: var(--bm-page) !important;
+}
+body
+  :is(
+    .a-box,
+    .a-box-inner,
+    .a-cardui,
+    .a-popover-wrapper,
+    .a-dropdown-container .a-button-inner,
+    .a-input-text,
+    .a-color-offset-background,
+    .a-color-alternate-background,
+    .a-accordion-row,
+    .a-accordion-active,
+    .a-tabs,
+    .a-tabs .a-active a,
+    .a-keyvalue th,
+    .a-keyvalue td,
+    .a-bordered td,
+    .a-bordered th,
+    .a-histogram-row .a-meter,
+    #buybox,
+    #nav-flyout-cart,
+    #nav-flyout-accountList,
+    #ewc-content,
+    #ewc-content .ewc-item,
+    #ewc-content .a-cardui-body,
+    #ewc-content .ewc-compact-scroller,
+    #ewc-content .ewc-compact-body,
+    #ewc-content .ewc-compact-header,
+    #ewc-content .ewc-subtotal,
+    #nav-subnav
+  ) {
+  color: var(--bm-ink) !important;
+  background-color: var(--bm-panel) !important;
+  border-color: var(--bm-line) !important;
+}
+body
+  :is(
+    .a-box-group,
+    .a-divider-normal,
+    hr,
+    .a-bordered,
+    .a-box,
+    .a-popover,
+    .a-spacing-top-base.a-divider-section
+  ) {
+  border-color: var(--bm-line) !important;
+}
+body
+  :is(
+    #productTitle,
+    .a-color-base,
+    .a-color-price,
+    .a-price,
+    .a-size-base-plus.a-color-base,
+    .a-list-item,
+    .a-text-bold.a-color-base,
+    #nav-subnav .nav-a,
+    .nav-flyout .nav-text
+  ) {
+  color: var(--bm-ink) !important;
+}
+body :is(.a-color-secondary, .a-color-tertiary, .a-text-price, .a-color-state) {
+  color: var(--bm-muted) !important;
+}
+body
+  :is(
+    #dp,
+    #search,
+    #pageContent,
+    #sc-active-cart,
+    #ordersContainer,
+    .a-popover,
+    #ewc-content
+  )
+  a:not(.a-button-text, .a-button-close, .a-link-normal.a-color-base) {
+  color: var(--bm-link) !important;
+}
+body :is(.a-color-success, #availability .a-color-success) {
+  color: light-dark(#146732, #6bd79c) !important;
+}
+body .a-color-error {
+  color: light-dark(#9f1725, #ff938d) !important;
+}
+body
+  :is(
+    .a-box.a-color-alternate-background,
+    .a-box.a-color-offset-background,
+    .a-button-toggle.a-button-selected .a-button-inner
+  ) {
+  background: var(--bm-selected) !important;
+  border-color: var(--bm-link) !important;
+}
+body
+  :is(.a-button-normal, .a-button-toggle, .a-button-dropdown)
+  .a-button-inner {
+  background-image: none !important;
+  background-color: var(--bm-hover) !important;
+}
+body
+  :is(.a-button-normal, .a-button-toggle, .a-button-dropdown)
+  .a-button-text {
+  color: var(--bm-ink) !important;
+}
+body .a-expander-partial-collapse-header {
+  background: linear-gradient(transparent, var(--bm-page)) !important;
+}
+body
+  :is(#dp, #search, #ewc-content, #sc-active-cart)
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    .a-price-whole,
+    .a-price-symbol,
+    .a-price-fraction,
+    .a-size-medium.a-color-base
+  ) {
+  color: var(--bm-ink) !important;
+}
+body
+  :is(.a-button-primary, .a-button-oneclick, .a-button-buy-now, .a-button-cart)
+  :is(.a-button-text, .a-button-text .a-color-base),
+body :is(#add-to-cart-button, #buy-now-button) {
+  color: #111 !important;
+}
+body :is(#dp, #search, #sc-active-cart, #ewc-content) a:focus-visible {
+  outline: 2px solid var(--bm-link) !important;
+}

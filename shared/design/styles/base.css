@@ -1,0 +1,11 @@
+@import './tokens.css';
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--mods-bg); color: var(--mods-text); font: 14px/1.5 var(--mods-font); }
+button, input, select, textarea { font: inherit; color: inherit; background: var(--mods-surface); border: 1px solid var(--mods-border); border-radius: var(--mods-radius); }
+button { cursor: pointer; padding: 6px 12px; }
+button:disabled { cursor: default; opacity: .6; }
+a { color: var(--mods-accent); }
+:focus-visible { outline: 2px solid var(--mods-focus); outline-offset: 2px; }
+kbd, code { font-family: var(--mods-font-mono); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

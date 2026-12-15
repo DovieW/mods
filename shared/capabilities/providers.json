@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "alias": "luna",
+      "provider": "openai",
+      "model": "gpt-6-luna",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "schemaMode": "strict",
+      "inputPerMillion": 0.2,
+      "outputPerMillion": 1,
+      "responsesApi": true,
+      "webSearch": true,
+      "reasoningChoices": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "serviceTiers": [
+        "fast",
+        "default",
+        "flex"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "gpt-5.4-nano",
+      "provider": "openai",
+      "model": "gpt-5.4-nano",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "schemaMode": "strict",
+      "inputPerMillion": 0.2,
+      "outputPerMillion": 1.25,
+      "responsesApi": true,
+      "webSearch": true,
+      "reasoningChoices": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "gpt-5-nano",
+      "provider": "openai",
+      "model": "gpt-5-nano",
+      "endpoint": "https://api.openai.com/v1/responses",
+      "schemaMode": "strict",
+      "inputPerMillion": 0.05,
+      "outputPerMillion": 0.4,
+      "responsesApi": true,
+      "reasoningChoices": [
+        "minimal",
+        "low",
+        "medium",
+        "high"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "cerebras-gemma",
+      "provider": "cerebras",
+      "model": "gemma-4-31b",
+      "endpoint": "https://api.cerebras.ai/v1/chat/completions",
+      "schemaMode": "strict",
+      "inputPerMillion": 2.15,
+      "outputPerMillion": 2.7,
+      "reasoningChoices": [
+        "none",
+        "low"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "baseten-glm-fast",
+      "provider": "baseten",
+      "model": "zai-org/GLM-5.2-Fast",
+      "endpoint": "https://inference.baseten.co/v1/chat/completions",
+      "schemaMode": "strict",
+      "inputPerMillion": 2.1,
+      "outputPerMillion": 6.6,
+      "reasoningChoices": [
+        "none",
+        "default"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "baseten-inkling-small",
+      "provider": "baseten",
+      "model": "thinkingmachines/inkling-small",
+      "endpoint": "https://inference.baseten.co/v1/chat/completions",
+      "schemaMode": "strict",
+      "inputPerMillion": 0.5,
+      "outputPerMillion": 1.2,
+      "reasoningChoices": [
+        "none",
+        "medium"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "groq-qwen",
+      "provider": "groq",
+      "model": "qwen/qwen3.6-27b",
+      "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+      "schemaMode": "json",
+      "inputPerMillion": 0.6,
+      "outputPerMillion": 3,
+      "reasoningChoices": [
+        "none",
+        "default"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "together-qwen",
+      "provider": "together",
+      "model": "Qwen/Qwen3.5-9B",
+      "endpoint": "https://api.together.xyz/v1/chat/completions",
+      "schemaMode": "strict",
+      "inputPerMillion": 0.1,
+      "outputPerMillion": 0.15,
+      "reasoningChoices": [
+        "none",
+        "default"
+      ],
+      "tasks": [
+        "general",
+        "fast",
+        "vision",
+        "ocr",
+        "translation"
+      ]
+    },
+    {
+      "alias": "groq-turbo",
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "tasks": [
+        "transcription"
+      ],
+      "endpoint": "https://api.groq.com/openai/v1/audio/transcriptions"
+    },
+    {
+      "alias": "gpt-4o-mini-transcribe",
+      "provider": "openai",
+      "model": "gpt-4o-mini-transcribe",
+      "tasks": [
+        "transcription"
+      ],
+      "endpoint": "https://api.openai.com/v1/audio/transcriptions"
+    },
+    {
+      "alias": "openai-gpt-transcribe",
+      "provider": "openai",
+      "model": "gpt-transcribe",
+      "tasks": [
+        "transcription"
+      ],
+      "endpoint": "https://api.openai.com/v1/audio/transcriptions"
+    },
+    {
+      "alias": "groq-oss-20b",
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "tasks": [
+        "general",
+        "fast"
+      ],
+      "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+      "reasoningChoices": [
+        "default"
+      ]
+    }
+  ],
+  "defaults": {
+    "general": "gpt-5.4-nano",
+    "fast": "gpt-5-nano",
+    "vision": "luna",
+    "ocr": "luna",
+    "translation": "luna",
+    "transcription": "groq-turbo"
+  },
+  "precedence": [
+    "explicit",
+    "feature",
+    "profile",
+    "application",
+    "provider"
+  ],
+  "credentials": "local-only"
+}

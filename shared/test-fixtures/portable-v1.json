@@ -1,0 +1,34 @@
+{
+  "fixture": "Use synthetic bytes 0 through 31 as the key. The route bearer uses bytes 31 through 0 in reverse order.",
+  "device_id": "2fd36c1a-2e31-4822-add4-9ea735f2906c",
+  "clock": 1800000000,
+  "allow": [
+    "clipboard",
+    "file",
+    "paste",
+    "preferences"
+  ],
+  "route": {
+    "kind": "relay",
+    "pair_id": "837052eb-4e82-4ac2-8a64-2925bc433031",
+    "url": "https://relay.example.ts.net",
+    "expires_at": 1800000300,
+    "proof": "HdS3o12CAUFnZJiijQu175g_C5evCOFjsC3EQam-kIU"
+  },
+  "preferences": {
+    "appearance": "dark",
+    "favorites": [
+      "screenshot-tools",
+      "remote-send"
+    ],
+    "models": {
+      "fast": "gpt-5-nano"
+    }
+  },
+  "envelope": {
+    "id": "837052eb-4e82-4ac2-8a64-2925bc433031",
+    "version": 1,
+    "expires_at": 1800086280,
+    "ciphertext": "i5IRrJbhkK9ndtYlhQufbvuV6OgNelmUDgBXbkk4bewX0qj5EModS7aSyIWbNcep0CPrEydApe_9S8oVglFTletlvVfucE1zZjhlQQVuNFf-dd_qoS8COiva5L-XiiliT_M0lMhhlkCZT7MZjT8SAlZYTn-3AST-SF7o3QMpMcTXNgRjf7hC490D3M805Bjg9ecbVT3uMWc"
+  }
+}

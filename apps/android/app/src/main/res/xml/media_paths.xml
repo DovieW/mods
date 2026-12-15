@@ -1,0 +1,9 @@
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="tool_captures" path="mods-image-tools/" />
+    <cache-path name="camera" path="dictation-camera/" />
+    <files-path name="saved_clipboard" path="mods-clipboard/images/" />
+    <cache-path name="clipboard" path="mods-images/" />
+    <cache-path name="run_diagnostics" path="run-diagnostics/" />
+    <files-path name="audio" path="mods-history-audio/" />
+    <files-path name="legacy_audio" path="dictate_history/" />
+</paths>

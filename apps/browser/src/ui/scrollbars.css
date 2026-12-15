@@ -1,0 +1,71 @@
+@media (forced-colors: none) {
+  .workspace
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"]
+    ):focus-visible,
+  .workspace textarea:focus-visible {
+    outline: 1px solid #679acf;
+    outline-offset: -1px;
+    box-shadow: none;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #93abc366;
+    border-radius: 8px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #afcbea99;
+  }
+  :root.overlay-scroll::-webkit-scrollbar:vertical,
+  .overlay-scroll
+    :not(
+      textarea,
+      select,
+      dialog,
+      [popover],
+      dialog *,
+      [popover] *
+    )::-webkit-scrollbar:vertical {
+    width: 0;
+  }
+}
+.mods-scroll-thumb {
+  position: fixed;
+  z-index: 2147483646;
+  width: 13px;
+  cursor: default;
+  touch-action: none;
+  transition: opacity 0.16s;
+  opacity: 0;
+  pointer-events: none;
+}
+.mods-scroll-thumb[data-show] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mods-scroll-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 10px;
+  background: #a1b9d477;
+}
+.mods-scroll-thumb:is(:hover, :active)::before {
+  background: #b8d7f7bc;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mods-scroll-thumb {
+    transition: none;
+  }
+}

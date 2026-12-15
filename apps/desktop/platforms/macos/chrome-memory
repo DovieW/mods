@@ -1,0 +1,14 @@
+#!/bin/sh
+# Desktop Mods 0.1.0 · one native message, Intel and Apple silicon.
+set -eu
+export LC_ALL=C PATH=/usr/bin:/bin
+size=$(dd bs=1 count=4 2>/dev/null | od -An -tu4 | tr -d ' ')
+[ "$size" -gt 0 ] && [ "$size" -le 128 ] || exit 1
+request=$(dd bs=1 count="$size" 2>/dev/null | tr -d '[:space:]')
+[ "$request" = '{"action":"resident-v1"}' ] || exit 1
+bytes=$(ps -ww -U "$(id -un)" -o rss=,comm= | awk '
+  /\/Google Chrome[.]app\/Contents\// && /\/Google Chrome( Helper( \([^)]+\))?)?$/ && $1 ~ /^[0-9]+$/ {sum += $1}
+  END {printf "%.0f",sum * 1024}')
+reply="{\"resident\":$bytes}"
+[ "${#reply}" -lt 128 ] || exit 1
+printf "\\$(printf '%03o' "${#reply}")\\000\\000\\000%s" "$reply"

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dovie's Browser Mods — Options</title>
+    <link vite-ignore rel="stylesheet" href="theme/base.css" />
+    <style>
+      body {
+        max-width: 960px;
+        margin: 40px auto;
+        padding: 0 24px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px;
+        border-bottom: 1px solid var(--mods-border);
+      }
+      p {
+        color: var(--mods-text-muted);
+      }
+      #status {
+        color: var(--mods-warning);
+      }
+      summary {
+        cursor: pointer;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      body.history-pane {
+        margin: 0;
+        padding: 4px;
+      }
+      .history-pane > header,
+      .history-pane > h2 {
+        display: none;
+      }
+      .history-pane td {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Dovie's Browser Mods</h1>
+      <button id="edit">Edit browser keys</button>
+    </header>
+    <h2>Shortcut setup and history</h2>
+    <p>
+      Desired keys follow your setup across devices. Missing assignments never
+      erase saved preferences. Browser keys must be assigned in Chrome. History
+      timestamps show when a change was observed.
+    </p>
+    <p id="status" role="status">Loading…</p>
+    <label>Filter shortcuts <input id="shortcutSearch" type="search" /></label>
+    <table>
+      <thead>
+        <tr>
+          <th>Action</th>
+          <th>Actual</th>
+          <th>Desired</th>
+          <th>History</th>
+          <th>Resolve difference</th>
+        </tr>
+      </thead>
+      <tbody id="shortcuts"></tbody>
+    </table>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

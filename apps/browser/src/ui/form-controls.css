@@ -1,0 +1,118 @@
+/* shadcn form controls use the shared Browser Mods theme. */
+[data-slot="checkbox"] {
+  display: grid;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  padding: 0;
+  border-color: var(--workspace-muted);
+  border-radius: 4px;
+  background: var(--workspace-panel);
+}
+[data-slot="checkbox"][data-state="checked"] {
+  border-color: var(--workspace-accent);
+  background: var(--workspace-accent);
+  color: var(--workspace-bg);
+}
+[data-slot="checkbox-indicator"],
+[data-slot="select-chevron"],
+[data-slot="select-item-indicator"] {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+[data-slot="checkbox-indicator"] svg {
+  width: 13px;
+  height: 13px;
+}
+[data-slot="select-trigger"] {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+[data-slot="select-trigger"][data-placeholder],
+[data-slot="select-chevron"] {
+  color: var(--workspace-muted);
+}
+[data-slot="select-chevron"] svg,
+[data-slot="select-scroll-button"] svg,
+[data-slot="select-item-indicator"] svg {
+  width: 15px;
+  height: 15px;
+}
+[data-slot="select-value"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-slot="select-content"] {
+  z-index: 50;
+  min-width: var(--radix-select-trigger-width);
+  max-width: var(--radix-select-content-available-width);
+  max-height: min(20rem, var(--radix-select-content-available-height));
+  overflow: hidden;
+  border: 1px solid var(--workspace-border);
+  border-radius: 6px;
+  background: var(--workspace-panel);
+  color: var(--workspace-text);
+  box-shadow: 0 5px 16px #0007;
+}
+[data-slot="select-viewport"] {
+  min-height: 0;
+  padding: 4px;
+  overscroll-behavior: contain;
+}
+[data-slot="select-item"] {
+  position: relative;
+  min-height: 30px;
+  padding: 5px 28px 5px 8px;
+  border-radius: 4px;
+  cursor: default;
+  user-select: none;
+}
+[data-slot="select-item"][data-highlighted] {
+  background: var(--workspace-hover);
+}
+[data-slot="select-item-indicator"] {
+  position: absolute;
+  inset-inline-end: 7px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--workspace-accent);
+}
+[data-slot="select-scroll-button"] {
+  display: grid;
+  place-items: center;
+  color: var(--workspace-muted);
+}
+
+/* Radix moves focus onto the highlighted option as the menu opens. */
+@media (forced-colors: none) {
+  [data-slot="select-item"]:focus-visible {
+    outline: none;
+    background: color-mix(
+      in srgb,
+      var(--workspace-accent) 14%,
+      var(--workspace-panel)
+    );
+  }
+  [data-slot="select-trigger"]:focus-visible {
+    outline: none;
+    border-color: var(--workspace-accent);
+  }
+  details > summary:focus-visible {
+    outline: none;
+    text-decoration: underline var(--workspace-accent);
+    text-underline-offset: 0.24em;
+  }
+}
+@media (forced-colors: active) {
+  [data-slot="select-item"]:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

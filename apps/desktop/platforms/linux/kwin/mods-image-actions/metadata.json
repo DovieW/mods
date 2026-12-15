@@ -1,0 +1,5 @@
+{
+  "KPackageStructure": "KWin/Script",
+  "KPlugin": {"Id":"mods-image-actions", "Name":"Desktop Mods · Image Actions", "Version":"1.0", "License":"MIT"},
+  "X-Plasma-API":"javascript", "X-Plasma-MainScript":"code/main.js"
+}

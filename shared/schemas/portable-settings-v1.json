@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "appearance": {
+      "enum": [
+        "system",
+        "dark",
+        "light"
+      ]
+    },
+    "favorites": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "ai-customization",
+          "ai-providers",
+          "android-integration",
+          "audio",
+          "battery-charging",
+          "browser-integration",
+          "clipboard",
+          "connectivity",
+          "keyboard-shortcuts",
+          "remote-desktop",
+          "remote-send",
+          "safe-keystroke-paste",
+          "screenshot-tools",
+          "traffic"
+        ]
+      },
+      "maxItems": 100,
+      "uniqueItems": true
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "general": {
+          "enum": [
+            "baseten-glm-fast",
+            "baseten-inkling-small",
+            "cerebras-gemma",
+            "gpt-5-nano",
+            "gpt-5.4-nano",
+            "groq-oss-20b",
+            "groq-qwen",
+            "luna",
+            "together-qwen"
+          ]
+        },
+        "fast": {
+          "enum": [
+            "baseten-glm-fast",
+            "baseten-inkling-small",
+            "cerebras-gemma",
+            "gpt-5-nano",
+            "gpt-5.4-nano",
+            "groq-oss-20b",
+            "groq-qwen",
+            "luna",
+            "together-qwen"
+          ]
+        },
+        "vision": {
+          "enum": [
+            "baseten-glm-fast",
+            "baseten-inkling-small",
+            "cerebras-gemma",
+            "gpt-5-nano",
+            "gpt-5.4-nano",
+            "groq-qwen",
+            "luna",
+            "together-qwen"
+          ]
+        },
+        "ocr": {
+          "enum": [
+            "baseten-glm-fast",
+            "baseten-inkling-small",
+            "cerebras-gemma",
+            "gpt-5-nano",
+            "gpt-5.4-nano",
+            "groq-qwen",
+            "luna",
+            "together-qwen"
+          ]
+        },
+        "translation": {
+          "enum": [
+            "baseten-glm-fast",
+            "baseten-inkling-small",
+            "cerebras-gemma",
+            "gpt-5-nano",
+            "gpt-5.4-nano",
+            "groq-qwen",
+            "luna",
+            "together-qwen"
+          ]
+        },
+        "transcription": {
+          "enum": [
+            "gpt-4o-mini-transcribe",
+            "groq-turbo",
+            "openai-gpt-transcribe"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Review published AI preferences and apply approved changes
+ConditionPathExists=!%h/.local/share/desktop-mods/ai-customization.disabled
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/mods ai sync --automatic
+UMask=0077

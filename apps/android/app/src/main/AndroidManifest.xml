@@ -1,0 +1,216 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION"/>
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <queries>
+        <package android:name="com.tailscale.ipn"/>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.HOME"/>
+        </intent>
+        <package android:name="com.termux"/>
+        <package android:name="moe.shizuku.privileged.api"/>
+        <package android:name="com.openai.chatgpt"/>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <category android:name="android.intent.category.BROWSABLE"/>
+            <data android:scheme="https"/>
+        </intent>
+    </queries>
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
+    <application android:name="com.doview.androidmods.ModsApplication"
+        android:icon="@mipmap/mods_launcher"
+        android:label="@string/app_name" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.NoActionBar"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/home_wifi_network_security">
+        <profileable android:shell="true"/>
+        <activity android:name="dev.patrickgold.florisboard.app.FlorisAppActivity"
+            android:launchMode="singleTask" android:taskAffinity="${applicationId}.settings" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="ui" android:host="florisboard" android:pathPrefix="/settings/"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="com.doview.androidmods.links.OpenLinkActivity"
+            android:enabled="false" android:exported="true" android:taskAffinity=""
+            android:excludeFromRecents="true" android:autoRemoveFromRecents="true"
+            android:theme="@android:style/Theme.Material.Dialog.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="http"/>
+                <data android:scheme="https"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="dev.patrickgold.florisboard.dictate.overlay.DictationShortcutActivity"
+            android:excludeFromRecents="true" android:theme="@style/DictationShortcutTheme" android:exported="false"/>
+        <receiver android:name="com.doview.androidmods.tailscale.TailReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+            </intent-filter>
+        </receiver>
+        <service android:name="com.doview.androidmods.tailscale.TailJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <activity android:name="com.doview.androidmods.tailscale.DelayActivity" android:exported="false"
+            android:taskAffinity="" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.Dialog.NoActionBar"/>
+        <receiver android:name="com.doview.androidmods.device.FlashlightDeadlineReceiver" android:exported="false"/>
+        <receiver android:name="com.doview.androidmods.bluetooth.HandoffResumeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <service android:name="com.doview.androidmods.bluetooth.HandoffService" android:exported="false"
+            android:foregroundServiceType="connectedDevice"/>
+        <service android:name="com.doview.androidmods.homewifi.HomeWifiService" android:exported="false"
+            android:foregroundServiceType="location"/>
+        <receiver android:name="com.doview.androidmods.homewifi.HomeWifiResumeReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
+        <activity android:name="dev.patrickgold.florisboard.mods.recovery.ShizukuRecoveryActivity"
+            android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <activity android:name="dev.patrickgold.florisboard.mods.recovery.ShizukuWakeActivity"
+            android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <receiver android:name="com.doview.androidmods.bluetooth.HandoffBridgeReceiver" android:exported="false"/>
+        <receiver android:name="com.doview.androidmods.obsidian.VaultSyncReceiver" android:exported="false"/>
+        <activity android:name="com.doview.androidmods.obsidian.ObsidianRequestActivity" android:exported="false"/>
+        <activity android:name="com.doview.androidmods.obsidian.ObsidianShareActivity"
+            android:label="@string/mods_share_obsidian" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="image/*"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/pdf"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+        </activity>
+        <service android:name="com.doview.androidmods.quickactions.ClipboardExpiryJob"
+            android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+        <service android:name="com.doview.androidmods.remotesend.RemoteSendJob"
+            android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+        <service android:name="com.doview.androidmods.remotesend.RemoteSendService"
+            android:foregroundServiceType="dataSync" android:exported="false"/>
+        <activity android:name="com.doview.androidmods.remotesend.RemoteSendActivity"
+            android:label="Remote Send" android:theme="@style/RemoteSendOverlayTheme" android:exported="true"
+            android:taskAffinity="" android:excludeFromRecents="true" android:autoRemoveFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="dovie-android-mods" android:host="remote-send" android:path="/pair"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <action android:name="android.intent.action.SEND_MULTIPLE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="*/*"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="com.doview.androidmods.quickactions.QuickPhotoPasteActivity"
+            android:exported="false" android:taskAffinity="" android:excludeFromRecents="true"
+            android:theme="@style/RemoteSendOverlayTheme"/>
+        <activity android:name="com.doview.androidmods.quickactions.ImageToolsActivity"
+            android:exported="false" android:taskAffinity="" android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"/>
+        <activity android:name="com.doview.androidmods.quickactions.VoiceNoteActivity"
+            android:label="@string/mods_transcribe_file" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="audio/*"/>
+                <data android:mimeType="application/ogg"/>
+            </intent-filter>
+        </activity>
+        <activity-alias android:name="dev.patrickgold.florisboard.SettingsLauncherAlias"
+            android:targetActivity="dev.patrickgold.florisboard.dictate.overlay.DictationShortcutActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <service android:name="dev.patrickgold.florisboard.dictate.overlay.DictateAccessibilityService"
+            android:label="@string/app_name" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:foregroundServiceType="microphone|camera" android:exported="true">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service"/>
+        </service>
+        <service android:name="dev.patrickgold.florisboard.dictate.overlay.ForegroundMediaAccess"
+            android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="false">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+            <meta-data android:name="android.service.notification.disabled_filter_types" android:value="conversations|alerting|silent|ongoing"/>
+        </service>
+        <service android:name="dev.patrickgold.florisboard.mods.brightness.AdaptiveBrightnessTile"
+            android:label="@string/mods__brightness" android:icon="@android:drawable/ic_menu_day"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true"/>
+        </service>
+        <service android:name="dev.patrickgold.florisboard.mods.recovery.RecoveryReminderJob"
+            android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
+        <service android:name="com.doview.androidmods.bus.BusReminderService"
+            android:exported="false" android:foregroundServiceType="location"/>
+        <receiver android:name="com.doview.androidmods.bus.BusAlarmDismissReceiver"
+            android:exported="false"/>
+        <receiver android:name="dev.patrickgold.florisboard.mods.recovery.RecoveryBootReceiver"
+            android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+        </receiver>
+        <activity android:name="dev.patrickgold.florisboard.mods.recovery.TermuxRecoveryActivity"
+            android:exported="false" android:excludeFromRecents="true" android:theme="@style/DictationShortcutTheme"/>
+        <provider android:name="com.doview.androidmods.platform.ModsMediaProvider"
+            android:authorities="${applicationId}.media_file_provider" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/media_paths"/>
+        </provider>
+        <provider android:name="com.doview.androidmods.phonecontrol.PhoneControlProvider"
+            android:authorities="${applicationId}.phone_control" android:exported="true"
+            android:readPermission="android.permission.DUMP" android:writePermission="android.permission.DUMP"
+            android:grantUriPermissions="false"/>
+    </application>
+</manifest>

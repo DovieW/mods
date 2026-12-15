@@ -1,0 +1,13 @@
+[Unit]
+Description=Dovie's Desktop Mods
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+ExecStart=%h/.local/lib/desktop-mods/current/mods --background
+Restart=on-failure
+RestartSec=4s
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

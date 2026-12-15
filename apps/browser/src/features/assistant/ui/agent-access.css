@@ -1,0 +1,28 @@
+body {
+  margin: 0;
+  padding: 1.25rem;
+}
+.agent-access {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+.agent-access h1,
+.agent-access p {
+  margin: 0;
+}
+.agent-access fieldset {
+  display: grid;
+  gap: 0.5rem;
+}
+.agent-access label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.agent-access footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

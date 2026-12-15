@@ -1,0 +1,135 @@
+import type { CapturePanel } from "../../../contracts/full-page-screenshot";
+
+export type PanelWindow = Window & { __modsFullPagePanel?: HTMLElement };
+
+export function removeCapturePanel() {
+  const page = window as PanelWindow;
+  page.__modsFullPagePanel?.remove();
+  delete page.__modsFullPagePanel;
+}
+
+// Chrome serializes this function into the extension's isolated world.
+export function showCapturePanel(info: CapturePanel) {
+  const page = window as PanelWindow;
+  page.__modsFullPagePanel?.remove();
+  const host = document.createElement("div");
+  page.__modsFullPagePanel = host;
+  host.style.cssText =
+    "all:initial;position:fixed;bottom:20px;right:20px;z-index:2147483647;color-scheme:dark";
+  const shadow = host.attachShadow({ mode: "closed" });
+  const style = new CSSStyleSheet();
+  style.replaceSync(`
+    section { box-sizing:border-box; width:min(380px,calc(100vw - 40px)); background:#171c23; color:#eef3fa;
+      border:1px solid #566070; border-radius:10px; padding:14px; box-shadow:0 4px 24px #0006; font:14px/1.4 system-ui; }
+    strong { font-size:15px; } p { margin:6px 0 10px; overflow-wrap:anywhere; }
+    button,select { font:inherit; color:inherit; background:#232c37; border:1px solid #627184; border-radius:5px;
+      padding:5px 8px; margin:2px; cursor:pointer; }
+    .controls { display:flex; flex-wrap:wrap; align-items:end; gap:6px; }
+    label { display:grid; gap:3px; font-size:12px; }
+    .controls button,.controls select { margin:0; }
+    button:focus-visible,select:focus-visible { outline:2px solid #90c8ff; }
+    button:disabled { opacity:.6; cursor:wait; } [data-close] { float:right; padding:0 6px; }
+    @media print { :host { display:none !important; } }
+  `);
+  shadow.adoptedStyleSheets = [style];
+  const panel = document.createElement("section");
+  panel.setAttribute("aria-label", "Full-page screenshot");
+  const title = document.createElement("strong");
+  title.textContent = "Full-page screenshot";
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  status.textContent = info.status;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.dataset.close = "";
+  close.textContent = "×";
+  close.setAttribute("aria-label", "Dismiss screenshot actions");
+  close.onclick = (event) => {
+    if (event.isTrusted) {
+      host.remove();
+      if (page.__modsFullPagePanel === host) delete page.__modsFullPagePanel;
+    }
+  };
+  const controls = document.createElement("div");
+  controls.className = "controls";
+  function button(label: string, action: string | (() => string)) {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.textContent = label;
+    element.onclick = (event) => {
+      if (!event.isTrusted) return;
+      element.disabled = true;
+      const selected = typeof action === "function" ? action() : action;
+      if (selected === "screenshot-pdf" || selected === "print-pdf")
+        status.textContent = "Saving PDF…";
+      void chrome.runtime
+        .sendMessage({
+          type: "mods.full-page",
+          id: info.id,
+          action: selected,
+        })
+        .then(
+          (reply: unknown) => {
+            if (
+              reply &&
+              typeof reply === "object" &&
+              "status" in reply &&
+              typeof reply.status === "string"
+            )
+              status.textContent = reply.status;
+            if (
+              reply &&
+              typeof reply === "object" &&
+              "printDialog" in reply &&
+              reply.printDialog === true &&
+              !controls.querySelector("[data-print-dialog]")
+            )
+              button(
+                "Open Chrome print dialog",
+                "print-dialog",
+              ).dataset.printDialog = "";
+            if (
+              reply &&
+              typeof reply === "object" &&
+              "copyPath" in reply &&
+              reply.copyPath === true &&
+              !controls.querySelector("[data-copy-path]")
+            )
+              button("Copy saved path", "copy-path").dataset.copyPath = "";
+          },
+          () => {
+            status.textContent =
+              "The screenshot action could not be completed.";
+          },
+        )
+        .finally(() => {
+          element.disabled = false;
+        });
+    };
+    controls.append(element);
+    return element;
+  }
+  if (info.phase === "progress") button("Cancel", "cancel");
+  if (info.phase === "retry") button("Try scroll and stitch", "retry");
+  if (info.phase === "ready") {
+    const layout = document.createElement("select");
+    layout.setAttribute("aria-label", "PDF layout");
+    for (const [value, label] of [
+      ["screenshot-pdf", "Screenshot appearance"],
+      ["print-pdf", "Searchable print layout"],
+    ]) {
+      const option = document.createElement("option");
+      option.value = value ?? "";
+      option.textContent = label ?? "";
+      layout.append(option);
+    }
+    const format = document.createElement("label");
+    format.append("PDF layout", layout);
+    controls.append(format);
+    button("Save PDF & copy path", () => layout.value);
+    button("Open crop editor", "editor");
+  }
+  panel.append(close, title, status, controls);
+  shadow.append(panel);
+  document.documentElement.append(host);
+}

@@ -1,0 +1,42 @@
+[package]
+name = "desktop-mods"
+default-run = "desktop-mods"
+version = "0.2.7"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+fs2 = "0.4"
+hex = "0.4"
+hkdf = "0.12"
+hmac = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+sha2 = "0.10"
+tempfile = "3"
+tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
+tiny_http = "0.12"
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+zeroize = "1"
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+notify = { version = "8.2", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_RemoteDesktop", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_StationsAndDesktops", "Win32_System_Memory", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Performance", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["ApplicationModel_DataTransfer", "Storage_Streams", "Data_Xml_Dom", "UI_Notifications", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_EnhancedStorage"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+wl-clipboard-rs = "0.9.4"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client","staging"] }
+rustix = { version = "1", features = ["event"] }
+
+[dependencies.aes-gcm]
+version = "0.10"

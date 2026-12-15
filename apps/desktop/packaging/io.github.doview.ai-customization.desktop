@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AI Customization
+Comment=Review Codex preferences, skills and tools
+Exec=/bin/sh -c "exec ~/.local/bin/ai-customization"
+Icon=io.github.doview.mods
+Terminal=false
+Categories=Settings;
+Keywords=Codex;AI;Skills;MCP;Plugins;Hooks;
+StartupNotify=true
+StartupWMClass=io.github.doview.ai-customization

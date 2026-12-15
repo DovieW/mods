@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Waiting to load</title>
+    <link vite-ignore rel="stylesheet" href="workspace.css" />
+  </head>
+  <body>
+    <main style="max-width: 34rem; margin: 12vh auto; padding: 1rem">
+      <h1>
+        <span class="mod-label"
+          ><img
+            class="mod-icon"
+            src="/mod-icons/performance.svg"
+            alt=""
+            width="24"
+            height="24"
+          />Waiting to load</span
+        >
+      </h1>
+      <p>This tab will open when there’s room for another page to load.</p>
+      <button type="button" id="load-now">Open now</button>
+      <p id="status" role="status"></p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

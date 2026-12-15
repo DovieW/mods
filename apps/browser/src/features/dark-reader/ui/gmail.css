@@ -1,0 +1,163 @@
+/* Mail chrome and conversations. Leave sender formatting and images alone. */
+body
+  :is(
+    .bkK,
+    .nH.bkL,
+    .aeF,
+    .AO,
+    .aAU,
+    .aeN,
+    .aeH,
+    .aeJ,
+    .G-atb,
+    .aKh,
+    .aKk,
+    .aAA,
+    .nZ,
+    .nW,
+    .bAw,
+    .bAq,
+    .aia,
+    header[role="banner"],
+    [role="main"],
+    [role="navigation"],
+    [role="complementary"]
+  ) {
+  background-color: var(--bm-page) !important;
+  color: var(--bm-ink) !important;
+}
+body
+  :is(
+    .zA,
+    .zA.yO,
+    .xY,
+    .aDP,
+    .aDM,
+    .aDh,
+    .adn,
+    .gs,
+    .h7,
+    .hx,
+    .ha,
+    .gE,
+    .aHl,
+    .aHU,
+    .aiv,
+    .Am,
+    .editable,
+    [role="dialog"],
+    [role="menu"],
+    [role="listbox"],
+    [role="search"],
+    .J-M,
+    .J-N,
+    .gb_qa
+  ) {
+  background-color: var(--bm-panel) !important;
+  color: var(--bm-ink) !important;
+  border-color: var(--bm-line) !important;
+}
+body .zA {
+  box-shadow: inset 0 -1px var(--bm-line) !important;
+}
+body .zA .xY {
+  background-color: transparent !important;
+}
+body .zA.zE {
+  background-color: var(--bm-hover) !important;
+}
+body :is(.zA:hover, .J-N-JT, .TO:hover, [role="option"]:hover) {
+  background-color: var(--bm-hover) !important;
+}
+body
+  :is(
+    .zA.x7,
+    .zA[aria-selected="true"],
+    .TO.nZ,
+    [role="navigation"] [aria-current="page"]
+  ) {
+  background-color: var(--bm-selected) !important;
+}
+body
+  :is(
+    .bog,
+    .yP,
+    .zF,
+    .bqe,
+    .y6,
+    .yX,
+    .xW,
+    .hP,
+    .gD,
+    .g3,
+    .nU,
+    .nU a,
+    .bsU,
+    .aAy,
+    .J-N,
+    .J-M,
+    .aIf,
+    .aYF,
+    .aoT,
+    .aoD input,
+    [role="search"] input,
+    .a3s,
+    .ii,
+    .g6
+  ) {
+  color: var(--bm-ink) !important;
+}
+body :is(.y2, .yO .xW, .gH, .g2, .go, .gK, .ajy, .aV3) {
+  color: var(--bm-muted) !important;
+}
+body [role="search"] input::placeholder {
+  color: var(--bm-muted) !important;
+}
+body :is(.aoT, .aoD input, [role="search"] input) {
+  background-color: transparent !important;
+}
+body .a3s a:not([style], [bgcolor] a, [style*="background"] a) {
+  color: var(--bm-link) !important;
+}
+body
+  .a3s
+  :is(
+    [bgcolor="#ffffff" i],
+    [bgcolor="#fff" i],
+    [bgcolor="white" i],
+    [style*="background-color: rgb(255, 255, 255)"],
+    [style*="background-color: white"]
+  ) {
+  color-scheme: light;
+  color: #202124;
+}
+body :is(.aic .T-I, .z0 .T-I) {
+  background-color: var(--bm-selected) !important;
+  color: var(--bm-ink) !important;
+}
+body :is(.T-I .asa, .G-asx, .G-asJ, .T-Jo, .ar1, .aKS, .aH9, .aos, .aKp) {
+  opacity: 0.85 !important;
+}
+body .a3s [bgcolor] a:not([style]) {
+  color: #1359a9;
+}
+body .zA:focus-visible {
+  outline: 2px solid var(--bm-link) !important;
+  outline-offset: -2px;
+}
+body
+  :is(
+    .aDj,
+    .aDg,
+    .aoI,
+    .aoP,
+    .aSs,
+    .aoD,
+    .aoT,
+    .Am.Al.editable,
+    .M9,
+    .aoP .Ar
+  ) {
+  background-color: var(--bm-panel) !important;
+  color: var(--bm-ink) !important;
+}

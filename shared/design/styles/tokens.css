@@ -1,0 +1,21 @@
+:root {
+  color-scheme: dark;
+  --mods-bg: #0d1117;
+  --mods-bg-recessed: #010409;
+  --mods-surface: #161b22;
+  --mods-text: #e6edf3;
+  --mods-text-muted: #7d8590;
+  --mods-border: #30363d;
+  --mods-accent: #2f81f7;
+  --mods-focus: #1f6feb;
+  --mods-primary: #238636;
+  --mods-primary-hover: #2ea043;
+  --mods-on-primary: #ffffff;
+  --mods-success: #3fb950;
+  --mods-warning: #d29922;
+  --mods-error: #f85149;
+  --mods-radius: 6px;
+  --mods-space: 4px;
+  --mods-font: system-ui, sans-serif;
+  --mods-font-mono: ui-monospace, monospace;
+}

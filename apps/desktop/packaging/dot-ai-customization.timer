@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for published AI customization
+ConditionPathExists=!%h/.local/share/desktop-mods/ai-customization.disabled
+
+[Timer]
+OnStartupSec=90s
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target

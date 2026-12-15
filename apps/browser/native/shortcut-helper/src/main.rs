@@ -1,0 +1,339 @@
+use serde_json::{json, Value};
+use std::{
+    env, fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
+
+mod backend;
+mod chatgpt;
+mod codex;
+mod desktops;
+mod openai;
+mod performance;
+mod rdp;
+#[cfg(target_os = "linux")]
+mod website_time;
+
+const HOST: &str = "com.doview.browser_mods";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn extension_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|c| (b'a'..=b'p').contains(&c))
+}
+
+fn read_request(mut input: impl Read) -> io::Result<Value> {
+    let mut size = [0; 4];
+    input.read_exact(&mut size)?;
+    let size = u32::from_ne_bytes(size) as usize;
+    if !(1..=1_048_576).contains(&size) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Invalid message size",
+        ));
+    }
+    let mut body = vec![0; size];
+    input.read_exact(&mut body)?;
+    Ok(serde_json::from_slice(&body)?)
+}
+
+fn respond(mut output: impl Write, message: &Value) -> io::Result<()> {
+    let body = serde_json::to_vec(message)?;
+    output.write_all(&(body.len() as u32).to_ne_bytes())?;
+    output.write_all(&body)?;
+    output.flush()
+}
+
+fn dark_reader_request(value: &Value) -> Result<(), &'static str> {
+    let expires = value["expires"].as_u64().ok_or("invalid_request")?;
+    if value.as_object().is_none_or(|fields| fields.len() != 2) {
+        return Err("invalid_request");
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "expired")?
+        .as_millis() as u64;
+    if expires < now || expires - now > 1200 {
+        return Err("expired");
+    }
+    #[cfg(target_os = "linux")]
+    return chatgpt::chrome_dark_reader_shortcut(expires);
+    #[cfg(target_os = "windows")]
+    return backend::dark_reader_keypress();
+}
+
+fn handle(
+    request: io::Result<Value>,
+    send: fn() -> Result<(), &'static str>,
+    rdp_active: fn() -> io::Result<bool>,
+) -> Value {
+    match request {
+        Ok(value) if value == json!({"action":"status"}) => {
+            json!({"ok":true,"version":VERSION,"ready":backend::ready()})
+        }
+        Ok(value) if value == json!({"action":"bitwarden-autofill-alt-b"}) => match send() {
+            Ok(()) => json!({"ok":true}),
+            Err(code) => json!({"ok":false,"code":code}),
+        },
+        Ok(value) if value == json!({"action":"rdp-session-status"}) => match rdp_active() {
+            Ok(active) => json!({"ok":true,"active":active}),
+            Err(_) => json!({"ok":false,"code":"rdp_status_unavailable"}),
+        },
+        Ok(value) if value["action"] == "dark-reader-toggle-site" => {
+            match dark_reader_request(&value) {
+                Ok(()) => json!({"ok":true}),
+                Err(code) => json!({"ok":false,"code":code}),
+            }
+        }
+        #[cfg(target_os = "linux")]
+        Ok(value)
+            if matches!(
+                value["action"].as_str(),
+                Some(
+                    "website-time-status"
+                        | "website-time-write"
+                        | "website-time-focus-status"
+                        | "website-time-focus-write"
+                )
+            ) =>
+        {
+            website_time::request(&value)
+                .unwrap_or_else(|| json!({"ok":false,"code":"invalid_request"}))
+        }
+        Ok(value) => openai::request(&value)
+            .or_else(|| codex::request(&value))
+            .or_else(|| chatgpt::web_request(&value))
+            .or_else(|| desktops::request(&value))
+            .unwrap_or_else(|| match chatgpt::request(&value) {
+                Some(Ok(Some(at))) => json!({"ok":true,"at":at}),
+                Some(Ok(None)) if value["action"] == "chatgpt-status" => {
+                    json!({"ok":true,"protocol":2})
+                }
+                Some(Ok(None)) => json!({"ok":true}),
+                Some(Err(code)) => json!({"ok":false,"code":code}),
+                None => json!({"ok":false,"code":"invalid_request"}),
+            }),
+        _ => json!({"ok":false,"code":"invalid_request"}),
+    }
+}
+
+fn install(id: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    if !extension_id(id) {
+        return Err("Expected the 32-character Browser Mods extension ID".into());
+    }
+    let (install_dir, manifest_dir) = backend::install_paths()?;
+    fs::create_dir_all(&install_dir)?;
+    fs::create_dir_all(&manifest_dir)?;
+    let source = env::current_exe()?;
+    let binary = install_dir.join(format!("browser-mods-helper{}", env::consts::EXE_SUFFIX));
+    let companion = source.with_file_name(openai::COMPANION);
+    let installed_companion = install_dir.join(openai::COMPANION);
+    if !fs::symlink_metadata(&companion).is_ok_and(|stat| stat.is_file()) {
+        return Err("Extract the entire helper archive before installing.".into());
+    }
+    if companion != installed_companion {
+        let staged = install_dir.join(format!("browser-mods-ai.{}.tmp", std::process::id()));
+        fs::copy(companion, &staged)?;
+        fs::rename(staged, installed_companion)?;
+    }
+    if source != binary {
+        let staged = install_dir.join(format!("browser-mods-helper.{}.tmp", std::process::id()));
+        fs::copy(&source, &staged)?;
+        fs::rename(staged, &binary)?;
+    }
+    let manifest = manifest_dir.join(format!("{HOST}.json"));
+    let staged = manifest.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(
+        &staged,
+        serde_json::to_vec_pretty(&json!({
+            "name":HOST,
+            "description":"Browser Mods desktop helper",
+            "path":binary,
+            "type":"stdio",
+            "allowed_origins":[format!("chrome-extension://{id}/")]
+        }))?,
+    )?;
+    fs::rename(staged, &manifest)?;
+    backend::register(&manifest)?;
+    Ok(manifest)
+}
+
+fn configured_caller(argument: &str) -> bool {
+    let Ok((_, directory)) = backend::install_paths() else {
+        return false;
+    };
+    let manifest = directory.join(format!("{HOST}.json"));
+    let Some(id) = argument.strip_prefix("chrome-extension://") else {
+        return false;
+    };
+    let Some(id) = id.strip_suffix("/") else {
+        return false;
+    };
+    if !extension_id(id) {
+        return false;
+    }
+    let Ok(data) = fs::read(manifest) else {
+        return false;
+    };
+    let Ok(value) = serde_json::from_slice::<Value>(&data) else {
+        return false;
+    };
+    value["allowed_origins"] == json!([argument])
+}
+
+fn main() -> ExitCode {
+    let args: Vec<_> = env::args().skip(1).collect();
+    match args.as_slice() {
+        [command, id] if command == "install" => match install(id) {
+            Ok(manifest) => {
+                println!("Installed {}", manifest.display());
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        },
+        #[cfg(target_os = "linux")]
+        [command] if command == "remember-codex" => match codex::remember() {
+            Ok(()) => {
+                println!("Remembered this Codex pane for screenshots.");
+                ExitCode::SUCCESS
+            }
+            Err(_) => {
+                eprintln!("Could not verify an idle local Codex pane in Herdr.");
+                ExitCode::FAILURE
+            }
+        },
+        [command] if command == "--version" => {
+            println!("Browser Mods helper {VERSION}");
+            ExitCode::SUCCESS
+        }
+        #[cfg(windows)]
+        [command] if command == "performance-open" => match performance::open() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        },
+        [command] if command == "performance-record" => match performance::record() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        },
+        [caller, ..] if configured_caller(caller) => {
+            let mut input = io::stdin().lock();
+            let request = read_request(&mut input);
+            if let Ok(value) = &request {
+                if *value == json!({"action":"meeting-desktop","protocol":1})
+                    || (value["action"] == "meeting-session" && value["protocol"] == 2)
+                    || (value["action"] == "voice-note" && value["protocol"] == 1)
+                {
+                    drop(input);
+                    return if openai::serve(value).is_ok() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    };
+                }
+            }
+            if request
+                .as_ref()
+                .is_ok_and(|value| *value == json!({"action":"performance","protocol":1}))
+            {
+                return match performance::serve(input) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(error) => {
+                        eprintln!("{error}");
+                        ExitCode::FAILURE
+                    }
+                };
+            }
+            let message = handle(request, backend::send, rdp::active);
+            if respond(io::stdout().lock(), &message).is_ok() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        _ => {
+            eprintln!(
+                "Usage: {} install EXTENSION_ID",
+                Path::new(&env::args().next().unwrap_or_default()).display()
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rejects_expired_or_extra_dark_reader_arguments() {
+        assert_eq!(
+            dark_reader_request(&json!({"action":"dark-reader-toggle-site","expires":0})),
+            Err("expired"),
+        );
+        assert_eq!(
+            dark_reader_request(&json!({"action":"dark-reader-toggle-site","expires":0,"key":"A"})),
+            Err("invalid_request"),
+        );
+    }
+    #[test]
+    fn validates_framing_and_only_accepts_the_fixed_shortcut() {
+        fn sent() -> Result<(), &'static str> {
+            Ok(())
+        }
+        fn unexpected() -> Result<(), &'static str> {
+            panic!("Invalid input sent a shortcut")
+        }
+        let mut frame = Vec::new();
+        respond(&mut frame, &json!({"action":"bitwarden-autofill-alt-b"})).unwrap();
+        assert_eq!(
+            handle(read_request(frame.as_slice()), sent, || Ok(false)),
+            json!({"ok":true})
+        );
+        assert_eq!(
+            handle(
+                Ok(json!({"action":"bitwarden-autofill"})),
+                unexpected,
+                || Ok(false)
+            )["code"],
+            "invalid_request"
+        );
+        frame.clear();
+        respond(
+            &mut frame,
+            &json!({"action":"bitwarden-autofill-alt-b","key":"A"}),
+        )
+        .unwrap();
+        assert_eq!(
+            handle(read_request(frame.as_slice()), unexpected, || Ok(false))["code"],
+            "invalid_request"
+        );
+        assert_eq!(
+            handle(read_request([255u8; 4].as_slice()), unexpected, || Ok(
+                false
+            ))["code"],
+            "invalid_request"
+        );
+        frame.clear();
+        respond(&mut frame, &json!({"action":"rdp-session-status"})).unwrap();
+        for active in [false, true] {
+            let detect = if active {
+                (|| Ok(true)) as fn() -> _
+            } else {
+                || Ok(false)
+            };
+            assert_eq!(
+                handle(read_request(frame.as_slice()), unexpected, detect),
+                json!({"ok": true, "active": active})
+            );
+        }
+    }
+}

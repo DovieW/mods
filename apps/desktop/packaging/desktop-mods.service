@@ -1,0 +1,13 @@
+[Unit]
+Description=Desktop Mods receiver
+ConditionPathExists=!%h/.local/share/desktop-mods/remote-send.disabled
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/lib/desktop-mods/current/desktop-mods remote run
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

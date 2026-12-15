@@ -1,0 +1,1 @@
+{"version":1,"hosts":{"kubuntu-desktop":{"host":"test-pc","label":"Desktop"},"kubuntu-laptop":{"host":"test-laptop","label":"IdeaPad"}},"agent":"codex"}

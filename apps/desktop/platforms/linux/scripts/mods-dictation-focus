@@ -1,0 +1,134 @@
+#!/usr/bin/python3
+"""One bounded compositor and field query. Never return captions or text."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import uuid
+
+import dbus
+import dbus.service
+from dbus.mainloop.glib import DBusGMainLoop
+from gi.repository import GLib
+
+
+class Observation(dbus.service.Object):
+    def __init__(self, bus):
+        super().__init__(bus, "/Focus")
+        self.owner = bus.get_name_owner("org.kde.KWin")
+        self.loop = GLib.MainLoop()
+        self.answer = None
+
+    @dbus.service.method("dev.mods.Focus", in_signature="sss", out_signature="", sender_keyword="sender")
+    def Inspect(self, window, pid, bound, sender=None):
+        if sender == self.owner:
+            self.answer = str(window), int(pid), str(bound) == "yes"
+            self.loop.quit()
+
+
+def window(binding):
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    probe = Observation(bus)
+    identifier = "mods-focus-" + uuid.uuid4().hex
+    scripts = dbus.Interface(bus.get_object("org.kde.KWin", "/Scripting", introspect=False), "org.kde.kwin.Scripting")
+    tree = dbus.Interface(bus.get_object("org.kde.KWin", "/Scripting"), "org.freedesktop.DBus.Introspectable")
+    occupied = tree.Introspect()
+    source = """
+    const w = workspace.activeWindow;
+    const bound = %s;
+    if (w && w.normalWindow && !w.transient && !w.minimized) {
+        callDBus(%s, "/Focus", "dev.mods.Focus", "Inspect",
+            String(w.internalId), String(w.pid), bound && String(w.caption) === bound ? "yes" : "no");
+    }
+    """ % (json.dumps(binding), json.dumps(str(bus.get_unique_name())))
+    reserved = []
+    with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as tmp:
+        file = Path(tmp) / "inspect.js"
+        file.write_text(source)
+        try:
+            for n in range(8):
+                name = identifier + str(n)
+                index = int(scripts.loadScript(str(file), name, signature="ss"))
+                if index < 0:
+                    return None
+                reserved.append(name)
+                if f'name="Script{index}"' not in occupied:
+                    break
+            else:
+                return None
+            obj = bus.get_object("org.kde.KWin", "/Scripting/Script" + str(index))
+            dbus.Interface(obj, "org.kde.kwin.Script").run()
+            if probe.answer is None:
+                GLib.timeout_add(400, probe.loop.quit)
+                probe.loop.run()
+            return probe.answer
+        finally:
+            probe.remove_from_connection()
+            for name in reversed(reserved):
+                scripts.unloadScript(name)
+
+
+def field(pid):
+    import gi
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi
+    Atspi.init()
+    Atspi.set_timeout(90, 90)
+    desktop = Atspi.get_desktop(0)
+    state = Atspi.StateType
+    role = Atspi.Role
+    # Bounded traversal, only within the active frame of the compositor's PID.
+    for i in range(min(128, desktop.get_child_count())):
+        app = desktop.get_child_at_index(i)
+        if app is None or app.get_process_id() != pid:
+            continue
+        stack = [app.get_child_at_index(j) for j in range(min(32, app.get_child_count()))]
+        stack = [node for node in stack if node and node.get_state_set().contains(state.ACTIVE)]
+        if len(stack) != 1:
+            return None
+        for _ in range(384):
+            if not stack:
+                break
+            item = stack.pop()
+            if not item:
+                continue
+            flags = item.get_state_set()
+            if flags.contains(state.FOCUSED):
+                if (item.get_role() in (role.TEXT, role.ENTRY, role.PARAGRAPH, role.DOCUMENT_TEXT)
+                        and all(flags.contains(f) for f in (state.EDITABLE, state.ENABLED, state.SHOWING))
+                        and item.path and not flags.contains(state.READ_ONLY)):
+                    return item.path
+                return None
+            if flags.contains(state.SHOWING) and not flags.contains(state.MANAGES_DESCENDANTS):
+                for j in range(min(item.get_child_count(), 96)):
+                    stack.append(item.get_child_at_index(j))
+    return None
+
+
+def inspect(binding):
+    handle, pid, bound = window(binding)
+    app = Path(f"/proc/{pid}/exe").resolve(strict=True).name.lower()
+    browser = app in {"chrome", "chromium", "google-chrome", "google-chrome-stable", "brave", "msedge"}
+    remmina = app == "remmina"
+    if remmina and not bound:
+        return None
+    target = handle if browser or remmina else field(pid)
+    if not browser and not remmina and not target:
+        # The first request can activate the accessibility bus asynchronously.
+        import time
+        time.sleep(.055)
+        if window(binding) != (handle, pid, bound):
+            return None
+        target = field(pid)
+    if not target or not handle or not pid:
+        return None
+    return dict(app=app, identity=f"{pid}:{handle}:{target}", browser=browser, remmina=remmina, rdp=False)
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(inspect(sys.stdin.read(512))))
+    except Exception:
+        sys.exit(1)

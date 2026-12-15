@@ -1,0 +1,92 @@
+{
+  "cli-creator": {
+    "file_count": 4,
+    "guide_chars": 10502,
+    "path": "skills/.curated/cli-creator/SKILL.md",
+    "procedure_examples": 12,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 0,
+    "source": "openai/skills",
+    "updated": "2026-04-10"
+  },
+  "cloudflare-deploy": {
+    "file_count": 312,
+    "guide_chars": 7125,
+    "path": "skills/.curated/cloudflare-deploy/SKILL.md",
+    "procedure_examples": 2,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 0,
+    "source": "openai/skills",
+    "updated": "2026-02-02"
+  },
+  "gh-fix-ci": {
+    "file_count": 6,
+    "guide_chars": 3651,
+    "path": "skills/.curated/gh-fix-ci/SKILL.md",
+    "procedure_examples": 8,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 1,
+    "source": "openai/skills",
+    "updated": "2026-02-02"
+  },
+  "jetpack-compose-performance": {
+    "file_count": 10,
+    "guide_chars": 20806,
+    "path": "jetpack-compose/jetpack-compose-performance/SKILL.md",
+    "procedure_examples": 6,
+    "revision": "3b5552aefa4cdf0fe5996a002ff4dea7f0e14fe9",
+    "runnable_files": 0,
+    "source": "android/skills",
+    "updated": "2026-12-04"
+  },
+  "openai-docs": {
+    "file_count": 10,
+    "guide_chars": 18300,
+    "path": "skills/.curated/openai-docs/SKILL.md",
+    "procedure_examples": 26,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 2,
+    "source": "openai/skills",
+    "updated": "2026-06-17"
+  },
+  "playwright": {
+    "file_count": 9,
+    "guide_chars": 3771,
+    "path": "skills/.curated/playwright/SKILL.md",
+    "procedure_examples": 16,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 1,
+    "source": "openai/skills",
+    "updated": "2026-02-06"
+  },
+  "playwright-interactive": {
+    "file_count": 6,
+    "guide_chars": 31711,
+    "path": "skills/.curated/playwright-interactive/SKILL.md",
+    "procedure_examples": 39,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 0,
+    "source": "openai/skills",
+    "updated": "2026-03-11"
+  },
+  "screenshot": {
+    "file_count": 11,
+    "guide_chars": 7754,
+    "path": "skills/.curated/screenshot/SKILL.md",
+    "procedure_examples": 55,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 3,
+    "source": "openai/skills",
+    "updated": "2026-02-02"
+  },
+  "security-threat-model": {
+    "file_count": 5,
+    "guide_chars": 5557,
+    "path": "skills/.curated/security-threat-model/SKILL.md",
+    "procedure_examples": 1,
+    "revision": "49f948faa9258a0c61caceaf225e179651397431",
+    "runnable_files": 0,
+    "source": "openai/skills",
+    "updated": "2026-02-02"
+  }
+}

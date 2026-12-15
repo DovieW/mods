@@ -1,0 +1,5 @@
+PySide6-Essentials==6.12.1
+pillow==13.0.0
+PyYAML==6.0.4
+cryptography==51.0.1
+tiktoken==0.14.0

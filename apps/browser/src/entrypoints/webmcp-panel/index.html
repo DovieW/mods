@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WebMCP tools · Browser Mods</title>
+    <link vite-ignore rel="stylesheet" href="workspace.css" />
+    <style>
+      main {
+        padding: 16px;
+        overflow-wrap: anywhere;
+      }
+      section {
+        padding: 8px 0;
+        border-top: 1px solid #30363d;
+      }
+      h1 {
+        margin-block: 0 8px;
+        font-size: 21px;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>
+        <span class="mod-label"
+          ><img
+            class="mod-icon"
+            src="/mod-icons/webmcp.svg"
+            alt=""
+            width="24"
+            height="24"
+          />WebMCP tools</span
+        >
+      </h1>
+      <p id="summary" role="status">Reading the active page…</p>
+      <button type="button">Refresh tools</button>
+      <div id="tools"></div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,1144 @@
+{
+  "version": 1,
+  "mods": [
+    {
+      "id": "screenshot-tools",
+      "name": "Screenshot Tools",
+      "category": "Images",
+      "description": "Capture, edit and understand images from a file or clipboard.",
+      "keywords": [
+        "ocr",
+        "screen",
+        "annotate",
+        "photo",
+        "image",
+        "translation",
+        "crop",
+        "resize",
+        "redact",
+        "blur"
+      ],
+      "actions": [
+        {
+          "id": "screenshot actions",
+          "name": "Image Actions",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "menu"
+          ]
+        },
+        {
+          "id": "screenshot capture",
+          "name": "Capture Region",
+          "inputs": [],
+          "outputs": [
+            "image"
+          ]
+        },
+        {
+          "id": "screenshot extract-text",
+          "name": "Extract Text",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "text"
+          ]
+        },
+        {
+          "id": "screenshot ask",
+          "name": "Ask AI",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "text"
+          ]
+        },
+        {
+          "id": "screenshot ask-web",
+          "name": "Ask AI with Web Search",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "text"
+          ]
+        },
+        {
+          "id": "screenshot translate",
+          "name": "Translate",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "text"
+          ]
+        },
+        {
+          "id": "screenshot edit",
+          "name": "Edit & Resize",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "image"
+          ]
+        },
+        {
+          "id": "screenshot markup",
+          "name": "Mark Up",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "image"
+          ]
+        },
+        {
+          "id": "screenshot crop",
+          "name": "Crop",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "image"
+          ]
+        },
+        {
+          "id": "screenshot redact",
+          "name": "Blur or Redact",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "image"
+          ]
+        },
+        {
+          "id": "screenshot path",
+          "name": "Copy Image Path",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "path"
+          ]
+        },
+        {
+          "id": "screenshot save",
+          "name": "Save As",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "path"
+          ]
+        },
+        {
+          "id": "screenshot send",
+          "name": "Send to Device",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "receipt"
+          ]
+        },
+        {
+          "id": "screenshot imagegen",
+          "name": "Edit with ImageGen",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "image"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [
+        "Image shortcut",
+        "OCR model",
+        "Translation and vision models",
+        "Reasoning effort and service tier",
+        "Web search",
+        "Copy answers"
+      ],
+      "access": [
+        "Current image or selected file",
+        "Screen on capture",
+        "Selected provider on AI actions only"
+      ],
+      "background": "Keeps the image palette ready without recording the clipboard",
+      "disabled": "Blocks new actions and hides shortcuts",
+      "limitations": "Uses CopyQ or Windows history where available. Cloud actions require a provider.",
+      "shortcuts": {
+        "screenshot actions": "Meta+Alt+I"
+      },
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_images.py"
+      ]
+    },
+    {
+      "id": "clipboard",
+      "name": "Clipboard",
+      "category": "Input",
+      "description": "Find and paste clips, exclude sensitive content and manage CopyQ history.",
+      "keywords": [
+        "copyq",
+        "presentation",
+        "clipboard",
+        "path",
+        "picker",
+        "exclusions",
+        "retention",
+        "Meta+V",
+        "clipboard history"
+      ],
+      "actions": [
+        {
+          "id": "clipboard history",
+          "name": "Open Clipboard History",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        },
+        {
+          "id": "clipboard paste-path",
+          "name": "Paste Image Path",
+          "inputs": [
+            "image"
+          ],
+          "outputs": [
+            "path"
+          ]
+        },
+        {
+          "id": "clipboard presentation",
+          "name": "Presentation Clipboard",
+          "inputs": [
+            "mode"
+          ],
+          "outputs": [
+            "status"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "requires": [
+        "copyq"
+      ],
+      "settings": [
+        "History limits",
+        "Image size",
+        "Exclusions",
+        "History shortcut",
+        "Paste behavior"
+      ],
+      "access": [
+        "Clipboard and CopyQ images",
+        "Keyboard input after confirmation or shortcut"
+      ],
+      "background": "None",
+      "disabled": "Blocks new actions and hides shortcuts",
+      "limitations": "CopyQ keeps the history. Recording and exclusions remain in effect if Desktop Mods is closed.",
+      "shortcuts": {
+        "clipboard paste-path": "Meta+Shift+I"
+      },
+      "migration": 1,
+      "diagnostics": [
+        "copyq"
+      ],
+      "tests": [
+        "tests/test_catalog.py",
+        "tests/test_clipboard.py"
+      ]
+    },
+    {
+      "id": "safe-keystroke-paste",
+      "name": "Safe Keystroke Paste",
+      "category": "Input",
+      "description": "Review text before typing into a remote session.",
+      "keywords": [
+        "keyboard",
+        "type",
+        "input",
+        "ydotool",
+        "clipboard"
+      ],
+      "actions": [
+        {
+          "id": "clipboard paste",
+          "name": "Preview & Type",
+          "inputs": [
+            "text"
+          ],
+          "outputs": [
+            "keystrokes"
+          ]
+        },
+        {
+          "id": "clipboard cancel",
+          "name": "Cancel Typing",
+          "inputs": [],
+          "outputs": [
+            "status"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [
+        "linux:ydotool"
+      ],
+      "settings": [
+        "Paste speed",
+        "Preview"
+      ],
+      "access": [
+        "Current text clipboard",
+        "Synthetic keyboard input with confirmation"
+      ],
+      "background": "None",
+      "disabled": "Blocks new actions and hides shortcuts",
+      "limitations": "The receiving window cannot confirm insertion.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "linux:ydotool"
+      ],
+      "tests": [
+        "mods/safe-keystroke-paste/tests"
+      ]
+    },
+    {
+      "id": "keyboard-shortcuts",
+      "name": "Keyboard Shortcuts",
+      "category": "Input",
+      "description": "Find assigned keys and configure the image palette.",
+      "keywords": [
+        "hotkeys",
+        "keyboard",
+        "mouse",
+        "key",
+        "binding"
+      ],
+      "actions": [
+        {
+          "id": "shortcuts list",
+          "name": "View Shortcuts",
+          "inputs": [],
+          "outputs": [
+            "list"
+          ]
+        },
+        {
+          "id": "shortcuts image",
+          "name": "Set Image Shortcut",
+          "inputs": [
+            "shortcut"
+          ],
+          "outputs": [
+            "status"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [
+        "Image Actions shortcut"
+      ],
+      "access": [
+        "Local shortcut assignments"
+      ],
+      "background": "None",
+      "disabled": "Blocks new actions and hides shortcuts",
+      "limitations": "Reserved combinations can be unavailable.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "battery-charging",
+      "name": "Battery Charging",
+      "category": "Power",
+      "description": "Inspect charge limits, manage schedules and review battery telemetry.",
+      "keywords": [
+        "power",
+        "limit",
+        "battery",
+        "schedule",
+        "health",
+        "conservation"
+      ],
+      "actions": [
+        {
+          "id": "battery status",
+          "name": "Battery Status",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "battery schedule",
+          "name": "Charging Schedule",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        },
+        {
+          "id": "battery stats",
+          "name": "Charging Statistics",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "battery report",
+          "name": "Battery Health Report",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "requires": [
+        "charge-helper"
+      ],
+      "settings": [
+        "Charging windows",
+        "Temporary hold",
+        "Telemetry"
+      ],
+      "access": [
+        "Firmware via restricted helper"
+      ],
+      "background": "The OS helper maintains existing firmware policy",
+      "disabled": "Closes controls. Existing safety limits stay in effect.",
+      "limitations": "Supported hardware and provisioned helper required. Windows vendor controls are unavailable without a supported adapter.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "charge-helper"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "connectivity",
+      "name": "Instant Connect",
+      "category": "Network",
+      "description": "Connect to a saved Wi-Fi profile or paired audio device.",
+      "keywords": [
+        "wifi",
+        "bluetooth",
+        "earbuds",
+        "handoff",
+        "network"
+      ],
+      "actions": [
+        {
+          "id": "connectivity open",
+          "name": "Open Connections",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "requires": [
+        "nmcli"
+      ],
+      "settings": [
+        "Audio handoff"
+      ],
+      "access": [
+        "Saved NetworkManager profiles",
+        "Paired Bluetooth devices"
+      ],
+      "background": "None",
+      "disabled": "Blocks new actions and hides shortcuts",
+      "limitations": "Requires NetworkManager and BlueZ.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "nmcli"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "traffic",
+      "name": "Traffic Monitor",
+      "category": "Network",
+      "description": "Review local network usage by interface and application.",
+      "keywords": [
+        "bandwidth",
+        "traffic",
+        "data",
+        "wifi"
+      ],
+      "actions": [
+        {
+          "id": "traffic report",
+          "name": "Network Usage",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "requires": [],
+      "settings": [],
+      "access": [
+        "Local traffic counters"
+      ],
+      "background": "An optional recorder runs only when provisioned",
+      "disabled": "Hides user reports. The separately provisioned system recorder follows OS policy.",
+      "limitations": "Historical data requires the installed recorder.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "remote-desktop",
+      "name": "Remote Desktop",
+      "category": "Window Management",
+      "description": "Manage remote presentation, scaling and panel state.",
+      "keywords": [
+        "krdp",
+        "nomachine",
+        "display",
+        "panel",
+        "scale"
+      ],
+      "actions": [
+        {
+          "id": "remote-desktop status",
+          "name": "Panel Status",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "remote-desktop scaling",
+          "name": "Scaling Status",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "remote-desktop connect",
+          "name": "Open NoMachine",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "requires": [],
+      "settings": [
+        "Panel visibility",
+        "Display scale"
+      ],
+      "access": [
+        "Current desktop session",
+        "Screen scale"
+      ],
+      "background": "Responds to configured session events",
+      "disabled": "Prevents new overrides. Existing session recovery remains available.",
+      "limitations": "",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "audio",
+      "name": "Remote Audio",
+      "category": "Audio",
+      "description": "Check and control remote playback and microphone protection.",
+      "keywords": [
+        "microphone",
+        "krdp",
+        "audio",
+        "nomachine",
+        "stream",
+        "mute"
+      ],
+      "actions": [
+        {
+          "id": "audio status",
+          "name": "Audio Devices",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "audio settings",
+          "name": "Sound Settings",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "requires": [
+        "wpctl"
+      ],
+      "settings": [
+        "Microphone guard",
+        "Session routing"
+      ],
+      "access": [
+        "PipeWire device metadata"
+      ],
+      "background": "Session hooks protect microphone capture",
+      "disabled": "Prevents new enhancements. Existing microphone protection remains in place.",
+      "limitations": "",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "wpctl"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "ai-providers",
+      "name": "AI Providers",
+      "category": "AI",
+      "description": "Connect accounts, manage encrypted keys and control application access.",
+      "keywords": [
+        "vision",
+        "ocr",
+        "translation",
+        "defaults",
+        "model",
+        "api",
+        "keys",
+        "costs",
+        "tokens"
+      ],
+      "actions": [
+        {
+          "id": "ai providers",
+          "name": "Providers",
+          "inputs": [],
+          "outputs": [
+            "list"
+          ]
+        },
+        {
+          "id": "ai models",
+          "name": "Available models",
+          "inputs": [],
+          "outputs": [
+            "list"
+          ]
+        },
+        {
+          "id": "ai usage",
+          "name": "Usage & Costs",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "ai settings",
+          "name": "Provider Settings",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [
+        "Provider accounts",
+        "Compatible services",
+        "Model discovery",
+        "Permissions"
+      ],
+      "access": [
+        "Local provider references",
+        "Network when explicitly invoked"
+      ],
+      "background": "None",
+      "disabled": "Blocks new actions and hides shortcuts",
+      "limitations": "Model capabilities depend on the selected provider.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "ai-customization",
+      "name": "AI Customization",
+      "category": "AI",
+      "description": "Manage Codex instructions, skills, tools, projects and sync.",
+      "keywords": [
+        "codex",
+        "agents",
+        "marketplace",
+        "skills",
+        "plugins",
+        "mcp",
+        "context",
+        "settings"
+      ],
+      "actions": [
+        {
+          "id": "ai open",
+          "name": "AI Customization",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        },
+        {
+          "id": "ai skills",
+          "name": "Skills",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        },
+        {
+          "id": "ai marketplace",
+          "name": "Marketplace",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        },
+        {
+          "id": "ai permissions",
+          "name": "Tools & Permissions",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        },
+        {
+          "id": "ai context",
+          "name": "Context Analysis",
+          "inputs": [],
+          "outputs": [
+            "window"
+          ]
+        },
+        {
+          "id": "ai status",
+          "name": "Codex Status",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "ai preview",
+          "name": "Preview Preferences",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "ai apply",
+          "name": "Apply Reviewed Preferences",
+          "inputs": [
+            "review"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "ai publish",
+          "name": "Publish Changes",
+          "inputs": [
+            "draft"
+          ],
+          "outputs": [
+            "revision"
+          ]
+        },
+        {
+          "id": "ai sync",
+          "name": "Sync Preferences",
+          "inputs": [],
+          "outputs": [
+            "status"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [
+        "Instructions",
+        "Skills",
+        "MCP servers",
+        "Plugins",
+        "Hooks",
+        "Context"
+      ],
+      "access": [
+        "Selected Codex home",
+        "Personal Git checkout when configured"
+      ],
+      "background": "Optional personal sync timer",
+      "disabled": "Stops the sync timer. Leaves existing Codex configuration in place.",
+      "limitations": "",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "mods/ai-customization/tests"
+      ]
+    },
+    {
+      "id": "remote-send",
+      "name": "Remote Send",
+      "category": "Devices",
+      "description": "Send encrypted content to approved devices or receive dictation from your phone.",
+      "keywords": [
+        "devices",
+        "relay",
+        "direct",
+        "tailnet",
+        "copy",
+        "paste",
+        "file",
+        "transfer",
+        "paired",
+        "trust"
+      ],
+      "actions": [
+        {
+          "id": "devices list",
+          "name": "Devices & Trust",
+          "inputs": [],
+          "outputs": [
+            "list"
+          ]
+        },
+        {
+          "id": "devices discover",
+          "name": "Discover Devices",
+          "inputs": [],
+          "outputs": [
+            "list"
+          ]
+        },
+        {
+          "id": "devices trust",
+          "name": "Approve Capability",
+          "inputs": [
+            "approval"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "devices revoke",
+          "name": "Revoke Device",
+          "inputs": [
+            "device"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "send clipboard",
+          "name": "Send Clipboard",
+          "inputs": [
+            "clipboard"
+          ],
+          "outputs": [
+            "receipt"
+          ]
+        },
+        {
+          "id": "send file",
+          "name": "Send File",
+          "inputs": [
+            "path"
+          ],
+          "outputs": [
+            "receipt"
+          ]
+        },
+        {
+          "id": "devices status",
+          "name": "Check Connection",
+          "inputs": [
+            "device"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "devices invite",
+          "name": "Create Invitation",
+          "inputs": [
+            "approval"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "devices share",
+          "name": "Share Preferences",
+          "inputs": [
+            "device"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "devices fetch",
+          "name": "Review Preferences",
+          "inputs": [
+            "device"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "devices configure",
+          "name": "Route and Notifications",
+          "inputs": [
+            "device"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "devices access",
+          "name": "Work Access",
+          "inputs": [
+            "approval"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "send status",
+          "name": "Delivery Status",
+          "inputs": [
+            "device"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "send retry",
+          "name": "Resume Transfer",
+          "inputs": [
+            "device"
+          ],
+          "outputs": [
+            "status"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [
+        "Routes",
+        "Delivery mode",
+        "Capabilities",
+        "Destinations",
+        "Home dictation",
+        "App rules",
+        "Auto Send",
+        "Remmina and RDP"
+      ],
+      "access": [
+        "Selected content",
+        "Approved device and destination"
+      ],
+      "background": "Receives approved transfers when enabled",
+      "disabled": "Stops the configured receiver and prevents new transfers. Pairings are retained.",
+      "limitations": "Additional routes require authenticated enrollment.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/remote_send.py",
+        "tests/test_delivery.py"
+      ]
+    },
+    {
+      "id": "browser-integration",
+      "name": "Browser Integration",
+      "category": "Devices",
+      "description": "Check native messaging availability and the existing host registration.",
+      "keywords": [
+        "chrome",
+        "codex",
+        "sidebar",
+        "host",
+        "extension"
+      ],
+      "actions": [
+        {
+          "id": "browser status",
+          "name": "Browser Status",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [],
+      "access": [
+        "Browser native host manifest"
+      ],
+      "background": "Chrome starts the native host on demand",
+      "disabled": "Disables new broker operations. Existing sessions are preserved.",
+      "limitations": "",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    },
+    {
+      "id": "android-integration",
+      "name": "Android Integration",
+      "category": "Devices",
+      "description": "Review local Android compatibility without contacting a device.",
+      "keywords": [
+        "phone",
+        "android",
+        "diagnostics",
+        "mobile"
+      ],
+      "actions": [
+        {
+          "id": "android status",
+          "name": "Android Status",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [],
+      "access": [
+        "Local protocol metadata only"
+      ],
+      "background": "None",
+      "disabled": "Blocks new actions and hides shortcuts",
+      "limitations": "Does not query the phone.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_catalog.py"
+      ]
+    }
+  ]
+}
