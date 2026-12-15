@@ -18,6 +18,7 @@ enum class ModId(val id: String, val title: String) {
     PHONE_CONTROL("phone-control", "Phone Control"),
     OBSIDIAN("obsidian", "Obsidian"),
     BUS_REMINDER("bus-reminder", "Get Off the Bus"),
+    KEYBOARD("keyboard", "Keyboard"),
     CLIPBOARD("clipboard", "Clipboard Manager"),
     REMOTE_SEND("remote-send", "Remote Send"),
     FLASHLIGHT("flashlight", "Flashlight auto-off"),
@@ -283,6 +284,10 @@ data class ModsConfig(
     val phoneControlEnabled: Boolean = false,
     val obsidianEnabled: Boolean = true,
     val busReminderEnabled: Boolean = true,
+    val keyboardTools: Boolean = true,
+    val keyboardNumbers: Boolean = true,
+    val keyboardHaptics: Boolean = true,
+    val keyboardCapitalization: Boolean = true,
     val clipboardEnabled: Boolean = true,
     val clipboardRetention: ClipboardRetention = ClipboardRetention(),
     val ocr: OcrSettings = OcrSettings(),
@@ -314,6 +319,7 @@ data class ModsConfig(
         ModId.PHONE_CONTROL -> phoneControlEnabled
         ModId.OBSIDIAN -> obsidianEnabled
         ModId.BUS_REMINDER -> busReminderEnabled
+        ModId.KEYBOARD -> keyboardTools
         ModId.CLIPBOARD -> clipboardEnabled
         ModId.FLASHLIGHT -> flashlightEnabled
         ModId.HEADPHONES -> headphonesEnabled
@@ -335,6 +341,7 @@ data class ModsConfig(
         ModId.PHONE_CONTROL -> copy(phoneControlEnabled = enabled)
         ModId.OBSIDIAN -> copy(obsidianEnabled = enabled)
         ModId.BUS_REMINDER -> copy(busReminderEnabled = enabled)
+        ModId.KEYBOARD -> copy(keyboardTools = enabled)
         ModId.CLIPBOARD -> copy(clipboardEnabled = enabled)
         ModId.FLASHLIGHT -> copy(flashlightEnabled = enabled)
         ModId.HEADPHONES -> copy(headphonesEnabled = enabled)

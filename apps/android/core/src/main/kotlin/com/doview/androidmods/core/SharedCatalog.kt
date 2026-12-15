@@ -15,6 +15,7 @@ val androidCapabilities = mapOf(
     ModId.PHONE_CONTROL to Capability("Devices", "Review and manage supervised remote sessions.", setOf("trust", "support", "access", "permissions")),
     ModId.OBSIDIAN to Capability("Productivity", "Find notes and review vault synchronization.", setOf("vault", "sync", "notes")),
     ModId.BUS_REMINDER to Capability("Travel", "Get a reminder before your stop.", setOf("travel", "location", "alert", "transit")),
+    ModId.KEYBOARD to Capability("Input", "Set up English typing, dictation, clipboard and image keys.", setOf("typing", "keyboard", "ime", "qwerty", "paste", "haptics", "number row")),
     ModId.CLIPBOARD to Capability("Clipboard", "Manage history, retention and image text recognition.", setOf("copy", "paste", "screenshots", "ocr", "image", "model", "privacy")),
     ModId.REMOTE_SEND to Capability("Devices", "Send encrypted text and files, or dictate from Home to the active PC.", setOf("pairing", "paste", "trust", "direct", "relay", "settings", "folders", "clipboard", "home dictation", "follow", "remmina", "rdp", "volume down", "auto send", "devices", "revoke", "history")),
     ModId.FLASHLIGHT to Capability("System", "Set a timer to turn the flashlight off.", setOf("torch", "light", "timer")),

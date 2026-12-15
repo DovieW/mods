@@ -510,6 +510,14 @@ open class ModsAccessibilityService : AccessibilityService() {
             return true
         }
 
+        internal fun openKeyboardTools(packageName: String, images: Boolean): Boolean {
+            val service = active?.takeIf { it.unlocked() && it.config?.clipboardEnabled == true } ?: return false
+            val origin = service.composer.destination()?.takeIf { it.packageName == packageName } ?: return false
+            if (service.composer.passwordFocused()) return false
+            if (images) service.quickActions.showImagePaste(origin) else service.quickActions.showClipboard(origin)
+            return true
+        }
+
         internal fun openClipboard(): Boolean {
             val service = active?.takeIf { it.unlocked() && it.config?.clipboardEnabled == true } ?: return false
             service.quickActions.showClipboard(null)

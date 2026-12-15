@@ -1,6 +1,7 @@
 package com.doview.androidmods.platform
 
 import android.accessibilityservice.AccessibilityService
+import com.doview.androidmods.keyboard.ModsKeyboard
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
@@ -264,6 +265,11 @@ internal class Composer(private val service: AccessibilityService) {
         if (change.replaceAll) {
             observe?.invoke("Text write attempted", "Replace selected draft")
             if (setEditorText(change)) return true
+        }
+        if (field.isFocused && (!change.replaceAll || isAllSelected(field, change.before.length)) &&
+            matches(target) && !passwordFocused() && ModsKeyboard.commit(target.packageName, change.inserted)) {
+            observe?.invoke("Text write attempted", "Keyboard commitText")
+            return true
         }
         if (Build.VERSION.SDK_INT >= 33 && field.isFocused &&
             (!change.replaceAll || isAllSelected(field, change.before.length))
@@ -559,6 +565,10 @@ internal class Composer(private val service: AccessibilityService) {
                 if (!chatGpt || last) return unavailable("Editor unavailable", ImagePaste.NO_EDITOR)
                 delay(80)
                 continue
+            }
+            if (field.isFocused) ModsKeyboard.offerImage(target.packageName, clip)?.let { result ->
+                observe("Image paste requested", "Direct keyboard attachment, unverified")
+                return@withKeyboardPreserved result
             }
             val ime = if (Build.VERSION.SDK_INT >= 33 && field.isFocused) service.inputMethod else null
             val info = if (Build.VERSION.SDK_INT >= 33) ime?.currentInputEditorInfo else null

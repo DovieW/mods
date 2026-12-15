@@ -9,7 +9,7 @@ Personal tools for Android, Chromium browsers and desktop computers. Build any p
 | Desktop Mods | Install Rust, Python 3.14, uv, Node 24 and Bun. Install npm dependencies in Browser and Desktop's Screenshot Tools. In `apps/desktop`, run `cargo test --locked`, `cargo build --locked --release` and `python packaging/build.py --output dist/installed --archive dist/packages`. | [GPLv3](apps/desktop/LICENSE) and [notices](apps/desktop/packaging/NOTICES.md) |
 | Relay | In `services/relay`, use Python 3.13 in a virtual environment, `python -m pip install -r requirements.txt` and `python -m unittest`. Run `docker build -t mods-relay:test .` to build the container. | [MIT](services/relay/LICENSE) |
 
-The [build workflow](.github/workflows/build.yml) runs tests and builds from source on standard hosted runners. It has read access to source and no deployment credentials. Pull requests cannot sign or release software through this workflow.
+The [build workflow](.github/workflows/build.yml) runs tests and builds from source on standard hosted runners. It has read access to source and no deployment credentials. Pull requests cannot sign or release software through this workflow. Successful builds on main keep test artifacts for one day. These include the unpacked extension, unsigned ARM64 APK and Desktop packages for Linux and Windows.
 
 Android release builds are unsigned. Use a disposable emulator for debug builds. Desktop source builds use offline updates and a placeholder for the managed Relay endpoint. Use a personal Relay for pairing. Keep signing keys, machine configuration, local histories, provider credentials and real evaluation data outside Git. When testing changes, use isolated profiles to protect existing installations.
 

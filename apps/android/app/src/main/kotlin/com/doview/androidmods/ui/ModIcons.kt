@@ -70,6 +70,7 @@ private val ModId.glyph: Int
         ModId.PHONE_CONTROL -> R.drawable.mods_icon_phone_control
         ModId.OBSIDIAN -> R.drawable.mods_icon_obsidian
         ModId.BUS_REMINDER -> R.drawable.mods_icon_bus
+        ModId.KEYBOARD -> R.drawable.mods_icon_keyboard
         ModId.CLIPBOARD -> R.drawable.mods_icon_clipboard
         ModId.REMOTE_SEND -> R.drawable.mods_icon_remote
         ModId.LINK_OPENING -> R.drawable.mods_icon_links

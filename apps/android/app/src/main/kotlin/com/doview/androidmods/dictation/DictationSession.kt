@@ -108,6 +108,7 @@ internal class DictationSession(
     private var request: Job? = null
     private var cameraJob: Job? = null
     private var imageJob: Job? = null
+    private var reviewAttachment = false
     private var textJob: Job? = null
     private var selectionJob: Job? = null
     private val selectionEditor = SelectionEditor(service, composer)
@@ -275,6 +276,7 @@ internal class DictationSession(
         stopping = false
         failedStored = false
         imageCycles = ImageCycles()
+        reviewAttachment = false
         followingHome = home != null
         homeEnter = true
         permitsEnter = true
@@ -722,7 +724,7 @@ internal class DictationSession(
                         is HomeRoute.Desktop -> {
                             permitsEnter = route.enter
                             if (rdp == null) overlay.actionHint(delivery.label(route))
-                            overlay.autoSend(homeEnter && route.enter)
+                            overlay.autoSend(!reviewAttachment && homeEnter && route.enter)
                         }
                         HomeRoute.Search -> overlay.actionHint("Phone search")
                         HomeRoute.Hold -> if (rdp != null && delivery.offline) {
@@ -752,7 +754,7 @@ internal class DictationSession(
         }
         var result = HomeResult.RETRY
         if (route is HomeRoute.Desktop && active()) {
-            result = requireNotNull(homeDelivery).deliver(route, text, { homeEnter }, ::active)
+            result = requireNotNull(homeDelivery).deliver(route, text, { !reviewAttachment && homeEnter }, ::active)
             if (result == HomeResult.SENT) {
                 archiveAndFinish(text, recording, settings())
                 return
@@ -948,7 +950,7 @@ internal class DictationSession(
                 offerPaste(id, text, recording, HomeResult.RETRY, settings, originalText)
                 return
             }
-            val autoSend = !fromPicker && allowSend && target != null && current.sendInto(target.packageName, autoSendOverride)
+            val autoSend = !reviewAttachment && !fromPicker && allowSend && target != null && current.sendInto(target.packageName, autoSendOverride)
             trace("Delivery started", if (autoSend) "Auto Send on" else "Auto Send off")
             progressStep("delivery", "Delivering text", RUNNING)
             var autoSendFailure: String? = null
@@ -1513,7 +1515,15 @@ internal class DictationSession(
         else overlay.rdpDestination("PC", pcName, switch)
     }
 
+    // Android's paste and commitContent acknowledgements cannot verify a visible attachment.
+    private fun holdSendForImage() {
+        reviewAttachment = true
+        remoteControls?.enter = false
+        updateSend()
+    }
+
     private fun updateSend() {
+        if (reviewAttachment) return overlay.autoSend(false)
         if (useKeyboard) return overlay.autoSend(false)
         if (followingHome) return overlay.autoSend(homeEnter && permitsEnter)
         val settings = settings()
@@ -1522,6 +1532,17 @@ internal class DictationSession(
 
     private fun toggleSend() {
         if (useKeyboard) return notice("RDP keyboard pastes without Enter")
+        if (reviewAttachment) {
+            if (imageJob?.isActive == true || cameraJob?.isActive == true) return notice("Wait for the image, then check the attachment")
+            if (followingHome && !permitsEnter) return notice("Paste only for this app or site")
+            if (remoteControls?.supportsKeys == false) return notice("Update Desktop Mods to use Enter after paste")
+            reviewAttachment = false
+            if (followingHome) homeEnter = true
+            else if (remoteControls != null) remoteControls?.enter = true
+            else autoSendOverride = true
+            updateSend()
+            return
+        }
         if (followingHome) {
             if (!permitsEnter) return notice("Paste only for this app or site")
             homeEnter = !homeEnter
@@ -1605,6 +1626,7 @@ internal class DictationSession(
             return
         }
         val id = generation
+        holdSendForImage()
         imageJob = scope.launch {
             overlay.imageBusy(source)
             try {
@@ -1633,7 +1655,7 @@ internal class DictationSession(
             val paste = if (pasteRemoteClip(item)) ImagePaste.REQUESTED else composer.requestImagePaste(target, item, ::trace)
             if (paste == ImagePaste.REQUESTED) {
                 imageCycles.pasted(source.id)
-                if (remoteControls == null) notice("Paste requested · ${source.label}")
+                if (remoteControls == null) notice("Check the attachment · Auto Send paused")
                 updateImageBadge(source, options.size)
                 return
             }
@@ -1747,6 +1769,7 @@ internal class DictationSession(
         }
         val target = destination
         val id = generation
+        holdSendForImage()
         cameraJob = scope.launch {
             overlay.takingPhoto(true)
             try {

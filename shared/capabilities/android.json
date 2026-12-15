@@ -125,6 +125,20 @@
       ]
     },
     {
+      "id": "keyboard",
+      "category": "Input",
+      "description": "Set up English typing, dictation, clipboard and image keys.",
+      "keywords": [
+        "typing",
+        "keyboard",
+        "ime",
+        "qwerty",
+        "paste",
+        "haptics",
+        "number row"
+      ]
+    },
+    {
       "id": "clipboard",
       "category": "Clipboard",
       "description": "Manage history, retention and image text recognition.",

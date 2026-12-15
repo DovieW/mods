@@ -47,4 +47,5 @@
     <string name="accessibility_summary">Starts dictation and inserts text in supported apps. App rotation and Screen time can identify the focused app. Screen time can return you Home at a daily limit.</string>
     <string name="floris_app_name">Dovie’s Android Mods</string>
     <string name="mods_transcribe_file">Transcribe file</string>
+    <string name="mods_keyboard">Dovie’s Keyboard</string>
 </resources>

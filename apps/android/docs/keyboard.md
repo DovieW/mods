@@ -1,0 +1,11 @@
+# English keyboard and editor delivery
+
+Use Volume Down to dictate, add an image and check the draft before sending. Keep Gboard available. A missing editor, changed window or rejected attachment must leave a way to finish without duplicate delivery.
+
+Android Mods retains its historical keyboard package and licenses. Its current service can request accessibility paste or commit text via an accessibility input connection. The historical checkout contains more than 580 keyboard and layout files. Reintroducing them or maintaining a FlorisBoard fork would bring dictionaries, additional layouts and a second settings framework. HeliBoard offers mature suggestions under GPLv3. AnySoftKeyboard also offers many languages and input options. Forks save work on predictive typing but increase maintenance, build size and licensing review for a single English layout.
+
+Start with Android InputMethodService, native buttons with spoken labels, and the existing quick actions and dock. One optional component, no dictionary downloads, no polling or additional process. Touch targets, one-handed editing, input types and reliable switching take priority over prediction. Use Android Mods development and intent security guidance and test the input connection on a disposable emulator. Revisit a fork if swipe typing, language coverage or accessible navigation outweigh the cost of carrying another keyboard implementation.
+
+Only the system binds the keyboard. Selection stays with the user. Ordinary typing is local and does not record keys. Disable integrations for sensitive fields and private profiles. An app accepting a request is not proof that it attached the content. Stop after dispatch, keep manual review available and avoid sending text before an attachment can be checked. Keep versioned compatibility decisions separate from clipboard contents. Do not use a background agent or send screenshots or keystrokes for classification.
+
+References include the Android guides to [input methods](https://developer.android.com/develop/ui/views/touch-and-input/creating-input-method) and [image keyboards](https://developer.android.com/develop/ui/views/touch-and-input/image-keyboard), [FlorisBoard](https://github.com/florisboard/florisboard), [HeliBoard](https://github.com/Helium314/HeliBoard) and [AnySoftKeyboard](https://github.com/AnySoftKeyboard/AnySoftKeyboard).

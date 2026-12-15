@@ -190,7 +190,7 @@ internal class QuickActions(
         showDialog(frame, panel, handle, width = 270)
     }
 
-    private fun showImagePaste(origin: Destination?) {
+    internal fun showImagePaste(origin: Destination?) {
         if (!allowed()) return
         if (origin == null) { notice("Open an editor before pasting an image."); return }
         val panel = QuickPanel(themedContext())

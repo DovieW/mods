@@ -147,6 +147,7 @@ private val featureScreens = listOf(
             }
         }
     },
+    FeatureScreen(ModId.KEYBOARD) { config, edit, _ -> KeyboardScreen(config, edit) },
     FeatureScreen(ModId.CLIPBOARD) { config, edit, navigate ->
         val context = LocalContext.current
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,6 +168,7 @@ private val featureScreens = listOf(
 fun ModsRoot(screen: String?, obsidianQuery: String = "", navigate: (String?) -> Unit) {
     val context = LocalContext.current
     val app = context.mods
+    val usingKeyboard = keyboardSelected()
     val config by app.config.collectAsStateWithLifecycle()
     val unavailable by app.settingsUnavailable.collectAsStateWithLifecycle()
     val current = config
@@ -234,7 +236,7 @@ fun ModsRoot(screen: String?, obsidianQuery: String = "", navigate: (String?) ->
             TopAppBar(title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (screen == null) AppHeaderIcon()
-                    else feature?.let { ModBadge(it.id, current?.enabled(it.id) == true) }
+                    else feature?.let { ModBadge(it.id, if (it.id == ModId.KEYBOARD) usingKeyboard else current?.enabled(it.id) == true) }
                     Text(title)
                 }
             }, navigationIcon = {
@@ -311,7 +313,7 @@ fun ModsRoot(screen: String?, obsidianQuery: String = "", navigate: (String?) ->
                     "backup" -> BackupScreen(current, edit)
                     DICTATION_CONTROLS -> DictationControls(navigate)
                     "rules" -> AppRulesScreen(current, edit, rotation = false)
-                    else -> flowState.SaveableStateProvider("home") { HomeScreen(current, edit, navigate) }
+                    else -> flowState.SaveableStateProvider("home") { HomeScreen(current.copy(keyboardTools = usingKeyboard), edit, navigate) }
                 }
             }
         }
