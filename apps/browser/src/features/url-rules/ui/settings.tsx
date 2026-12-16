@@ -1,3 +1,4 @@
+import { useRuleRequest } from "../../../ui/use-rule-request";
 import { useEffect, useState } from "react";
 import { httpUrl } from "../../../core/rules/scope";
 import { Checkbox } from "../../../ui/checkbox";
@@ -98,7 +99,7 @@ function runNotice({ started, queued, skipped }: UrlRuleRun) {
   return messages.join(" ") || "No matching loaded tabs to update.";
 }
 
-export function UrlRulesSettings() {
+export function UrlRulesSettings({ request = "" }: { request?: string }) {
   const [state, setState] = useState<Awaited<ReturnType<typeof port.read>>>();
   const [editor, setEditor] = useState<{ id: string | null; draft: Draft }>();
   const [busy, setBusy] = useState(false);
@@ -114,6 +115,31 @@ export function UrlRulesSettings() {
     title?: string | undefined;
     loadOnRestore: boolean;
   }>();
+  useEffect(() => {
+    const kind = Object.keys(ruleLabels).find(
+      (key) => request === "create-rule-" + key,
+    ) as Draft["kind"] | undefined;
+    if (kind)
+      edit({
+        id: null,
+        draft: {
+          ...empty,
+          kind,
+          scope:
+            kind === "strip" || kind === "loadOnRestore"
+              ? "domain"
+              : empty.scope,
+        },
+      });
+  }, [request]);
+  useRuleRequest(
+    request,
+    state?.rules,
+    (rule, id) => {
+      edit({ id, draft: asDraft(rule) });
+    },
+    setError,
+  );
   useEffect(() => {
     let mounted = true;
     void port.read().then(
@@ -304,6 +330,13 @@ export function UrlRulesSettings() {
       </div>
       {editor && draft && (
         <form
+          id={
+            request.startsWith("create-rule-") ||
+            request.startsWith("edit-") ||
+            request.startsWith("copy-")
+              ? request
+              : undefined
+          }
           aria-label={ruleLabels[draft.kind]}
           onSubmit={(event) => {
             event.preventDefault();

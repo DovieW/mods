@@ -37,7 +37,7 @@ const rail = {
   "Audio & video": [Play, "#53e6c5"],
   "Capture & share": [Scan, "#ffb37a"],
   "Reading & search": [BookOpen, "#f7ca61"],
-  "Sites & rules": [Globe, "#7cdbf0"],
+  "Sites & pages": [Globe, "#7cdbf0"],
   "AI & chat": [Bot, "#c6a2ff"],
   "Browser tools": [Wrench, "#ff92ad"],
   Customize: [SlidersHorizontal, "#abc0d3"],
@@ -88,7 +88,7 @@ export function LibraryNavigation({
   recents,
 }: {
   page: LibraryPage | SettingsPage;
-  current: LibraryPage;
+  current: LibraryPage | "Rules";
   recents: Recents;
   favorites: SettingsPage[];
 }) {
@@ -130,6 +130,13 @@ export function LibraryNavigation({
       <span className="library-caption">Browse by task</span>
       {categories.map(([name, pages]) => link(name, pages.length))}
       <hr />
+      <a
+        href={optionsHash("Rules")}
+        aria-current={page === "Rules" ? "page" : undefined}
+      >
+        <ModIcon name="rules" size={16} />
+        Rules
+      </a>
       {other.map(([name, pages]) => link(name, pages.length))}
     </>
   );
@@ -173,6 +180,7 @@ export function Library({
   az: boolean;
   setAz: (az: boolean) => void;
 }) {
+  const [Icon, color] = rail[page];
   const all = page === "All mods";
   const items = all
     ? alphabetical
@@ -211,7 +219,12 @@ export function Library({
               <ArrowLeft size={18} aria-hidden="true" />
             </a>
           )}
-          <h2 tabIndex={-1}>{page}</h2>
+          <h2 tabIndex={-1}>
+            <span className="mod-label">
+              <Icon size={24} color={color} aria-hidden="true" />
+              {page}
+            </span>
+          </h2>
         </div>
         {all && (
           <div role="group" aria-label="Group mods">

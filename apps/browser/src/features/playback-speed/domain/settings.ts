@@ -278,7 +278,7 @@ function hostnameMatches(host: string, pattern: string, subdomains: boolean) {
   return host === pattern || (subdomains && host.endsWith("." + pattern));
 }
 
-function matches(
+export function matches(
   rule: Pick<SiteRule, "pattern" | "subdomains" | "disabled">,
   url: URL,
 ) {

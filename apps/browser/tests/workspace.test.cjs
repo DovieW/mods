@@ -183,9 +183,14 @@ test("library routes and search cover all pages and individual controls", () => 
   assert.equal(c.optionsSections.length, 9);
   assert.equal(
     c.optionsSections.slice(0, 7).flatMap(([, pages]) => pages).length,
-    33,
+    32,
   );
   assert.equal(c.settingsPages.length, 45);
+  assert.equal(
+    c.optionsRoute(c.optionsHash("Sites & rules")).page,
+    "Sites & pages",
+  );
+  assert.ok(!c.optionsSections.flatMap(([, pages]) => pages).includes("Rules"));
   assert.equal(c.optionsRoute("").page, "All mods");
   for (const name of [
     "Favorites",

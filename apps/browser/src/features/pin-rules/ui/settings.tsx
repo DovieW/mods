@@ -1,3 +1,4 @@
+import { useRuleRequest } from "../../../ui/use-rule-request";
 import { editorProfile } from "../../../platform/storage/settings-profiles";
 import { useEffect, useState } from "react";
 import { Checkbox } from "../../../ui/checkbox";
@@ -29,12 +30,26 @@ const settings = [
   ["onActivate", "Pin when a loaded tab becomes active"],
 ] as const;
 
-export function PinRulesSettings() {
+export function PinRulesSettings({ request = "" }: { request?: string }) {
   const [rules, setRules] = useState<PinRule[]>();
   const [editor, setEditor] = useState<{ id: string | null; draft: Draft }>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (request === "create-rule-pin") edit();
+  }, [request]);
+  useRuleRequest(
+    request,
+    rules,
+    (rule, id) => {
+      setEditor({
+        id,
+        draft: { ...rule, exceptions: rule.exceptions.join(", ") },
+      });
+    },
+    setError,
+  );
   useEffect(() => {
     let mounted = true;
     void loadPinRules(editorProfile()).then(
@@ -110,6 +125,13 @@ export function PinRulesSettings() {
       </button>
       {editor && (
         <form
+          id={
+            request.startsWith("create-rule-") ||
+            request.startsWith("edit-") ||
+            request.startsWith("copy-")
+              ? request
+              : undefined
+          }
           aria-label="Pin rule"
           onSubmit={(event) => {
             event.preventDefault();

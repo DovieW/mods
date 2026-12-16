@@ -59,6 +59,7 @@ function createHarness(options = {}) {
         .forEach((tab, index) => (tab.index = index));
   };
   const storage = (data) => ({
+    onChanged: event(),
     async get(key) {
       return typeof key === "string"
         ? { [key]: clone(data[key]) }

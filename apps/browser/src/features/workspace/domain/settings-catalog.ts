@@ -14,7 +14,7 @@ const sections = [
   "Audio & video",
   "Capture & share",
   "Reading & search",
-  "Sites & rules",
+  "Sites & pages",
   "AI & chat",
   "Browser tools",
   "Customize",
@@ -29,6 +29,7 @@ export type LibraryPage =
 type SettingsSection = (typeof sections)[number];
 
 type SettingsPageDetails = {
+  searchHint?: string;
   section: SettingsSection;
   icon: ModIconName;
   feature?: keyof typeof featureRoutes;
@@ -341,22 +342,27 @@ const settingsCatalog = {
     keywords: "suspend sleeping tabs unload memory saver refresh",
   },
   Rules: {
+    searchHint: "Manage site rules and test a URL",
     icon: "rules",
-    section: "Sites & rules",
+    source: "this-site",
+    section: "Sites & pages",
     search: [
       [
         "test-url",
-        "Test a URL across link, navigation and page rules",
+        "Test a URL across link, navigation, pin and page rules",
         "simulate matching domain preview conflict",
       ],
     ],
-    keywords: "test site rules simulator preview url checker debug conflicts",
+    keywords:
+      "manage all site rules search automatic manual simulator preview url checker debug conflicts",
   },
   "Link opening rules": {
+    searchHint: "Choose where links open",
     icon: "link-opening",
-    section: "Sites & rules",
+    section: "Sites & pages",
     source: "new-link-rule",
     search: [
+      ["create-rule-link", "Choose where links open", "new rule"],
       [
         "link-opening-rules",
         "Choose where links open by domain and source page",
@@ -371,9 +377,15 @@ const settingsCatalog = {
     keywords: "new window target blank open links background foreground",
   },
   "URL rules": {
+    searchHint: "Redirect, clean URLs or change tab details",
     icon: "url-rules",
-    section: "Sites & rules",
+    section: "Sites & pages",
     search: [
+      ["create-rule-redirect", "Redirect a URL", "new rule"],
+      ["create-rule-strip", "Remove query parameters", "new rule"],
+      ["create-rule-title", "Change tab title", "new rule"],
+      ["create-rule-favicon", "Change tab icon", "new rule"],
+      ["create-rule-loadOnRestore", "Load immediately on restore", "new rule"],
       [
         "url-rules",
         "URL redirects, query cleanup, running rules on open tabs, load immediately on restore",
@@ -383,9 +395,11 @@ const settingsCatalog = {
     keywords: "redirect rewrite clean links tracking parameters utm",
   },
   "Pin rules": {
+    searchHint: "Pin matching tabs automatically",
     icon: "pin-rules",
     section: "Tabs & windows",
     search: [
+      ["create-rule-pin", "Pin matching tabs", "new rule"],
       [
         "pin-rules",
         "Automatically pin tabs by domain or URL",
@@ -456,10 +470,24 @@ const settingsCatalog = {
     keywords: "copy page as text markdown reader article md clipboard",
   },
   "Page rules": {
+    searchHint: "Block content or change page elements",
     icon: "page-rules",
-    section: "Sites & rules",
+    section: "Sites & pages",
     source: true,
     search: [
+      ["create-rule-block-site", "Block a website", "new rule"],
+      ["create-rule-block-images", "Block image requests", "new rule"],
+      ["create-rule-hide-images", "Hide images", "new rule"],
+      ["create-rule-allow-images", "Allow images", "new rule"],
+      ["create-rule-block-script", "Block an external script", "new rule"],
+      ["create-rule-remove-document-text", "Remove document text", "new rule"],
+      ["create-rule-hide-element", "Hide a page element", "new rule"],
+      ["create-rule-dark-element", "Darken a page element", "new rule"],
+      [
+        "create-rule-protect-shortcut",
+        "Protect a keyboard shortcut",
+        "new rule",
+      ],
       [
         "page-rules",
         "Site blocker, block images, external scripts, element rules and shortcut protection",
@@ -618,7 +646,7 @@ const settingsCatalog = {
   },
   "Unicode domain warning": {
     icon: "unicode-warning",
-    section: "Sites & rules",
+    section: "Sites & pages",
     heading: "domain-warning-settings",
     search: [
       [
@@ -900,7 +928,9 @@ export const optionsSections = sections.map(
   (section) =>
     [
       section,
-      settingsPages.filter((page) => settingsPage(page).section === section),
+      settingsPages.filter(
+        (page) => page !== "Rules" && settingsPage(page).section === section,
+      ),
     ] as const,
 );
 
@@ -989,6 +1019,7 @@ export function optionsRoute(hash: string): {
   } catch {
     return { page: defaultOptionsPage, control };
   }
+  if (target === "Sites & rules") target = "Sites & pages";
   if (target === "Desktop Mods" && control === "home-dictation")
     target = "Remote Send";
   if (target === "Desktop Mods" && control === "desktop-explanations")

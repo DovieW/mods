@@ -183,7 +183,7 @@ const { execFileSync } = require("node:child_process");
       await browsePage(name);
       const links = main.locator(".library-row a");
       await links.first().waitFor();
-      assert.equal(await links.count(), name === "All mods" ? 33 : 6);
+      assert.equal(await links.count(), name === "All mods" ? 32 : 6);
       destinations.push(
         ...(await links.evaluateAll((links) =>
           links.map((link) => ({
@@ -202,7 +202,7 @@ const { execFileSync } = require("node:child_process");
     assert.ok(playback?.icon);
     assert.notEqual(playback.icon, mediaDestination?.icon);
     const destinationIcons = destinations.map(({ icon }) => icon);
-    assert.equal(destinationIcons.length, 45);
+    assert.equal(destinationIcons.length, 44);
     assert.equal(new Set(destinationIcons).size, destinationIcons.length);
     assert.ok(
       destinationIcons.every((url) => /^\/mod-icons\/[a-z-]+\.svg$/.test(url)),
@@ -237,6 +237,11 @@ const { execFileSync } = require("node:child_process");
     assert.ok(
       (await brand.boundingBox()).x < (await searchSettings.boundingBox()).x,
     );
+    await nav.getByRole("link", { name: "Rules", exact: true }).click();
+    await heading("Rules").waitFor();
+    await main.getByRole("searchbox", { name: "Filter rules" }).waitFor();
+    await nav.getByRole("link", { name: "Customize", exact: true }).click();
+    await heading("Customize").locator("svg").waitFor();
     await browsePage("Reading & search");
     assert.equal(await main.locator(".library-cards a").count(), 5);
     await main.getByRole("link", { name: "Dark mode", exact: true }).click();
@@ -334,6 +339,30 @@ const { execFileSync } = require("node:child_process");
     await options.waitForFunction(
       () => document.activeElement?.type === "search",
     );
+    await searchSettings.fill("rules");
+    const currentResult = main.locator("#settings-results [aria-current=true]");
+    await currentResult.filter({ hasText: "Manage site rules" }).waitFor();
+    await searchSettings.press("ArrowUp");
+    assert.equal(
+      await currentResult.getAttribute("id"),
+      `setting-result-${(await main.locator("#settings-results button").count()) - 1}`,
+    );
+    await searchSettings.press("ArrowDown");
+    await searchSettings.press("ArrowDown");
+    await searchSettings.press("ArrowDown");
+    await currentResult.filter({ hasText: "URL rules" }).waitFor();
+    assert.equal(
+      await searchSettings.getAttribute("aria-activedescendant"),
+      await currentResult.getAttribute("id"),
+    );
+    assert.ok(
+      await searchSettings.evaluate((el) => el === document.activeElement),
+    );
+    await searchSettings.press("Enter");
+    await heading("URL rules").waitFor();
+    await main.getByRole("button", { name: "Back", exact: true }).click();
+    await currentResult.filter({ hasText: "Manage site rules" }).waitFor();
+    await searchSettings.press("ArrowDown");
     await searchSettings.fill("dark reader");
     await searchSettings.press("Enter");
     await heading("Dark mode").waitFor();

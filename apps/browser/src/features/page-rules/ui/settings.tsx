@@ -1,3 +1,4 @@
+import { useRuleRequest } from "../../../ui/use-rule-request";
 import { clearExplanations } from "../adapters/explanation-cache";
 import { useEffect, useRef, useState } from "react";
 import { httpUrl } from "../../../core/rules/scope";
@@ -71,10 +72,12 @@ function normalize(draft: Draft) {
 }
 
 export function PageRulesSettings({
+  request = "",
   source,
   inspecting,
   openInspector,
 }: {
+  request?: string;
   source: ScriptPage | undefined;
   inspecting: boolean;
   openInspector: () => void;
@@ -92,6 +95,25 @@ export function PageRulesSettings({
   const [sample, setSample] = useState("");
   const [resource, setResource] = useState("");
   const [matches, setMatches] = useState<PageRule[]>();
+  useEffect(() => {
+    const action = Object.keys(pageActions).find(
+      (key) => request === "create-rule-" + key,
+    ) as Draft["action"] | undefined;
+    if (action)
+      edit(null, {
+        ...initial,
+        action,
+        scope: action === "block-script" ? "domain" : initial.scope,
+      });
+  }, [request]);
+  useRuleRequest(
+    request,
+    settings?.rules,
+    (rule, id) => {
+      edit(id, { ...rule, exceptions: rule.exceptions.join(", ") });
+    },
+    setError,
+  );
   useEffect(() => {
     let current = true;
     let revision = 0;
@@ -298,6 +320,13 @@ export function PageRulesSettings({
       </div>
       {editor && draft && (
         <form
+          id={
+            request.startsWith("create-rule-") ||
+            request.startsWith("edit-") ||
+            request.startsWith("copy-")
+              ? request
+              : undefined
+          }
           ref={ruleForm}
           aria-label="Page rule"
           onSubmit={(event) => {

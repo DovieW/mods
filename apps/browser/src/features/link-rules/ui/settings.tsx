@@ -1,3 +1,4 @@
+import { useRuleRequest } from "../../../ui/use-rule-request";
 import { useForm, useSelector } from "@tanstack/react-form";
 import * as z from "zod/mini";
 import { useEffect, useState } from "react";
@@ -48,8 +49,10 @@ function displaySource(rule: LinkRuleDraft) {
 }
 
 export function LinkRulesSettings({
+  request = "",
   newRuleUrl,
 }: {
+  request?: string;
   newRuleUrl?: string | undefined;
 }) {
   const [state, setState] = useState<Awaited<ReturnType<typeof port.read>>>();
@@ -82,6 +85,18 @@ export function LinkRulesSettings({
   });
   const draft = useSelector(form.store, (value) => value.values);
 
+  useEffect(() => {
+    if (request === "create-rule-link") start();
+  }, [request]);
+  useRuleRequest(
+    request,
+    state?.rules,
+    (rule, id) => {
+      start(rule);
+      setEditor({ id });
+    },
+    setError,
+  );
   useEffect(() => {
     const source = newRuleUrl && webUrl(newRuleUrl)?.origin;
     if (source && !editor) {
@@ -228,6 +243,13 @@ export function LinkRulesSettings({
           )}
           {editor ? (
             <form
+              id={
+                request.startsWith("create-rule-") ||
+                request.startsWith("edit-") ||
+                request.startsWith("copy-")
+                  ? request
+                  : undefined
+              }
               className="link-rule-editor"
               onSubmit={(event) => {
                 event.preventDefault();

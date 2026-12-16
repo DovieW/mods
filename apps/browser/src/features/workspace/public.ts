@@ -17,3 +17,4 @@ export {
   settingsPages,
   type SettingsPage,
 } from "./domain/settings-catalog";
+export { registerRulesMenu } from "./adapters/rule-menu";

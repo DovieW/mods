@@ -20,6 +20,7 @@ import {
 } from "../features/quick-bookmark/public";
 import {
   authorizeLauncher,
+  registerRulesMenu,
   openPalette,
   tryCenteredPalette,
   readPreferences,
@@ -872,6 +873,7 @@ export function createWorker(
     fullPage.register(scope);
     feedback.register(scope);
     mono.register();
+    registerRulesMenu();
     registerRootDomain(offscreen, reportError);
     performance.register(scope);
     registerPageAlertActions(scope, chrome, performance.open);

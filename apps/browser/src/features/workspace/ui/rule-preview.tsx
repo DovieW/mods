@@ -1,3 +1,4 @@
+import { RuleManager } from "./rule-manager";
 import { useState, type SubmitEvent } from "react";
 import { Input } from "../../../ui/input";
 import { Select } from "../../../ui/select";
@@ -14,7 +15,13 @@ const gestures = [
   string,
 ])[];
 
-export function RulePreview() {
+export function RulePreview({
+  control,
+  site,
+}: {
+  control: string;
+  site: string;
+}) {
   const [gesture, setGesture] =
     useState<RulePreviewInput["gesture"]>("address");
   const [result, setResult] = useState<Awaited<ReturnType<typeof testUrl>>>();
@@ -58,6 +65,7 @@ export function RulePreview() {
         <a href={optionsHash("Pin rules")}>Pin rules</a>
         <a href={optionsHash("Page rules")}>Page rules</a>
       </nav>
+      <RuleManager key={control + site} control={control} site={site} />
       <h3>Test a URL</h3>
       <p className="muted">
         Preview what your saved Browser Mods rules do with a link or an HTTP

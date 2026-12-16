@@ -190,14 +190,20 @@ const panels: Partial<
   "Video saving": () => <VideoSaveSettings />,
   "Voice note transcripts": () => <VoiceNoteSettings />,
   "Meeting notes": () => <MeetingSettings />,
-  Rules: () => <RulePreview />,
+  Rules: ({ control, source }) => (
+    <RulePreview
+      control={control}
+      site={control === "this-site" ? (source?.url ?? "") : ""}
+    />
+  ),
   "Link opening rules": ({ control, source }) => (
     <LinkRulesSettings
+      request={control}
       newRuleUrl={control === "new-link-rule" ? source?.url : undefined}
     />
   ),
-  "URL rules": () => <UrlRulesSettings />,
-  "Pin rules": () => <PinRulesSettings />,
+  "URL rules": ({ control }) => <UrlRulesSettings request={control} />,
+  "Pin rules": ({ control }) => <PinRulesSettings request={control} />,
   Performance: () => (
     <>
       <PauseRestoredTabsSettings rulesHref={optionsHash("URL rules")} />
@@ -232,6 +238,7 @@ const panels: Partial<
           Page Scripts explanations
         </a>
         <PageRulesSettings
+          request={control}
           source={source}
           inspecting={control === "page-scripts"}
           openInspector={openInspector}

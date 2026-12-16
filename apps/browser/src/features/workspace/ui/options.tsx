@@ -83,7 +83,6 @@ const popupWidthChoices = popupWidths.map(
 
 const devicePages = new Set<SettingsPage>([
   "AI Assistant",
-  "Rules",
   "Keyboard shortcuts",
   "Assignment history",
   "New Tab",
@@ -179,7 +178,12 @@ export function Options({
   const paletteShortcut = allActions.find(
     ({ id }) => id === "open-palette",
   )?.key;
-  const [query, setQuery] = useState("");
+  const [query, setSearchText] = useState("");
+  const [resultIndex, setResultIndex] = useState(0);
+  function setQuery(value: string) {
+    setSearchText(value);
+    setResultIndex(0);
+  }
   const [splitAccess, setSplitAccess] = useState(false);
   const enabled = allActions.filter(
     (r) => r.id !== "open-palette" && !prefs.disabled.includes(r.group),
@@ -363,6 +367,12 @@ export function Options({
   );
   const feature = details?.feature;
   const matchingSettings = searchSettings(query);
+  const selectedResult = matchingSettings[resultIndex];
+  const activeId = selectedResult ? `setting-result-${resultIndex}` : undefined;
+  useEffect(() => {
+    if (activeId)
+      document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
+  }, [activeId, query]);
   const actionSearch = actionQuery.trim().toLowerCase();
   const matchingActions =
     page === "Command palette"
@@ -387,11 +397,26 @@ export function Options({
             type="search"
             aria-label="Search settings"
             placeholder="Find mods and settings…"
-            aria-keyshortcuts="Control+k Meta+k"
+            aria-keyshortcuts="Control+k Meta+k ArrowUp ArrowDown Enter"
+            aria-controls={query.trim() ? "settings-results" : undefined}
+            aria-activedescendant={activeId}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && matchingSettings[0]) {
+              if (event.nativeEvent.isComposing) return;
+              if (
+                selectedResult &&
+                (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+                !event.altKey &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey
+              ) {
                 event.preventDefault();
-                navigate(matchingSettings[0].page, matchingSettings[0].control);
+                const delta = event.key === "ArrowDown" ? 1 : -1;
+                const count = matchingSettings.length;
+                setResultIndex((index) => (index + delta + count) % count);
+              } else if (event.key === "Enter" && selectedResult) {
+                event.preventDefault();
+                navigate(selectedResult.page, selectedResult.control);
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 setQuery("");
@@ -445,15 +470,23 @@ export function Options({
           <LibraryNavigation
             recents={recents}
             page={page}
-            current={isSettingsPage(page) ? settingsPage(page).section : page}
+            current={
+              page === "Rules"
+                ? page
+                : isSettingsPage(page)
+                  ? settingsPage(page).section
+                  : page
+            }
             favorites={favorites}
           />
         </nav>
         <main key={editing?.id} ref={content}>
           {query.trim() ? (
-            <section aria-label="Settings results">
-              {matchingSettings.map((entry) => (
+            <section id="settings-results" aria-label="Settings results">
+              {matchingSettings.map((entry, index) => (
                 <button
+                  id={`setting-result-${index}`}
+                  aria-current={index === resultIndex ? "true" : undefined}
                   className="feature-link"
                   key={`${entry.page}-${entry.control}`}
                   onClick={() => {
@@ -464,7 +497,11 @@ export function Options({
                     <ModIcon name={settingsPage(entry.page).icon} lazy />
                     {entry.label}
                   </span>
-                  <small>{entry.page}</small>
+                  <small>
+                    {entry.label === entry.page
+                      ? (settingsPage(entry.page).searchHint ?? entry.page)
+                      : entry.page}
+                  </small>
                 </button>
               ))}
               {!matchingSettings.length && (
@@ -501,7 +538,11 @@ export function Options({
                     )
                       history.back();
                     else
-                      location.hash = optionsHash(settingsPage(page).section);
+                      location.hash = optionsHash(
+                        page === "Rules"
+                          ? "All mods"
+                          : settingsPage(page).section,
+                      );
                   }}
                 >
                   <ArrowLeft aria-hidden="true" />
@@ -518,6 +559,22 @@ export function Options({
                   toggleFavorite={toggleFavorite}
                 />
               </div>
+              {[
+                "URL rules",
+                "Page rules",
+                "Link opening rules",
+                "Pin rules",
+                "Dark mode",
+                "Playback Speed",
+                "Tab Discarder",
+              ].includes(page) && (
+                <p className="settings-actions">
+                  <a href={optionsHash("Rules", "filter-" + page)}>
+                    Manage rules for {page}
+                  </a>
+                  <a href={optionsHash("Rules")}>All site rules</a>
+                </p>
+              )}
               {["Performance", "Tab Discarder", "URL rules"].includes(page) && (
                 <p>
                   <a
