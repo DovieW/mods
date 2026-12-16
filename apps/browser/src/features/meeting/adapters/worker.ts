@@ -189,7 +189,7 @@ export function registerMeeting(
         await api.storage.session.set({ [meetingKey]: { ...state, ...patch } });
     });
   }
-  async function reconcile() {
+  async function reconcile(autoFinished?: string) {
     await queue(async () => {
       const current = await readMeeting();
       const profile = await meetingProfile();
@@ -207,7 +207,12 @@ export function registerMeeting(
         await offscreen
           .send("meeting-stop", { id: current.id, flush: false }, false)
           .catch(() => {});
-        const failure = aiError("meeting_lost");
+        const failure =
+          current.id === autoFinished &&
+          current.phase === "paused" &&
+          current.safeEnd
+            ? undefined
+            : aiError("meeting_lost");
         await editRecord(current.id, current.profile ?? profile, {
           ended: Date.now(),
           failure,
@@ -328,7 +333,11 @@ export function registerMeeting(
         }
         s.sink = next;
       }
-      await off("pause", { id: s.id, paused });
+      await off("pause", {
+        id: s.id,
+        paused,
+        graceMs: automatic ? s.grace : undefined,
+      });
       if (isStopping(s)) return;
       s.paused = paused;
       clearTimeout(s.safeTimer);
@@ -645,6 +654,24 @@ export function registerMeeting(
     const type = message.type.slice("mods.meeting.".length),
       s = capture;
     const data = message as Record<string, unknown>;
+    if (
+      sender.url === audioPage &&
+      !sender.tab &&
+      !s &&
+      type === "finished" &&
+      data.automatic === true &&
+      typeof data.id === "string"
+    ) {
+      void reconcile(data.id).then(
+        () => {
+          respond({ ok: true });
+        },
+        () => {
+          respond({ ok: false });
+        },
+      );
+      return true;
+    }
     // A replacement worker has no connection to the former provider. Reject the
     // frame immediately so offscreen can release its tracks before reconciliation.
     if (sender.url === audioPage && !sender.tab && !s && type === "chunk") {

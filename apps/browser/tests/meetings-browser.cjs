@@ -47,12 +47,17 @@ async function until(fn, msg) {
     await fs.writeFile(
       offscreen,
       `
+ const fixtureTimer=globalThis.setTimeout.bind(globalThis);
+ globalThis.setTimeout=(cb,ms,...args)=>fixtureTimer(cb,ms===600000?2350:ms,...args);
  const fixtureSend=chrome.runtime.sendMessage.bind(chrome.runtime);
  chrome.runtime.sendMessage=(message,...args)=>{
+   if(message?.type==="mods.meeting.finished")globalThis.noInputs=false;
+   if(message?.type==="mods.meeting.chunk"&&globalThis.noInputs)return Promise.resolve({ok:true});
    if(message?.type==="mods.meeting.chunk"&&globalThis.fixtureQuiet)message.voiced=false;
    return fixtureSend(message,...args);
  };
  chrome.runtime.onMessage.addListener((m,s,reply)=>{
+   if(m?.noInputs){globalThis.noInputs=true;reply(true)}
    if(m?.fixtureQuiet!==undefined){globalThis.fixtureQuiet=m.fixtureQuiet;reply(true)}
  });
  const fixtureFetch=globalThis.fetch;
@@ -578,6 +583,7 @@ async function until(fn, msg) {
         };
       };
     });
+    const { stopWorker } = require("./browser-worker.cjs");
     async function silence() {
       await worker.evaluate(async () => {
         await chrome.runtime.sendMessage({ fixtureQuiet: true });
@@ -620,9 +626,9 @@ async function until(fn, msg) {
       for (const model of [
         "nova-3",
         "assemblyai-stt-3-7-realtime",
-        "scribe_v3_live",
         "mods:whisper-large-v3-turbo",
         "mods:whisper-large-v3",
+        "scribe_v3_live",
       ]) {
         await selectModel(model);
         assert.equal(await page.locator("input[type=password]").count(), 0);
@@ -645,7 +651,25 @@ async function until(fn, msg) {
         });
         if (model === "scribe_v3_live") {
           await silence();
-          await page.getByText(/Meeting ended/).waitFor();
+          // A paused tab with no microphone sends no more audio to wake the
+          // worker. Only the offscreen timer survives a forced worker stop.
+          await worker.evaluate(() =>
+            chrome.runtime.sendMessage({ noInputs: true }),
+          );
+          const sleeper = await stopWorker(browser, page, new URL(origin).host);
+          try {
+            await page.getByText(/Meeting ended/).waitFor({ timeout: 10000 });
+            assert.equal(
+              await page.getByText(/meeting connection closed/).count(),
+              0,
+            );
+            await page
+              .getByText("Saved by Kol", { exact: true })
+              .first()
+              .waitFor();
+          } finally {
+            await sleeper.close();
+          }
           await button("New meeting").click();
         } else await finish();
       }
@@ -660,7 +684,6 @@ async function until(fn, msg) {
     await page.getByLabel("Note", { exact: true }).fill("Before interruption");
     await button("Add").click();
     await page.getByText("Before interruption", { exact: true }).waitFor();
-    const { stopWorker } = require("./browser-worker.cjs");
     const stopped = await stopWorker(browser, page, new URL(origin).host);
     try {
       await page

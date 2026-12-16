@@ -102,7 +102,15 @@ async function captureTab(
     for (const track of input?.getAudioTracks() ?? [])
       track.enabled = !muted && !paused;
   }
-  function pause(value: boolean) {
+  // Without a mic the paused mixer has no inputs. Its worker can go idle
+  // before Safe Stop expires, so the owner of the tracks also enforces it.
+  let pauseDeadline: ReturnType<typeof setTimeout> | undefined;
+  function pause(value: boolean, graceMs?: number) {
+    clearTimeout(pauseDeadline);
+    if (value && graceMs && graceMs > 0)
+      pauseDeadline = setTimeout(() => {
+        if (paused) void stop(false, true);
+      }, graceMs);
     paused = value;
     for (const track of input?.getAudioTracks() ?? [])
       track.enabled = !muted && !paused;
@@ -137,9 +145,10 @@ async function captureTab(
     await queue;
   }
 
-  async function stop(flush: boolean) {
+  async function stop(flush: boolean, automatic = false) {
     if (closed) return;
     closed = true;
+    clearTimeout(pauseDeadline);
     disconnect();
     levels.close();
     for (const track of stream.getTracks()) track.stop();
@@ -152,6 +161,7 @@ async function captureTab(
       .sendMessage({
         type: "mods.meeting.finished",
         id,
+        automatic,
         ...(failure ? { failure } : {}),
       })
       .catch(() => {});
@@ -286,7 +296,10 @@ export function registerMeetingCapture() {
       }
       if (type === "meeting-flush") return session.flush();
       if (type === "meeting-pause") {
-        session.pause(data.paused === true);
+        session.pause(
+          data.paused === true,
+          typeof data.graceMs === "number" ? data.graceMs : undefined,
+        );
         if (data.paused) await Promise.all([session.flush(), visual.stop(id)]);
         return;
       }
