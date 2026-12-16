@@ -1,3 +1,4 @@
+import { unruledSites } from "../domain/learned";
 import { loadRepairs, saveRepairs } from "../adapters/repairs";
 import { Appearance } from "./appearance";
 import type { Preferences } from "../domain/theme";
@@ -6,6 +7,7 @@ import { useEffect, useState } from "react";
 import { OptionalSetting } from "../../../ui/optional-setting";
 import { darkReaderMenuEnabled, setDarkReaderMenu } from "../adapters/menu";
 import {
+  automaticRules,
   forcedSites,
   automaticDarkExclusions,
   automaticDarkReaderEnabled,
@@ -18,6 +20,7 @@ export function DarkReaderSettings() {
   const [saved, save] = useState<Preferences>();
   const [revision, bump] = useState(0);
   const [repairs, setRepairs] = useState<string[]>([]);
+  const [learned, setLearned] = useState<string[]>([]);
   const [forced, setForced] = useState<string[]>([]);
   const [sites, setSites] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -25,13 +28,15 @@ export function DarkReaderSettings() {
     let alive = true;
     async function refresh() {
       try {
-        const [current, always, custom] = await Promise.all([
+        const [current, always, custom, automatic] = await Promise.all([
           automaticDarkExclusions(),
           forcedSites(),
           loadRepairs(),
+          automaticRules(),
         ]);
         if (alive) setRepairs(Object.keys(custom));
         if (alive) setForced(always);
+        if (alive) setLearned(automatic);
         if (alive) setSites(current);
       } catch {
         if (alive) setError("Couldn’t read the Dark Reader exclusions.");
@@ -97,6 +102,7 @@ export function DarkReaderSettings() {
       {saved && (
         <Appearance
           saved={saved}
+          learned={unruledSites(learned, [...forced, ...sites], saved.rules)}
           onSave={(v, imported) => {
             save(v);
             if (imported) bump(revision + 1);
@@ -105,7 +111,7 @@ export function DarkReaderSettings() {
       )}
       {forced.length > 0 && (
         <>
-          <h4>Always darken</h4>
+          <h4>Always darken · Manual</h4>
           <ul>
             {forced.map((site) => (
               <li key={site}>
@@ -129,7 +135,7 @@ export function DarkReaderSettings() {
       )}
       {sites.length > 0 && (
         <>
-          <h4>Excluded sites</h4>
+          <h4>Excluded sites · Manual</h4>
           <ul>
             {sites.map((site) => (
               <li key={site}>

@@ -45,6 +45,7 @@ export function importDarkReader(raw: unknown, current: Preferences) {
       const previous = rules.get(site);
       rules.set(site, {
         ...previous,
+        source: "imported",
         site,
         action: action === "inherit" && previous ? previous.action : action,
         ...(custom ? { theme: custom } : {}),

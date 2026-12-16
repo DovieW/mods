@@ -78,7 +78,12 @@ export function registerNativeDark(
       await chrome.scripting.updateContentScripts([
         { id: scriptId, matches, js: [file], runAt: "document_end" },
       ]);
-    await registerDarkStart();
+    await registerDarkStart(
+      automatic,
+      rules
+        .filter(({ enabled, granted }) => enabled && granted)
+        .flatMap(({ origin }) => nativeThemeGrant(origin).origins),
+    );
   }
 
   const queue = registerOptionalPageLifecycle({

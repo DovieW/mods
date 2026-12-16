@@ -1,4 +1,4 @@
-import { revealPage } from "./first-paint";
+import { revealPage, startedKnownTheme } from "./first-paint";
 import { repairKey } from "../domain/repairs";
 import { siteStyle } from "../domain/sites";
 import type { Theme } from "../domain/theme";
@@ -19,8 +19,12 @@ export async function applyDarkTheme(
 ) {
   if (chrome.extension.inIncognitoContext) return;
   const token = Symbol.for("mods.autoDark.active");
-  const initial = inspectPageBrightness(Boolean(siteStyle(location.hostname)));
-  if (initial === "filtered" || Reflect.has(globalThis, token)) return;
+  if (Reflect.has(globalThis, token)) return;
+  const early = startedKnownTheme();
+  let initial = early
+    ? "unknown"
+    : inspectPageBrightness(Boolean(siteStyle(location.hostname)));
+  if (initial === "filtered") return;
   Reflect.set(globalThis, token, true);
   let removeNotice: (() => void) | undefined;
   const lifecycle = new AbortController();
@@ -84,7 +88,26 @@ export async function applyDarkTheme(
     lifecycle.signal.throwIfAborted();
     const policy = await pagePolicy(location.hostname);
     lifecycle.signal.throwIfAborted();
+    if (early) {
+      if (document.readyState === "loading")
+        await new Promise<void>((resolve) => {
+          document.addEventListener(
+            "DOMContentLoaded",
+            () => {
+              resolve();
+            },
+            {
+              once: true,
+            },
+          );
+        });
+      lifecycle.signal.throwIfAborted();
+      // Sample the site's own colors and render in the same task, without a
+      // light frame in between. A new native dark theme takes precedence.
+      revealPage();
+    }
     const light = inspectPageBrightness(Boolean(siteStyle(location.hostname)));
+    if (early) initial = light;
     if (
       allowed !== true ||
       light === "filtered" ||

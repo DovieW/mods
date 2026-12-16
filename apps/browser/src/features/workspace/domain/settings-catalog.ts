@@ -518,7 +518,12 @@ const settingsCatalog = {
       [
         "dark-appearance",
         "Dark mode appearance",
-        "brightness contrast sepia grayscale font text stroke color dynamic css filter scrollbar selection",
+        "brightness contrast sepia grayscale font text stroke color dynamic css filter scrollbar selection flash protection white flashes first visit",
+      ],
+      [
+        "dark-automatic",
+        "Automatic dark mode rules",
+        "learned sites hostnames forget first visit",
       ],
       [
         "dark-sites",

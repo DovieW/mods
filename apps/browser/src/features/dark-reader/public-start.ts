@@ -1,1 +1,6 @@
-export { protectFirstPaint, revealPage } from "./adapters/first-paint";
+export {
+  startedKnownTheme,
+  startKnownTheme,
+  protectFirstPaint,
+  revealPage,
+} from "./adapters/first-paint";

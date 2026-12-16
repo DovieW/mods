@@ -1,4 +1,11 @@
-import { preferences, resolveTheme, pattern } from "../domain/theme";
+import {
+  historySites,
+  unruledSites,
+  historyLimit,
+  learnedKey,
+  notifiedKey,
+} from "../domain/learned";
+import { preferences, pattern, resolveTheme } from "../domain/theme";
 import { readSettings } from "../../../platform/storage/settings-profiles";
 import { darkScript } from "../domain/sites";
 import {
@@ -98,10 +105,6 @@ export const toggleSiteDark: CommandHandler = async (
   pending = run.catch(() => {});
   await run;
 };
-const learnedKey = "mods.autoDark.learned";
-const notifiedKey = "mods.autoDark.notified";
-
-const historyLimit = 10_000;
 let history: { learned: Set<string>; notified: Set<string> } | undefined;
 function rememberSite(sites: Set<string>, host: string) {
   sites.delete(host);
@@ -114,19 +117,6 @@ function rememberSite(sites: Set<string>, host: string) {
 
 // History is device-local, separate from the profile's editable rule lists.
 // Keep one entry per hostname. Repeated visits require no storage write.
-function historySites(value: unknown): Set<string> {
-  const sites = new Set<string>();
-  if (Array.isArray(value))
-    for (const host of value.slice(-historyLimit) as unknown[])
-      if (
-        typeof host === "string" &&
-        !host.includes("*") &&
-        pattern(host) === host
-      )
-        sites.add(host);
-  return sites;
-}
-
 export function registerAutomaticDarkReader() {
   chrome.permissions.onRemoved.addListener(({ origins }) => {
     if (origins?.length)
@@ -150,7 +140,7 @@ export function registerAutomaticDarkReader() {
     )
       return;
     const type = request.type;
-    if (type === "mods.auto-dark.include") {
+    if (type === "mods.auto-dark.include" || type === "mods.auto-dark.manage") {
       if (
         !isDarkReaderOptions(sender) ||
         !("site" in request) ||
@@ -160,6 +150,31 @@ export function registerAutomaticDarkReader() {
       const site = request.site;
       const update = pending.then(async () => {
         const edit = editorProfile(sender.url);
+        if (type === "mods.auto-dark.manage") {
+          if (!("action" in request) || !pattern(site) || site.includes("*"))
+            return false;
+          const saved = await chrome.storage.local.get([
+            learnedKey,
+            notifiedKey,
+          ]);
+          const entries = historySites(saved[learnedKey] ?? saved[notifiedKey]);
+          if (!entries.delete(site)) return false;
+          if (request.action === "always" || request.action === "never") {
+            const always = (await forcedSites(edit)).filter((h) => h !== site);
+            const never = (await automaticDarkExclusions(edit)).filter(
+              (h) => h !== site,
+            );
+            (request.action === "always" ? always : never).push(site);
+            if (always.length > 512 || never.length > 512) return false;
+            await writeSettings(
+              "local",
+              { [forcedKey]: always, [autoDarkExcludedKey]: never },
+              edit,
+            );
+          } else if (request.action !== "forget") return false;
+          await chrome.storage.local.set({ [learnedKey]: [...entries] });
+          return true;
+        }
         const sites = await automaticDarkExclusions(edit);
         const forced = await forcedSites(edit);
         await writeSettings(
@@ -223,11 +238,11 @@ export function registerAutomaticDarkReader() {
         };
       }
       const { notified, learned } = history;
-      const remember = policy.theme.mode === 1 && !learned.has(hostname);
+      const remember = policy.learn && !learned.has(hostname);
       const show = policy.notice && !notified.has(hostname);
       // Refresh recency in memory. Persist the order on the next insertion,
       // avoiding a storage write and registration update on every page.
-      if (policy.theme.mode === 1) rememberSite(learned, hostname);
+      if (policy.learn) rememberSite(learned, hostname);
       if (policy.notice) rememberSite(notified, hostname);
       if (remember || show) {
         try {
@@ -293,9 +308,12 @@ function grantedMatches(sites: string[], grants: string[]) {
   );
 }
 
-export async function registerDarkStart() {
-  const id = "browser-mods-dark-start";
-  const [settings, saved, permissions, [existing]] = await Promise.all([
+// Let Chrome choose the document-start path synchronously, before any
+// storage call. An explicit site decision must never get the discovery cover.
+export async function registerDarkStart(origins: string[], native: string[]) {
+  const first = "browser-mods-dark-start",
+    known = "browser-mods-dark-known";
+  const [settings, saved, registered] = await Promise.all([
     readSettings("local", [
       autoDarkKey,
       appearanceKey,
@@ -303,44 +321,82 @@ export async function registerDarkStart() {
       autoDarkExcludedKey,
     ]),
     chrome.storage.local.get([learnedKey, notifiedKey]),
-    chrome.permissions.getAll(),
-    chrome.scripting.getRegisteredContentScripts({ ids: [id] }),
+    chrome.scripting.getRegisteredContentScripts({ ids: [first, known] }),
   ]);
-  const automatic = settings[autoDarkKey] === true;
-  const forced = new Set(readExcludedSites(settings[forcedKey]));
-  const excluded = new Set(readExcludedSites(settings[autoDarkExcludedKey]));
   const prefs = preferences(settings[appearanceKey]);
-  const sites = new Set(forced);
-  if (automatic) {
-    for (const site of historySites(saved[learnedKey] ?? saved[notifiedKey]))
-      sites.add(site);
-    for (const rule of prefs.rules)
-      if (rule.action === "always") sites.add(rule.site.replace(/^\*\./, ""));
-  }
-  const allowed = [...sites].filter((site) => {
-    if (!pattern(site)) return false;
+  const enabled =
+    settings[autoDarkKey] === true &&
+    !prefs.listedOnly &&
+    prefs.theme.mode === 1;
+  const forced = readExcludedSites(settings[forcedKey]);
+  const excluded = readExcludedSites(settings[autoDarkExcludedKey]);
+  const choices = [...forced, ...excluded];
+  const explicit = [
+    ...native,
+    ...choices.map((h) => "*://" + h + "/*"),
+    ...prefs.rules.map((r) => "*://*." + r.site.replace(/^\*\./, "") + "/*"),
+  ];
+  const learned =
+    enabled && prefs.learn
+      ? unruledSites(
+          [...historySites(saved[learnedKey] ?? saved[notifiedKey])],
+          choices,
+          prefs.rules,
+        )
+      : [];
+  // Promoting a learned hostname to Always keeps the early theme, without
+  // putting a discovery cover on any manually configured site.
+  const candidates = new Set([
+    ...forced,
+    ...prefs.rules
+      .filter((rule) => rule.action === "always")
+      .map((rule) => rule.site.replace(/^\*\./, "")),
+  ]);
+  const always = [...candidates].filter((host) => {
     const policy = resolveTheme(
       prefs,
-      site,
-      automatic,
-      forced.has(site),
-      excluded.has(site),
+      host,
+      settings[autoDarkKey] === true,
+      forced.includes(host),
+      excluded.includes(host),
     );
-    return policy.allowed && policy.theme.mode === 1;
+    return policy.allowed && policy.force && policy.theme.mode === 1;
   });
-  const matches = grantedMatches(allowed, permissions.origins ?? []).sort();
-  const script = {
-    id,
-    matches,
-    js: ["dark-start.js"],
-    runAt: "document_start" as const,
-  };
-  if (!matches.length) {
-    if (existing)
-      await chrome.scripting.unregisterContentScripts({ ids: [id] });
-  } else if (!existing) await chrome.scripting.registerContentScripts([script]);
-  else if (JSON.stringify(existing.matches) !== JSON.stringify(matches))
-    await chrome.scripting.updateContentScripts([script]);
+  const early = grantedMatches([...learned, ...always], origins);
+  async function sync(
+    id: string,
+    file: string,
+    matches: string[],
+    skip: string[],
+  ) {
+    const previous = registered.find((entry) => entry.id === id);
+    if (!matches.length) {
+      if (previous)
+        await chrome.scripting.unregisterContentScripts({ ids: [id] });
+      return;
+    }
+    const script = {
+      id,
+      js: [file],
+      runAt: "document_start" as const,
+      matches: matches.sort(),
+      excludeMatches: [...new Set(skip)].sort(),
+    };
+    if (!previous) await chrome.scripting.registerContentScripts([script]);
+    else if (
+      JSON.stringify(previous.matches) !== JSON.stringify(script.matches) ||
+      JSON.stringify(previous.excludeMatches ?? []) !==
+        JSON.stringify(script.excludeMatches)
+    )
+      await chrome.scripting.updateContentScripts([script]);
+  }
+  await sync(known, "dark-known.js", early, native);
+  await sync(
+    first,
+    "dark-start.js",
+    enabled && prefs.protectNew ? origins : [],
+    [...explicit, ...learned.map((h) => "*://" + h + "/*")],
+  );
 }
 
 export function automaticDarkSettingChanged(

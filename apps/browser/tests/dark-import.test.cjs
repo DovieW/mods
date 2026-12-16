@@ -115,3 +115,40 @@ test("maintained styles only match Gmail and known Amazon storefronts", () => {
     assert.equal(darkScript(host), "automatic-dark.js");
   }
 });
+
+test("Discovery defaults on, manual and imported rules never become automatic", () => {
+  const p = preferences({});
+  assert.equal(p.protectNew, true);
+  assert.equal(
+    resolveTheme(p, "fresh.example", true, false, false).learn,
+    true,
+  );
+  assert.equal(
+    resolveTheme(p, "fresh.example", true, true, false).learn,
+    false,
+  );
+  assert.equal(
+    resolveTheme(
+      preferences({ learn: false }),
+      "fresh.example",
+      true,
+      false,
+      false,
+    ).learn,
+    false,
+  );
+  const imported = preferences(importDarkReader(sample, p).settings);
+  assert.equal(imported.rules[0].source, "imported");
+  assert.equal(
+    resolveTheme(imported, "docs.example.org", true, false, false).learn,
+    false,
+  );
+  const manual = preferences({
+    rules: [{ site: "example.org", source: "manual", action: "inherit" }],
+  });
+  assert.equal(manual.rules[0].source, "manual");
+  assert.equal(
+    resolveTheme(manual, "a.example.org", true, false, false).learn,
+    false,
+  );
+});

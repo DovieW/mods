@@ -161,7 +161,21 @@ const amazon =
         "rgb(255, 255, 255)",
     );
     assert.equal(await read("#productTitle", "color"), "rgb(17, 17, 17)");
+    const sample =
+      '<script>window.early=getComputedStyle(document.documentElement,"::before").backgroundColor; window.base=getComputedStyle(document.body).backgroundColor</script>';
+    await page.route("https://accounts.google.com/", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body:
+          "<!doctype html><style>html,body{background:white;min-height:100vh}</style><body>First visit" +
+          sample,
+      }),
+    );
     await page.goto("https://accounts.google.com/");
+    assert.equal(
+      await page.evaluate(() => window.early),
+      "rgba(13, 17, 23, 0.93)",
+    );
     await page.waitForFunction(() =>
       document.documentElement.hasAttribute("data-darkreader-mode"),
     );
@@ -176,7 +190,7 @@ const amazon =
               (s) =>
                 s.runAt === "document_start" &&
                 (!full || s.matches.includes("https://test0.example/*")) &&
-                s.js?.includes("dark-start.js") &&
+                s.js?.includes("dark-known.js") &&
                 s.matches.includes("https://accounts.google.com/*"),
             );
           }, full);
@@ -221,21 +235,23 @@ const amazon =
         body:
           "<!doctype html><style>html,body{background:" +
           (route.request().url().endsWith("night") ? "#111" : "white") +
-          ';min-height:100vh}</style><body>Revisit<script>window.early=getComputedStyle(document.documentElement,"::before").backgroundColor</script>',
+          ";min-height:100vh}</style><body>Revisit" +
+          sample,
       }),
     );
     for (const night of [false, true]) {
       await page.goto(
         "https://accounts.google.com/revisit" + (night ? "night" : ""),
       );
-      assert.equal(
-        await page.evaluate(() => window.early),
-        "rgba(13, 17, 23, 0.93)",
-      );
+      assert.equal(await page.evaluate(() => window.early), "rgba(0, 0, 0, 0)");
+      assert.equal(await page.evaluate(() => window.base), "rgb(24, 26, 27)");
       await page.waitForFunction(
-        () =>
-          getComputedStyle(document.documentElement, "::before").content ===
-          "none",
+        (night) =>
+          night
+            ? getComputedStyle(document.body).backgroundColor ===
+              "rgb(17, 17, 17)"
+            : document.documentElement.hasAttribute("data-darkreader-mode"),
+        night,
       );
       assert.equal(
         await page.evaluate(() =>
@@ -280,6 +296,38 @@ const amazon =
     await protectedHost(false);
     await page.goto("https://accounts.google.com/revisit");
     assert.equal(await page.evaluate(() => window.early), "rgba(0, 0, 0, 0)");
+    assert.equal(await page.evaluate(() => window.base), "rgb(255, 255, 255)");
+    const options = await ctx.newPage();
+    options.setDefaultTimeout(6000);
+    await options.goto(
+      "chrome-extension://" +
+        new URL(worker.url()).host +
+        "/options.html#Dark%20mode",
+    );
+    const search = options.getByLabel("Find an automatic rule");
+    await search.fill("extra.example");
+    await options
+      .getByRole("button", { name: "Never darken extra.example", exact: true })
+      .click();
+    await options
+      .getByRole("button", { name: "Remove exclusion for extra.example" })
+      .waitFor();
+    await search.fill("test999.example");
+    await options
+      .getByRole("button", { name: "Forget test999.example", exact: true })
+      .click();
+    await options.getByText("No matching hostnames.").waitFor();
+    await search.fill("test998.example");
+    await options
+      .getByRole("button", {
+        name: "Always darken test998.example",
+        exact: true,
+      })
+      .click();
+    await options
+      .getByRole("button", { name: "Reset dark mode for test998.example" })
+      .waitFor();
+    await options.close();
     console.log(
       "PASS Amazon and Gmail site styles, dynamic rows, focus, images, palette changes, exclusions and general fallback",
     );

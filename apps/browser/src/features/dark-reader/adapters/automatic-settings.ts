@@ -1,3 +1,4 @@
+import { historySites, learnedKey, notifiedKey } from "../domain/learned";
 import { repairKey, repairCss } from "../domain/repairs";
 import { preferences, resolveTheme, type Preferences } from "../domain/theme";
 import {
@@ -71,6 +72,7 @@ export function watchDarkExclusions(refresh: () => void) {
     const updated = settingChanges(changes, "local", "local", true);
     if (
       autoDarkExcludedKey in updated ||
+      learnedKey in changes ||
       repairKey in updated ||
       forcedKey in updated
     )
@@ -143,4 +145,24 @@ export async function pagePolicy(host: string) {
       readExcludedSites(settings[autoDarkExcludedKey]).includes(host),
     ),
   };
+}
+
+export async function automaticRules() {
+  const saved = await chrome.storage.local.get([learnedKey, notifiedKey]);
+  return [...historySites(saved[learnedKey] ?? saved[notifiedKey])].reverse();
+}
+
+export async function manageAutomaticRule(
+  site: string,
+  action: "always" | "never" | "forget",
+) {
+  const result: unknown = await chrome.runtime.sendMessage({
+    type: "mods.auto-dark.manage",
+    site,
+    action,
+  });
+  if (result !== true)
+    throw Error(
+      "Couldn’t update this rule. Check the manual site lists and try again.",
+    );
 }

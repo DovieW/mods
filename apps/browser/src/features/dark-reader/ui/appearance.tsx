@@ -1,3 +1,4 @@
+import { AutomaticRules } from "./automatic-rules";
 import { useState } from "react";
 import { importDarkReader } from "../domain/import";
 import {
@@ -20,7 +21,12 @@ function describe(rule: Rule) {
     <span>
       {rule.site}
       <small>
-        {actions[rule.action]}
+        {rule.source === "imported"
+          ? "Imported"
+          : rule.source === "manual"
+            ? "Manual"
+            : "Existing rule"}{" "}
+        · {actions[rule.action]}
         {rule.theme &&
           (rule.theme.engine === "cssFilter" ? " · CSS Filter" : " · Dynamic")}
       </small>
@@ -29,9 +35,11 @@ function describe(rule: Rule) {
 }
 export function Appearance({
   saved,
+  learned,
   onSave,
 }: {
   saved: Preferences;
+  learned: string[];
   onSave: (value: Preferences, imported: boolean) => void;
 }) {
   const [draft, set] = useState(saved);
@@ -115,7 +123,10 @@ export function Appearance({
       fail("Remove a rule before adding another.");
       return;
     }
-    void save({ ...saved, rules: [{ ...edit.rule, site }, ...rules] });
+    void save({
+      ...saved,
+      rules: [{ ...edit.rule, site, source: "manual" }, ...rules],
+    });
   }
   const rule = edit?.rule;
   return (
@@ -199,6 +210,20 @@ export function Appearance({
           }}
         />
         <Check
+          label="Prevent bright flashes on sites without rules"
+          value={draft.protectNew}
+          set={(protectNew) => {
+            set({ ...draft, protectNew });
+          }}
+        />
+        <Check
+          label="Create and use automatic rules on this device"
+          value={draft.learn}
+          set={(learn) => {
+            set({ ...draft, learn });
+          }}
+        />
+        <Check
           label="Skip pages that are already dark"
           value={draft.detect}
           set={(detect) => {
@@ -233,6 +258,10 @@ export function Appearance({
           )}
         </div>
       </fieldset>
+      <AutomaticRules
+        sites={learned}
+        disabled={busy || dirty || !!preview || !!edit}
+      />
       <fieldset disabled={busy || dirty || !!preview} id="dark-sites">
         <legend>Site rules and custom themes</legend>
         <p className="muted">

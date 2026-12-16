@@ -19,6 +19,7 @@ export const defaults = {
 export type Theme = typeof defaults;
 export type Rule = {
   site: string;
+  source?: "manual" | "imported";
   action: "always" | "never" | "inherit";
   theme?: Theme | undefined;
 };
@@ -28,6 +29,8 @@ export type Preferences = {
   listedOnly: boolean;
   detect: boolean;
   notice: boolean;
+  protectNew: boolean;
+  learn: boolean;
 };
 export const limit = 512;
 export function pattern(value: unknown) {
@@ -115,6 +118,9 @@ export function preferences(value: unknown): Preferences {
         rules.push({
           site,
           action,
+          ...(item.source === "imported" || item.source === "manual"
+            ? { source: item.source }
+            : {}),
           ...(item.theme ? { theme: theme(item.theme) } : {}),
         });
     }
@@ -124,6 +130,8 @@ export function preferences(value: unknown): Preferences {
     listedOnly: obj.listedOnly === true,
     detect: obj.detect !== false,
     notice: obj.notice !== false,
+    protectNew: obj.protectNew !== false,
+    learn: obj.learn !== false,
   };
 }
 export function resolveTheme(
@@ -133,6 +141,7 @@ export function resolveTheme(
   forced: boolean,
   excluded: boolean,
 ) {
+  let matched = false;
   let action: Rule["action"] = "inherit",
     chosen = p.theme,
     priority = 0,
@@ -140,6 +149,7 @@ export function resolveTheme(
   for (const rule of p.rules) {
     const name = rule.site.replace(/^\*\./, "");
     if (host !== name && !host.endsWith("." + name)) continue;
+    matched = true;
     const rank = name.length * 2 + Number(rule.site === host);
     if (rank > priority && rule.action !== "inherit") {
       action = rule.action;
@@ -156,6 +166,14 @@ export function resolveTheme(
       !excluded &&
       (forced ||
         (automatic && action !== "never" && (!p.listedOnly || always))),
+    learn:
+      automatic &&
+      p.learn &&
+      !forced &&
+      !excluded &&
+      !matched &&
+      !p.listedOnly &&
+      chosen.mode === 1,
     force: always || !p.detect,
     notice: p.notice && !always,
     theme: chosen,
