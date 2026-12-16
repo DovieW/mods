@@ -3,7 +3,12 @@ import {
   readSettings,
   writeSettings,
 } from "../../../platform/storage/settings-profiles";
-import { noticeKey, noticeTime } from "../../../platform/storage/overlay-times";
+import {
+  noticeKey,
+  noticeLabels,
+  noticeTime,
+  type NoticeType,
+} from "../../../platform/storage/overlay-times";
 import { playbackSettingsKey } from "../../../contracts/playback-speed";
 import { playbackFrom } from "../../playback-speed/public-options";
 
@@ -14,43 +19,36 @@ async function read() {
     [noticeKey, playbackSettingsKey],
     edit,
   );
-  return {
-    edit,
-    notices: values[noticeKey],
-    playback: playbackFrom(values[playbackSettingsKey]),
-  };
+  const raw: unknown = values[noticeKey];
+  const notices: Record<string, unknown> =
+    raw && typeof raw === "object" ? { ...raw } : {};
+  return { edit, notices, playback: playbackFrom(values[playbackSettingsKey]) };
 }
+const keys = Object.keys(noticeLabels) as NoticeType[];
 export async function loadTimes() {
   const { playback, notices } = await read();
+  const times = {} as Record<NoticeType, number>;
+  for (const key of keys) times[key] = noticeTime(notices, key);
   return {
-    dark: noticeTime(notices, "dark"),
-    slow: noticeTime(notices, "slow"),
-    tools: noticeTime(notices, "tools"),
+    ...times,
+    progress: notices.progress !== false,
     duration: playback.overlay.duration / 1000,
     seekDuration: playback.overlay.seekDuration / 1000,
   };
 }
 export type Times = Awaited<ReturnType<typeof loadTimes>>;
 export async function saveTimes(next: Times, previous: Times) {
-  const { edit, playback } = await read();
-  const { dark, slow, tools, duration, seekDuration } = next;
-  const changed =
-    duration !== previous.duration || seekDuration !== previous.seekDuration;
-  await writeSettings(
-    "local",
-    {
-      [noticeKey]: { dark, slow, tools },
-      ...(changed && {
-        [playbackSettingsKey]: {
-          ...playback,
-          overlay: {
-            ...playback.overlay,
-            duration: Math.round(duration * 1000),
-            seekDuration: Math.round(seekDuration * 1000),
-          },
-        },
-      }),
-    },
-    edit,
-  );
+  const { edit, playback, notices } = await read();
+  const patch: Record<string, unknown> = {};
+  for (const key of [...keys, "progress"] as const) {
+    if (next[key] === previous[key]) continue;
+    notices[key] = next[key];
+    patch[noticeKey] = notices;
+  }
+  for (const key of ["duration", "seekDuration"] as const) {
+    if (next[key] === previous[key]) continue;
+    playback.overlay[key] = Math.round(next[key] * 1000);
+    patch[playbackSettingsKey] = playback;
+  }
+  if (Object.keys(patch).length) await writeSettings("local", patch, edit);
 }

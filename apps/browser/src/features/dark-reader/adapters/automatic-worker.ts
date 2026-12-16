@@ -1,3 +1,4 @@
+import { readNoticeTime } from "../../../platform/storage/overlay-times";
 import {
   historySites,
   unruledSites,
@@ -239,11 +240,14 @@ export function registerAutomaticDarkReader() {
       }
       const { notified, learned } = history;
       const remember = policy.learn && !learned.has(hostname);
-      const show = policy.notice && !notified.has(hostname);
+      const show =
+        policy.notice &&
+        !notified.has(hostname) &&
+        (await readNoticeTime("dark")) > 0;
       // Refresh recency in memory. Persist the order on the next insertion,
       // avoiding a storage write and registration update on every page.
       if (policy.learn) rememberSite(learned, hostname);
-      if (policy.notice) rememberSite(notified, hostname);
+      if (show) rememberSite(notified, hostname);
       if (remember || show) {
         try {
           await chrome.storage.local.set({

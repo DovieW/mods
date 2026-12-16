@@ -14,7 +14,7 @@ export function playbackIndicator() {
   }
   function show(text: string, view: Overlay, playerId?: number) {
     clear();
-    if (!view.enabled) return;
+    if (!view.enabled || !view.duration) return;
     const node = document.createElement("div");
     node.className = "browser-mods-playback-indicator";
     node.setAttribute("popover", "manual");

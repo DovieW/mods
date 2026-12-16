@@ -50,6 +50,33 @@ export function showCapturePanel(info: CapturePanel) {
       if (page.__modsFullPagePanel === host) delete page.__modsFullPagePanel;
     }
   };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function schedule() {
+    clearTimeout(timer);
+    if (
+      !info.seconds ||
+      !host.isConnected ||
+      host.matches(":hover") ||
+      shadow.activeElement ||
+      shadow.querySelector(":disabled")
+    )
+      return;
+    timer = setTimeout(() => {
+      if (page.__modsFullPagePanel !== host) return;
+      host.remove();
+      delete page.__modsFullPagePanel;
+    }, info.seconds * 1000);
+  }
+  host.addEventListener("pointerenter", () => {
+    clearTimeout(timer);
+  });
+  host.addEventListener("pointerleave", schedule);
+  shadow.addEventListener("focusin", () => {
+    clearTimeout(timer);
+  });
+  shadow.addEventListener("focusout", () => {
+    queueMicrotask(schedule);
+  });
   const controls = document.createElement("div");
   controls.className = "controls";
   function button(label: string, action: string | (() => string)) {
@@ -58,6 +85,7 @@ export function showCapturePanel(info: CapturePanel) {
     element.textContent = label;
     element.onclick = (event) => {
       if (!event.isTrusted) return;
+      clearTimeout(timer);
       element.disabled = true;
       const selected = typeof action === "function" ? action() : action;
       if (selected === "screenshot-pdf" || selected === "print-pdf")
@@ -104,6 +132,7 @@ export function showCapturePanel(info: CapturePanel) {
         )
         .finally(() => {
           element.disabled = false;
+          schedule();
         });
     };
     controls.append(element);
@@ -132,4 +161,5 @@ export function showCapturePanel(info: CapturePanel) {
   panel.append(close, title, status, controls);
   shadow.append(panel);
   document.documentElement.append(host);
+  schedule();
 }

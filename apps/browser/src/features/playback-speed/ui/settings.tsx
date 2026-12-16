@@ -699,7 +699,9 @@ function OverlayOptions({
     (entry) => entry.size === value.size && entry.padding === value.padding,
   );
   function show(next: Overlay) {
-    (preview.current ??= playbackIndicator()).show("1.5×", next);
+    const indicator = (preview.current ??= playbackIndicator());
+    if (next.duration) indicator.show("1.5×", next);
+    else indicator.show("+5 s", { ...next, duration: next.seekDuration });
   }
   function update(patch: Partial<Overlay>) {
     const next = { ...value, ...patch };
@@ -709,6 +711,29 @@ function OverlayOptions({
   return (
     <details id="playback-overlay">
       <summary>Playback overlay</summary>
+      <p>
+        Set seconds from 0 to 120. Zero turns an indicator off.{" "}
+        <a href="#Overlays">All overlays</a>
+      </p>
+      <div className="playback-grid">
+        {(["duration", "seekDuration"] as const).map((key) => (
+          <label className="field" key={key}>
+            {key === "duration" ? "Speed" : "Seek"} duration (seconds)
+            <Input
+              type="number"
+              min={0}
+              max={120}
+              step="any"
+              value={value[key] / 1000}
+              onChange={(e) => {
+                const n = e.currentTarget.valueAsNumber;
+                if (Number.isFinite(n) && n >= 0 && n <= 120)
+                  update({ [key]: Math.round(n * 1000) });
+              }}
+            />
+          </label>
+        ))}
+      </div>
       <label className="check">
         <Checkbox
           checked={value.enabled}
@@ -779,8 +804,6 @@ function OverlayOptions({
             ["size", "Text size", 12, 42, 1, "px"],
             ["padding", "Padding", 6, 30, 1, "px"],
             ["opacity", "Background opacity", 20, 100, 1, "%"],
-            ["duration", "Speed duration", 300, 120000, 100, "ms"],
-            ["seekDuration", "Seek duration", 300, 120000, 100, "ms"],
           ] as const
         ).map(([key, label, min, max, step, unit]) => (
           <label key={key} className="field">

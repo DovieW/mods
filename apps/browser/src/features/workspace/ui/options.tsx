@@ -1218,6 +1218,7 @@ export function Options({
               )}
             </>
           )}
+          {page !== "Overlays" && <OverlaySettings page={page} />}
           <p role="status" className="muted">
             {notice}
           </p>

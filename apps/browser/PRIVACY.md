@@ -1,6 +1,6 @@
 # Dovie’s Browser Mods privacy policy
 
-Effective date: December 16, 2026. This policy describes Browser Mods 0.24.0.
+Effective date: December 16, 2026. This policy describes Browser Mods 0.24.1.
 
 Approved dark mode repairs store hostname-specific color rules in your settings profile. Synced profiles include them in Chrome Sync. The repair action prepares an editable draft. Sending it shares the prompt and requested page information with your selected assistant.
 Simple Shortcuts provides keyboard shortcuts for managing browser tabs, groups, windows, navigation, clipboard copying, and media. It has no advertising, analytics, tracking SDKs, remote executable code, or developer-operated data servers. The developer does not receive your tab activity, page content, clipboard contents, or shortcut assignments from the extension.

@@ -8,6 +8,7 @@ export const fullPageCropPage = "crop-screenshot.html";
 export type CropBox = { x: number; y: number; width: number; height: number };
 
 export type CapturePanel = {
+  seconds?: number;
   id: string;
   status: string;
   phase: "progress" | "ready" | "retry" | "error";

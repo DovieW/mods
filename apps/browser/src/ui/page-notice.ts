@@ -1,3 +1,4 @@
+import { defaultOverlaySeconds } from "../contracts/overlay";
 import {
   readNoticeTime,
   type NoticeType,
@@ -124,10 +125,12 @@ export function pageNotice(
     { signal },
   );
   document.addEventListener("visibilitychange", schedule, { signal });
-  document.documentElement.append(host);
+
   void readNoticeTime(type)
-    .catch(() => 5)
+    .catch(() => defaultOverlaySeconds)
     .then((time) => {
+      if (signal.aborted || !time) return;
+      document.documentElement.append(host);
       seconds = time;
       schedule();
     });

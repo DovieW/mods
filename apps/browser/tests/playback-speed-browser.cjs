@@ -350,6 +350,23 @@ async function main() {
     await rate("audio", 1.5);
     assert((await indicator.boundingBox()).height > 80);
     await page.keyboard.press("ArrowDown");
+    await options.getByLabel("Speed duration (seconds)").fill("0");
+    await save.click();
+    await until(
+      () =>
+        options.evaluate(
+          async (key) =>
+            (await chrome.storage.local.get(key))[key].settings.overlay
+              .duration === 0,
+          runtimeKey,
+        ),
+      "Muted speed indicator did not reach playback runtime",
+    );
+    await page.bringToFront();
+    await page.keyboard.press("ArrowUp");
+    await rate("audio", 1.5);
+    assert.equal(await indicator.count(), 0);
+    await page.keyboard.press("ArrowDown");
     await options.getByText("Reset overlay", { exact: true }).click();
     await save.click();
     await page.bringToFront();

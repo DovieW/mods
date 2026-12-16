@@ -1,5 +1,8 @@
+import { defaultOverlaySeconds } from "../../contracts/overlay";
 export const noticeKey = "mods.overlayTimes.v1";
 export const noticeLabels = {
+  capture: "Full-page screenshot actions",
+  captureError: "Capture errors and retry",
   dark: "Dark mode applied",
   slow: "Slow tab warning",
   tools: "WebMCP tools available",
@@ -9,11 +12,11 @@ export function noticeTime(value: unknown, type: NoticeType) {
   const time: unknown =
     value && typeof value === "object" ? Reflect.get(value, type) : undefined;
   return typeof time === "number" &&
-    Number.isInteger(time) &&
+    Number.isFinite(time) &&
     time >= 0 &&
     time <= 120
     ? time
-    : 5;
+    : defaultOverlaySeconds;
 }
 export async function readNoticeTime(type: NoticeType) {
   return noticeTime(

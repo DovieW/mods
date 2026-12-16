@@ -743,6 +743,16 @@ const settingsCatalog = {
     section: "Customize",
     search: [
       [
+        "overlay-capture",
+        "Full-page screenshot actions duration",
+        "capture timer progress cancel",
+      ],
+      [
+        "overlay-captureError",
+        "Capture errors and retry duration",
+        "screenshot timeout",
+      ],
+      [
         "overlay-dark",
         "Dark mode notice duration",
         "night theme toast timeout",

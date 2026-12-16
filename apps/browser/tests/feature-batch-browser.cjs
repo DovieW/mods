@@ -333,12 +333,48 @@ const { stopWorker } = require("./browser-worker.cjs");
     await navigate("Overlays");
     const duration = options.getByLabel("Dark mode applied (seconds)");
     await duration.waitFor();
-    assert.equal(await duration.inputValue(), "5");
+    assert.equal(await duration.inputValue(), "3");
+    const timers = options.locator(".overlay-row input");
+    const values = () =>
+      timers.evaluateAll((inputs) => inputs.map((input) => input.value));
+    const saveTimers = async () => {
+      await options
+        .getByRole("button", { name: "Save overlay settings" })
+        .click();
+      await options.getByText("Overlay settings saved.").waitFor();
+    };
+    assert.deepEqual(await values(), Array(7).fill("3"));
+    await options.getByLabel("All timers (seconds)").fill("2.5");
+    await options
+      .getByRole("button", { name: "Apply to all", exact: true })
+      .click();
+    assert.deepEqual(await values(), Array(7).fill("2.5"));
+    await options.getByRole("button", { name: "Turn all off" }).click();
+    await saveTimers();
+    await options.reload();
+    await duration.waitFor();
+    assert.deepEqual(await values(), Array(7).fill("0"));
+    assert.equal(
+      await options.getByLabel(/Show capture progress/).isChecked(),
+      false,
+    );
+    await navigate("Screenshots");
+    await options.locator("#overlay-capture").fill("4");
+    await saveTimers();
+    await navigate("Overlays");
+    await duration.waitFor();
+    assert.deepEqual(await values(), ["0", "0", "0", "0", "0", "4", "0"]);
+    await options.getByRole("button", { name: "Reset to 3 seconds" }).click();
+    await saveTimers();
+    await navigate("Dark mode");
     await duration.fill("1");
     await options
       .getByRole("button", { name: "Save overlay settings" })
       .click();
     await options.getByText("Overlay settings saved.").waitFor();
+    await navigate("Overlays");
+    await duration.waitFor();
+    assert.deepEqual(await values(), ["1", "3", "3", "3", "3", "3", "3"]);
     await capture(options, "overlay-times.png");
     await navigate("Dark mode");
     const importer = options.getByLabel("Dark Reader settings file");
@@ -395,6 +431,29 @@ const { stopWorker } = require("./browser-worker.cjs");
     await options.reload();
     await options.getByRole("button", { name: "Edit example.org" }).waitFor();
     await nativeRegistered(true);
+    await duration.fill("0");
+    await saveTimers();
+    await source.addInitScript(() => {
+      window.noticeShown = false;
+      new MutationObserver((records) => {
+        if (
+          records.some((record) =>
+            [...record.addedNodes].some(
+              (node) => node.dataset?.browserModsNotice === "Dark mode applied",
+            ),
+          )
+        )
+          window.noticeShown = true;
+      }).observe(document, { subtree: true, childList: true });
+    });
+    await source.goto(base + "/automatic-muted");
+    await source.waitForFunction(() =>
+      document.documentElement.hasAttribute("data-darkreader-mode"),
+    );
+    await source.waitForTimeout(500);
+    assert.equal(await source.evaluate(() => window.noticeShown), false);
+    await duration.fill("1");
+    await saveTimers();
     await source.goto(base + "/automatic-dark");
     await source.waitForFunction(() =>
       document.documentElement.hasAttribute("data-darkreader-mode"),

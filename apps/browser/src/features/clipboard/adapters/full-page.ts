@@ -18,6 +18,7 @@ import {
 import { createFullPageEngine } from "./full-page-engine";
 import { compactPng } from "./png-size";
 import { composeImage } from "./full-page-image";
+import { noticeKey, noticeTime } from "../../../platform/storage/overlay-times";
 import { removeCapturePanel, showCapturePanel } from "./full-page-panel";
 import {
   pruneCaptures,
@@ -161,6 +162,28 @@ export function createFullPage(
   }
   async function show(source: Result["source"], panel: CapturePanel) {
     try {
+      const values = await chrome.storage.local
+        .get(noticeKey)
+        .catch(() => ({ [noticeKey]: undefined }));
+      const settings = values[noticeKey];
+      if (panel.phase === "progress") {
+        if (
+          settings &&
+          typeof settings === "object" &&
+          "progress" in settings &&
+          settings.progress === false
+        )
+          return;
+      } else {
+        panel.seconds = noticeTime(
+          settings,
+          panel.phase === "ready" ? "capture" : "captureError",
+        );
+        if (!panel.seconds) {
+          await engine.execute(source, removeCapturePanel).catch(() => {});
+          return;
+        }
+      }
       const [injected] = await engine.execute(source, showCapturePanel, panel);
       if (injected) return;
     } catch {

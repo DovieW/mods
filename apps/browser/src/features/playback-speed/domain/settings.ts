@@ -1,3 +1,4 @@
+import { defaultOverlaySeconds } from "../../../contracts/overlay";
 import {
   playbackActions,
   type PlaybackPlayer,
@@ -62,8 +63,8 @@ export const defaults: PlaybackSettings = {
     size: 19,
     padding: 12,
     opacity: 94,
-    duration: 5000,
-    seekDuration: 5000,
+    duration: defaultOverlaySeconds * 1000,
+    seekDuration: defaultOverlaySeconds * 1000,
     icon: true,
   },
   shortcutMode: "override",
@@ -162,12 +163,12 @@ export function settingsFrom(value: unknown): PlaybackSettings {
       opacity: inRange(overlay.opacity, 20, 100)
         ? overlay.opacity
         : base.opacity,
-      seekDuration: inRange(overlay.seekDuration, 300, 120000)
+      seekDuration: inRange(overlay.seekDuration, 0, 120000)
         ? overlay.seekDuration
-        : inRange(overlay.duration, 300, 120000)
+        : inRange(overlay.duration, 0, 120000)
           ? overlay.duration
           : base.seekDuration,
-      duration: inRange(overlay.duration, 300, 120000)
+      duration: inRange(overlay.duration, 0, 120000)
         ? overlay.duration
         : base.duration,
     },
