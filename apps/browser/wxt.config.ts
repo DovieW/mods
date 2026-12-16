@@ -52,7 +52,12 @@ const manifestCommands = Object.fromEntries(
       browserCommandId(id, shortcutGroup),
       {
         ...binding,
-        description: [shortcutGroup, description, preferred[id]]
+        description: [
+          shortcutGroup,
+          description,
+          // Older snapshots give the visible capture the full-page shortcut.
+          id === "copy-screenshot" ? commands[id].suggested_key : preferred[id],
+        ]
           .filter(Boolean)
           .join(" - "),
       },

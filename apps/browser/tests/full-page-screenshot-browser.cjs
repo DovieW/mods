@@ -39,6 +39,9 @@ ${Array.from({ length: 10 }, (_, index) => `<div class="range">Selectable marker
     await fs.cp(installed, extension, { recursive: true });
     const manifestPath = path.join(extension, "manifest.json");
     const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+    const visible = manifest.commands["clipboard-copy-screenshot"];
+    assert.equal(visible.suggested_key, "Alt+S");
+    assert.match(visible.description, / - Alt\+S$/);
     assert.equal(
       Object.keys(manifest.commands).filter((id) => id.includes("full-page"))
         .length,
