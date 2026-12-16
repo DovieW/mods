@@ -1,0 +1,37 @@
+
+## Compare coding agents
+
+Open the Compare agents tab and choose Preview differences, or run
+`mods ai-custom` in a terminal with fzf. Use `mods ai-custom status --json`
+for scripts, `preview` to inspect a proposed change, `apply --check` for
+a read-only drift check (exit 2 on differences) and `apply --reviewed` for
+a local change. Rollback checks for later edits before restoring a revision.
+Keep reports private. Native settings may contain paths and custom values.
+
+Set MODS_AI_HOST to the local profile ID and MODS_AI_PROFILES to a local
+manifest path. The default is ~/.config/mods/agents.json. Example:
+
+```json
+{"base":["common"], "profiles":{
+  "common":{"settings":{"reasoning":"medium"},"instructions":{"style":"Explain test failures."}},
+  "host/laptop":{"codex":{"tui/status_line":["model-name"]}},
+  "tool/copilot":{"copilot":{"theme":"auto"}},
+  "review":{"extends":["common"],"settings":{"reasoning":"high"}}
+}}
+```
+
+Profiles resolve in base order, then --profile selections, host/ID,
+tool/NAME, ID/NAME, project/ABSOLUTE_PATH (preview only), then session.
+Each ancestor is applied once. Objects merge, arrays replace, null removes a
+native key. Use {"$list":"append","items":["example"]} or remove to edit
+inherited arrays. Native settings override portable mappings. Use slash paths
+for nested keys, cli. for OpenCode CLI preferences, mcp. for Copilot MCP.
+Use a provider-qualified OpenCode model. Avoid managing any keys already
+owned by another preference publisher. Sync applies an already delivered
+local manifest. Transport and provider credentials remain external.
+
+The comparison lists user files and proposed differences, not live session
+overrides. Skill hashes include supporting files. Preserve built-in plugins.
+The original Codex-only UI, marketplace and personal publication flow remain
+available through mods ai open. Revisit native adapters when clients expose
+complete effective settings via a stable CLI.

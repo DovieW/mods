@@ -231,6 +231,8 @@ class Window(QWidget):
         self.tables["Skills"].cellDoubleClicked.connect(self.edit_skill_source)
         self.context_report = ContextReport(ComboBox)
         self.tabs.addTab(self.context_report, "Context")
+        from agent_profiles import panel
+        self.tabs.addTab(panel(), "Compare agents")
         self.info = QLabel("Loading Codex customization…")
         self.info.setTextFormat(Qt.TextFormat.PlainText)
         self.info.setWordWrap(True)

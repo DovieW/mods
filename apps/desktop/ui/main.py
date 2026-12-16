@@ -257,6 +257,8 @@ def main(argv):
     as_json = "--json" in argv
     args = [arg for arg in argv if arg not in FLAGS]
     try:
+        if argv[:1] == ["ai-custom"]:
+            return execute([sys.executable, AI / "agent_profiles.py", *argv[1:]])
         if args[:1] == ["ai"] and "--wsl" in args:
             if SYSTEM != "windows":
                 raise ValueError("Select WSL only on a Windows host.")

@@ -1,0 +1,629 @@
+"""Scoped preferences for native coding clients. No network access on import."""
+
+from __future__ import annotations
+import argparse
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+TOOLS = ("codex", "opencode", "copilot")
+SECRET = re.compile(
+    r"token(?!s?$)|password|cookie|credential|secret|api[_-]?key|authorization|header|^env$|proxy",
+    re.I,
+)
+MAPPING = {
+    "model": {"codex": "model", "copilot": "model", "opencode": "model"},
+    "reasoning": {"codex": "model_reasoning_effort"},
+    "theme": {"copilot": "theme", "opencode": "cli.theme"},
+    "show_reasoning": {"copilot": "showReasoning"},
+    "service_tier": {"codex": "service_tier"},
+}
+START, END = "<!-- mods:begin -->", "<!-- mods:end -->"
+
+
+def merge(base, layer):
+    result = copy.deepcopy(base)
+    for k, v in layer.items():
+        if isinstance(v, dict) and "$list" in v:
+            items = result.get(k, [])
+            if v["$list"] == "append":
+                result[k] = items + [x for x in v["items"] if x not in items]
+            elif v["$list"] == "remove":
+                result[k] = [x for x in items if x not in v["items"]]
+            else:
+                raise ValueError("Invalid list operation")
+        elif isinstance(v, dict) and isinstance(result.get(k), dict):
+            result[k] = merge(result[k], v)
+        else:
+            result[k] = copy.deepcopy(v)
+    return result
+
+
+def resolve(data, host, tool, presets=(), project=None):
+    layers = data["profiles"]
+    stack, applied, trace = [], set(), {}
+    values = {}
+
+    def visit(name):
+        nonlocal values
+        if name in stack:
+            raise ValueError("Profile cycle: " + " -> ".join(stack + [name]))
+        if name in applied:
+            return
+        stack.append(name)
+        layer = layers[name]
+        for parent in layer.get("extends", []):
+            visit(parent)
+        body = {k: v for k, v in layer.items() if k != "extends"}
+        values = merge(values, body)
+        for group, items in body.items():
+            for k in items:
+                trace.setdefault(group + "." + k, []).append(name)
+        applied.add(name)
+        stack.pop()
+
+    for name in [*data.get("base", []), *presets]:
+        visit(name)
+    for key in (
+        "host/" + host,
+        "tool/" + tool,
+        host + "/" + tool,
+        "project/" + project if project else "",
+        "session",
+    ):
+        if key in layers:
+            visit(key)
+    return values, trace
+
+
+def safe(value):
+    if isinstance(value, dict):
+        return {k: safe(v) for k, v in value.items() if not SECRET.search(k)}
+    if isinstance(value, list):
+        return [safe(x) for x in value]
+    if isinstance(value, str) and re.search(
+        r"(?i)(https?://[^/ ]+@|bearer |sk-|gh[pousr]_|password=)", value
+    ):
+        return "[private]"
+    return value
+
+
+def atomic(path, content):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(content)
+    try:
+        os.replace(tmp.name, path)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+def digest(value):
+    return hashlib.sha256(value).hexdigest() if value is not None else None
+
+
+def read(path):
+    if path.is_symlink():
+        raise ValueError(f"Review link before writing {path}")
+    return path.read_bytes() if path.exists() else None
+
+
+def save(changes, history):
+    if not changes:
+        return
+    revision = history / str(time.time_ns())
+    revision.mkdir(parents=True, mode=0o700)
+    records = []
+    for i, (path, before, after) in enumerate(changes):
+        if read(path) != before:
+            raise ValueError(f"Changed during preview: {path}")
+        if before is not None:
+            atomic(revision / str(i), before)
+        records.append([str(path), digest(after)])
+    atomic(revision / "files.json", json.dumps(records).encode())
+    done = []
+    try:
+        for path, before, after in changes:
+            if read(path) != before:
+                raise ValueError(f"Concurrent edit: {path}")
+            if after is None:
+                path.unlink()
+            else:
+                atomic(path, after)
+            done.append((path, before))
+    except Exception:
+        for path, before in reversed(done):
+            atomic(path, before) if before is not None else path.unlink()
+        raise
+
+
+def rollback(history):
+    last = max(history.glob("*/files.json"), default=None)
+    if not last:
+        raise ValueError("No revisions")
+    changes = []
+    for i, (name, expected) in enumerate(json.loads(last.read_text())):
+        path = Path(name)
+        before = read(path)
+        if digest(before) != expected:
+            raise ValueError(f"Newer edits in {name}")
+        changes.append((path, before, read(last.parent / str(i))))
+    save(changes, history)
+
+
+def locations(home):
+    oc = Path(os.environ.get("XDG_CONFIG_HOME", home / ".config")) / "opencode"
+    codex = Path(os.environ.get("CODEX_HOME", home / ".codex"))
+    cop = Path(os.environ.get("COPILOT_HOME", home / ".copilot"))
+    return {
+        "codex": (
+            {"": Path(os.getenv("CODEX_CONFIG_FILE", codex / "config.toml"))},
+            codex / "AGENTS.md",
+        ),
+        "opencode": (
+            {
+                "": oc
+                / (
+                    "opencode.json"
+                    if (oc / "opencode.json").exists()
+                    else "opencode.jsonc"
+                ),
+                "cli": oc / "cli.json",
+            },
+            oc / "AGENTS.md",
+        ),
+        "copilot": (
+            {"": cop / "settings.json", "mcp": cop / "mcp-config.json"},
+            cop / "copilot-instructions.md",
+        ),
+    }
+
+
+def edit(obj, key, value):
+    parts = key.split("/")
+    if any(SECRET.search(p) or not p for p in parts) or safe(value) != value:
+        raise ValueError("Refusing private or invalid preference")
+    for p in parts[:-1]:
+        if p not in obj:
+            if value is None:
+                return None
+            obj[p] = {}
+        obj = obj[p]
+    leaf = parts[-1]
+    old = obj.get(leaf)
+    if value is None:
+        obj.pop(leaf, None)
+    elif old != value:
+        obj[leaf] = value
+    return old
+
+
+def instruction_text(old, sections):
+    if old.count(START) != old.count(END) or old.count(START) > 1:
+        raise ValueError("Invalid managed instructions block")
+    text = "\n\n".join(x.strip() for x in sections.values() if x)
+    if START in text or END in text:
+        raise ValueError("Reserved marker in instructions")
+    block = START + "\n" + text + "\n" + END if text else ""
+    if START in old:
+        a, _, b = old.partition(START)
+        if END not in b:
+            raise ValueError("Invalid marker order")
+        return a + block + b.partition(END)[2]
+    return old.rstrip() + "\n\n" + block + "\n" if old.strip() else block + "\n"
+
+
+def inspect(data, host, home, presets=(), project=None):
+    import tomlkit
+    import json5
+
+    output, changes = {}, []
+    for tool, (paths, guide) in locations(home).items():
+        values, trace = resolve(data, host, tool, presets, project)
+        native = {}
+        unsupported = []
+        for key, value in values.get("settings", {}).items():
+            target = MAPPING.get(key, {}).get(tool)
+            if target:
+                native[target] = value
+            else:
+                unsupported.append(key)
+        native.update(values.get(tool, {}))
+        if safe(native) != native:
+            raise ValueError("Sensitive keys must remain local")
+        result = output[tool] = dict(
+            sources=trace,
+            settings={},
+            drift={},
+            unsupported=unsupported,
+            instructions=str(guide),
+            executable=shutil.which(tool),
+        )
+        for prefix, path in paths.items():
+            before = read(path)
+            raw = (before or b"").decode("utf-8-sig")
+            toml = path.suffix == ".toml"
+            doc = (
+                tomlkit.parse(raw)
+                if toml
+                else json5.loads(raw or "{}", allow_duplicate_keys=False)
+            )
+            result["settings"][prefix or "main"] = safe(doc.unwrap() if toml else doc)
+            changed = False
+            for key, value in native.items():
+                group, sep, leaf = key.partition(".")
+                if (group if sep else "") != prefix:
+                    continue
+                old = edit(doc, leaf if sep else key, value)
+                if old != value:
+                    result["drift"][key] = [safe(old), value]
+                    changed = True
+            if changed:
+                if not toml and re.search(r"(?m)^\s*//|/\*", raw):
+                    raise ValueError(f"Review commented JSON before rewriting {path}")
+                new = (
+                    tomlkit.dumps(doc)
+                    if toml
+                    else json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+                )
+                changes.append((path, before, new.encode()))
+        if "instructions" in values:
+            before = read(guide)
+            new = instruction_text(
+                (before or b"").decode(), values["instructions"]
+            ).encode()
+            if new != before:
+                changes.append((guide, before, new))
+                result["drift"]["instructions"] = [digest(before), digest(new)]
+    return output, changes
+
+
+def skills(home, project):
+    groups = {}
+    for root in [home] + ([project] if project else []):
+        for d in [
+            ".agents",
+            ".copilot",
+            ".config/opencode",
+            ".codex",
+            ".claude",
+            ".github",
+            ".opencode",
+        ]:
+            for entry in (root / d / "skills").glob("*/SKILL.md"):
+                h = hashlib.sha256()
+                for p in sorted(entry.parent.rglob("*")):
+                    if (
+                        p.is_file()
+                        and not p.is_symlink()
+                        and "__pycache__" not in p.parts
+                    ):
+                        h.update(
+                            str(p.relative_to(entry.parent)).encode()
+                            + b"\0"
+                            + p.read_bytes()
+                        )
+                groups.setdefault(entry.parent.name, []).append(
+                    dict(path=str(entry), sha256=h.hexdigest())
+                )
+    return groups
+
+
+def profile_file():
+    return Path(
+        os.environ.get("MODS_AI_PROFILES", Path.home() / ".config/mods/agents.json")
+    )
+
+
+def load(path):
+    if not path.exists():
+        return {"base": ["shared"], "profiles": {"shared": {}}}
+    return json.loads(path.read_text(encoding="utf8"))
+
+
+def panel():
+    from PySide6.QtWidgets import (
+        QWidget,
+        QVBoxLayout,
+        QPushButton,
+        QTableWidget,
+        QTableWidgetItem,
+        QPlainTextEdit,
+        QMessageBox,
+        QLineEdit,
+        QHBoxLayout,
+    )
+
+    w = QWidget()
+    layout = QVBoxLayout(w)
+    host = os.environ.get("MODS_AI_HOST", "local")
+    path = profile_file()
+    search = QLineEdit()
+    search.setPlaceholderText("Filter settings or sources · " + host)
+    layout.addWidget(search)
+    grid = QTableWidget(0, 4)
+    grid.setHorizontalHeaderLabels(["Preference", *TOOLS])
+    grid.setEditTriggers(QTableWidget.NoEditTriggers)
+    layout.addWidget(grid)
+    editor = QPlainTextEdit()
+    editor.setPlainText(json.dumps(load(path), indent=2, ensure_ascii=False))
+    layout.addWidget(editor)
+    buttons = QHBoxLayout()
+    layout.addLayout(buttons)
+    original = read(path)
+
+    def refresh(save_draft=False):
+        nonlocal original
+        try:
+            data = json.loads(editor.toPlainText())
+            report, changes = inspect(data, host, Path.home())
+            rows = {}
+            for column, tool in enumerate(TOOLS, 1):
+                info = report[tool]
+                for group in ("settings", "drift", "sources"):
+                    for key, value in info[group].items():
+                        items = value.items() if group == "settings" else [(key, value)]
+                        for name, item in items:
+                            label = f"{group} · {key + '/' + name if group == 'settings' else name}"
+                            rows.setdefault(label, ["—"] * 3)[column - 1] = json.dumps(
+                                item, default=str, ensure_ascii=False
+                            )
+            grid.setRowCount(len(rows))
+            for i, (label, cols) in enumerate(sorted(rows.items())):
+                for j, v in enumerate([label] + cols):
+                    cell = QTableWidgetItem(v)
+                    cell.setToolTip(v)
+                    grid.setItem(i, j, cell)
+            grid.resizeColumnsToContents()
+            for j in range(4):
+                grid.setColumnWidth(j, min(340, grid.columnWidth(j)))
+            if save_draft:
+                if original != read(path):
+                    raise ValueError(
+                        "Profile changed externally. Reopen before editing."
+                    )
+                details = "\n".join(str(p) for p, _, _ in changes)
+                if (
+                    QMessageBox.question(
+                        w,
+                        "Apply reviewed preferences",
+                        "Save this profile and apply to " + host + "?\n" + details,
+                    )
+                    == QMessageBox.Yes
+                ):
+                    save(
+                        [(path, original, editor.toPlainText().encode()), *changes],
+                        history_dir(),
+                    )
+                    original = read(path)
+                    refresh()
+        except Exception as exc:
+            QMessageBox.warning(w, "Review settings", str(exc))
+
+    for label, fn in [
+        ("Preview differences", lambda: refresh()),
+        ("Apply to this host", lambda: refresh(True)),
+    ]:
+        button = QPushButton(label)
+        button.clicked.connect(fn)
+        buttons.addWidget(button)
+
+    def filter_rows(text):
+        for i in range(grid.rowCount()):
+            grid.setRowHidden(
+                i,
+                not any(
+                    text.casefold() in grid.item(i, j).text().casefold()
+                    for j in range(4)
+                ),
+            )
+
+    search.textChanged.connect(filter_rows)
+    return w
+
+
+def history_dir():
+    return Path.home() / ".local/state/mods/agent-revisions"
+
+
+def menu(argv):
+    items = [
+        "compare",
+        "profiles",
+        "edit",
+        "preview",
+        "apply",
+        "skills",
+        "instructions",
+        "context",
+        "settings",
+        "agents",
+        "commands",
+        "mcp",
+        "plugins",
+        "hooks",
+        "permissions",
+        "models",
+        "projects",
+        "doctor",
+        "history",
+        "rollback",
+        "open",
+    ]
+    cursor = 1
+    while True:
+        result = subprocess.run(
+            [
+                "fzf",
+                "--no-sort",
+                "--prompt=AI Customization › ",
+                "--header=Enter select  ·  Esc back",
+                "--bind=start:pos(" + str(cursor) + ")",
+            ],
+            input="\n".join(items),
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        choice = result.stdout.strip()
+        if not choice:
+            return result.returncode if result.returncode not in (1, 130) else 0
+        cursor = items.index(choice) + 1
+        try:
+            if choice == "edit":
+                import shlex
+
+                path = profile_file()
+                if not path.exists():
+                    atomic(path, json.dumps(load(path), indent=2).encode())
+                subprocess.run(
+                    [*shlex.split(os.environ.get("EDITOR", "vi")), str(path)],
+                    check=True,
+                )
+                continue
+            if choice in ("apply", "rollback"):
+                if choice == "apply":
+                    main(["preview", *argv])
+                if input(f"Confirm {choice} on this host [y/N] ").lower() != "y":
+                    continue
+                main([choice, "--reviewed", *argv])
+            else:
+                main([choice, *argv])
+        except Exception as error:
+            print(error, file=sys.stderr)
+        input("Enter to return ")
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(prog="mods ai-custom")
+    parser.add_argument(
+        "action",
+        nargs="?",
+        choices="compare profiles status preview apply sync skills instructions context settings agents commands mcp plugins hooks permissions models projects doctor history rollback open".split(),
+    )
+    parser.add_argument(
+        "--host",
+        default=os.getenv("MODS_AI_HOST", "local"),
+        help="Select host overrides on this computer",
+    )
+    parser.add_argument("--profile", action="append", default=[])
+    parser.add_argument("--file", type=Path, default=profile_file())
+    parser.add_argument("--project", type=Path)
+    for option in ("json", "check", "reviewed", "dry-run"):
+        parser.add_argument("--" + option, action="store_true")
+    args = parser.parse_args(argv)
+    action = args.action
+    home = Path.home()
+    history = history_dir()
+    if not action:
+        if sys.stdin.isatty() and not args.json:
+            return menu(argv)
+        action = "status"
+    data = load(args.file)
+    project = args.project.resolve() if args.project else None
+    if action == "open":
+        from PySide6.QtWidgets import QApplication
+
+        app = QApplication.instance() or QApplication([])
+        w = panel()
+        w.setWindowTitle("AI Customization · Compare")
+        w.resize(1050, 740)
+        w.show()
+        return app.exec()
+    if action == "profiles":
+        result = safe(data)
+    elif action == "history":
+        result = sorted(x.parent.name for x in history.glob("*/files.json"))
+    elif action == "rollback":
+        if not args.reviewed or args.check or args.dry_run:
+            parser.error("Rollback requires --reviewed")
+        rollback(history)
+        return 0
+    elif action == "skills":
+        result = skills(home, project)
+    else:
+        report, changes = inspect(
+            data, args.host, home, args.profile, str(project) if project else None
+        )
+        result = {
+            tool: {k: v for k, v in entry.items() if k != "settings"}
+            for tool, entry in report.items()
+        }
+        if action in ("compare", "settings"):
+            result = report
+        elif action in (
+            "agents",
+            "commands",
+            "mcp",
+            "plugins",
+            "hooks",
+            "permissions",
+            "models",
+        ):
+            result = {
+                tool: {
+                    g: {k: v for k, v in obj.items() if action.rstrip("s") in k.lower()}
+                    for g, obj in entry["settings"].items()
+                }
+                for tool, entry in report.items()
+            }
+            for folder in (".codex", ".copilot", ".config/opencode"):
+                result[folder] = [p.name for p in (home / folder / action).glob("*")]
+        elif action in ("context", "instructions", "projects"):
+            result = {
+                "user": {
+                    k: str(p) for k, (_, p) in locations(home).items() if p.exists()
+                },
+                "skills": skills(home, project),
+                "projectFiles": [],
+            }
+            if project:
+                for folder in [project, *project.parents]:
+                    for name in (
+                        "AGENTS.md",
+                        "AGENTS.override.md",
+                        ".github/copilot-instructions.md",
+                        "opencode.json",
+                        "opencode.jsonc",
+                        ".codex/config.toml",
+                    ):
+                        if (folder / name).is_file():
+                            result["projectFiles"].append(str(folder / name))
+                    if (folder / ".git").exists():
+                        break
+        elif action in ("apply", "sync"):
+            if not args.check and not args.dry_run:
+                if (
+                    not args.reviewed
+                    or args.project
+                    or args.host != os.environ.get("MODS_AI_HOST", "local")
+                ):
+                    parser.error(
+                        "Apply requires --reviewed on the active host without project overrides"
+                    )
+                save(changes, history)
+                result = {"applied": [str(p) for p, _, _ in changes]}
+        if args.check and changes:
+            print(json.dumps(result, default=str))
+            return 2
+    print(
+        json.dumps(
+            result, default=str, indent=None if args.json else 2, ensure_ascii=False
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as exc:
+        sys.exit(str(exc))
