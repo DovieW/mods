@@ -2,6 +2,7 @@ import { commandIcons } from "./mod-icons";
 import type { ActionLogEntry } from "../../../core/actions/logs";
 
 import {
+  ListChecks,
   History,
   Settings2,
   ArrowLeft,
@@ -134,7 +135,7 @@ export function LibraryNavigation({
         href={optionsHash("Rules")}
         aria-current={page === "Rules" ? "page" : undefined}
       >
-        <ModIcon name="rules" size={16} />
+        <ListChecks size={16} color={rail.Customize[1]} aria-hidden="true" />
         Rules
       </a>
       {other.map(([name, pages]) => link(name, pages.length))}

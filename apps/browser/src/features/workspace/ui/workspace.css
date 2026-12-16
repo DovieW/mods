@@ -552,6 +552,9 @@ kbd {
 .rule-test-result .custom-list > li + li {
   margin-block-start: 0.75rem;
 }
+.custom-row.site-access-row {
+  gap: 12px;
+}
 .site-access-row > div {
   flex: 1;
   min-width: 0;

@@ -91,7 +91,7 @@ const devicePages = new Set<SettingsPage>([
   "Extension manager",
   "Extension ZIP export",
   "Chrome theme",
-  "Site access",
+  "Permissions",
   "Logs",
   "Virtual desktops",
 ]);
@@ -597,7 +597,7 @@ export function Options({
                       · <a href={PERFORMANCE_PAGE}>
                         Performance dashboard
                       </a> ·{" "}
-                      <a href={optionsHash("Site access")}>Site access</a>
+                      <a href={optionsHash("Permissions")}>Permissions</a>
                     </>
                   )}
                 </p>
@@ -1053,7 +1053,7 @@ export function Options({
                   {splitAccess ? (
                     <p id="split-screenshots" tabIndex={-1}>
                       Split screenshot access enabled.{" "}
-                      <a href={optionsHash("Site access")}>Manage access</a>
+                      <a href={optionsHash("Permissions")}>Manage access</a>
                     </p>
                   ) : (
                     <button

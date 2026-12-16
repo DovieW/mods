@@ -122,7 +122,7 @@ export function addVisualTool(
               );
             if (!ask || prompted)
               throw Error(
-                "Screenshot permission unavailable. Do not retry this turn. Grant access to all sites in Site access.",
+                "Screenshot permission unavailable. Do not retry this turn. Grant access to all sites in Permissions.",
               );
             await check();
             prompted = true;

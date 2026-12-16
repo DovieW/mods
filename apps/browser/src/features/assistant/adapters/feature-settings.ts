@@ -223,7 +223,7 @@ export const featureSettings: Partial<
       latestAt: entries[0]?.at,
     };
   },
-  "Site access": async () => {
+  Permissions: async () => {
     const { origins, permissions } = await chrome.permissions.getAll();
     return { siteGrantCount: origins?.length ?? 0, permissions };
   },

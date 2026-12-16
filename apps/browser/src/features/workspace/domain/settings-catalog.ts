@@ -894,15 +894,15 @@ const settingsCatalog = {
     ],
     keywords: "backup restore data migration import export sync",
   },
-  "Site access": {
+  Permissions: {
     icon: "site-access",
     section: "Maintenance",
     heading: "site-settings",
     search: [
       [
         "site-settings",
-        "Site permissions and access · Grant access to all sites · screenshots",
-        "grant revoke permissions all urls capture",
+        "Permissions · Approve all optional permissions and site access",
+        "site access grant revoke permissions all urls capture screenshots history bookmarks downloads native messaging idle identity management context menus tab capture sessions",
       ],
     ],
     keywords: "permissions all urls grant revoke hosts screenshot access",
@@ -1034,7 +1034,8 @@ export function optionsRoute(hash: string): {
     target = "Remote Send";
   if (target === "Desktop Mods" && control === "desktop-explanations")
     target = "Page rules";
-  if (target === "Site access" && control === "page-markdown-access")
+  if (target === "Site access") target = "Permissions";
+  if (target === "Permissions" && control === "page-markdown-access")
     target = "Page Markdown";
   if (target === "Mods")
     target = control.startsWith("screenshot") ? "Screenshots" : "Features";
@@ -1156,7 +1157,7 @@ export const settingsHelp = {
     "Rules and eligible preferences are profile-scoped. This browser chooses enabled profiles and an optional override. Profiles are device-only until shared.",
   Backups:
     "Export or restore settings and shortcut backups from the maintenance screen. Profile recovery snapshots are separate from assignment history.",
-  "Site access":
-    "Review host grants, see which mods use them, and revoke access. Saved rules are preserved when access is revoked.",
+  Permissions:
+    "Approve all optional permissions at once or manage them individually. Review the permissions required by Browser Mods.",
   Logs: "Review recent Browser Mods command outcomes and errors. The device log keeps up to 200 events for seven days.",
 } satisfies Record<SettingsPage, string>;

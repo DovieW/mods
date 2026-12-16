@@ -529,37 +529,24 @@ function stats(samples) {
       .getByRole("button", { name: "Turn off ChatGPT tab attachment" })
       .waitFor();
     await route("Site access");
-    const revoke = (origin) =>
-      options.getByRole("button", {
-        name: "Revoke access for " + origin,
-        exact: true,
-      });
-    const shared = options
-      .getByRole("listitem")
-      .filter({ has: revoke(chatGrant) });
-    await shared
-      .getByText(/ChatGPT Activity.*ChatGPT screenshot attachment/)
+    await options
+      .getByRole("heading", { name: "Permissions", exact: true })
       .waitFor();
+    await options
+      .getByRole("button", { name: "Approve All sites", exact: true })
+      .waitFor();
+    assert.equal(await options.getByText(chatGrant).count(), 0);
     if (shots)
       await options.screenshot({
-        path: path.join(shots, "site-access.png"),
+        path: path.join(shots, "permissions.png"),
         fullPage: true,
       });
-    await revoke(chatGrant).click();
-    await options
-      .getByRole("status")
-      .filter({
-        hasText:
-          /Affected features include ChatGPT Activity, ChatGPT screenshot attachment/,
-      })
-      .waitFor();
+    // Individual site grants are now managed by Chrome.
+    await options.evaluate(
+      (origins) => chrome.permissions.remove({ origins }),
+      [chatGrant, ...destGrants],
+    );
     assert.equal(await access(chatGrant), false);
-
-    for (const origin of destGrants) {
-      if (!(await revoke(origin).count())) continue;
-      await revoke(origin).click();
-      await revoke(origin).waitFor({ state: "hidden" });
-    }
     await opened.waitForFunction((key) => !CSS.highlights.has(key), highlight);
     assert.equal(await access(destGrants[0]), false);
     assert.equal(await access(sourceGrant), true);

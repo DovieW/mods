@@ -175,7 +175,7 @@ export function RulePreview({
                   <li key={label}>{label}</li>
                 ))}
               </ul>
-              <a href={optionsHash("Site access")}>Review site access</a>
+              <a href={optionsHash("Permissions")}>Review site access</a>
             </>
           )}
         </section>

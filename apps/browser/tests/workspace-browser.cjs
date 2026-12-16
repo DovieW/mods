@@ -394,7 +394,87 @@ const { execFileSync } = require("node:child_process");
     );
     await options.goto(base + "options.html#Shortcuts%7Cshortcut-history");
     await heading("Assignment history").waitFor();
-    await open("Maintenance", "Site access");
+    await open("Maintenance", "Permissions");
+    await heading("Required permissions").waitFor();
+    const manifest = await options.evaluate(() => chrome.runtime.getManifest());
+    assert.equal(
+      await main.locator("li.site-access-row").count(),
+      manifest.permissions.length + manifest.optional_permissions.length + 1,
+    );
+    const approve = main.getByRole("button", {
+      name: "Approve all",
+      exact: true,
+    });
+    const missing = await options.evaluate(async () => {
+      const current = await chrome.permissions.getAll();
+      const request = chrome.permissions.request;
+      chrome.permissions.request = async (payload) => {
+        chrome.permissions.request = request;
+        window.requestedPermissions = payload;
+        return false;
+      };
+      return chrome.runtime
+        .getManifest()
+        .optional_permissions.filter(
+          (key) => !current.permissions.includes(key),
+        );
+    });
+    await approve.click();
+    await main.getByText(/Chrome did not approve/).waitFor();
+    assert.deepEqual(
+      await options.evaluate(() => window.requestedPermissions),
+      { permissions: missing, origins: ["<all_urls>"] },
+    );
+    // Headless Chrome cannot confirm its native prompt. Simulate the user's
+    // decision only in this options document, then reload to restore the API.
+    await options.evaluate(async () => {
+      const grants = await chrome.permissions.getAll();
+      chrome.permissions.getAll = async () => grants;
+      chrome.permissions.contains = async ({ origins }) =>
+        origins.every((origin) => grants.origins.includes(origin));
+      chrome.permissions.request = async ({
+        permissions = [],
+        origins = [],
+      }) => {
+        grants.permissions.push(...permissions);
+        grants.origins.push(...origins);
+        return true;
+      };
+      chrome.permissions.remove = async ({
+        permissions = [],
+        origins = [],
+      }) => {
+        grants.permissions = grants.permissions.filter(
+          (key) => !permissions.includes(key),
+        );
+        grants.origins = grants.origins.filter((key) => !origins.includes(key));
+        return true;
+      };
+    });
+    await approve.click();
+    await main
+      .getByRole("button", { name: "All approved", exact: true })
+      .waitFor({ timeout: 4000 });
+    await main
+      .getByRole("button", { name: "Revoke All sites", exact: true })
+      .click();
+    await main
+      .getByRole("button", { name: "Approve All sites", exact: true })
+      .waitFor();
+    await main
+      .getByRole("button", { name: "Revoke Browsing history", exact: true })
+      .click();
+    await main
+      .getByRole("button", { name: "Approve Browsing history", exact: true })
+      .waitFor();
+    await main
+      .getByRole("button", { name: "Approve Browsing history", exact: true })
+      .click();
+    await main
+      .getByRole("button", { name: "Revoke Browsing history", exact: true })
+      .waitFor();
+    await options.reload();
+    await heading("Permissions").waitFor();
     await open("Maintenance", "Backups");
     await heading("Interface settings").waitFor();
     await heading("Keyboard shortcuts").waitFor();

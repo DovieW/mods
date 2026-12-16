@@ -48,7 +48,7 @@ const COMMAND_ERROR_MESSAGES = {
   desktop_split_view:
     "Separate the split view before moving a tab to another desktop.",
   dark_site_access:
-    "Allow Browser Mods access to this site in Site access, then try again.",
+    "Allow Browser Mods access to this site in Permissions, then try again.",
   dark_site_limit: "Remove a dark mode site rule before adding another.",
   dark_shortcut_conflict:
     "Alt+Shift+E is assigned to Browser Mods. Use the site toggle directly or reassign the shortcut in Chrome.",

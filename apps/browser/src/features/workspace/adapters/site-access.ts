@@ -40,10 +40,24 @@ const features = [
 
 export type SiteAccessSnapshot = {
   origins: string[];
+  granted: string[];
+  allSites: boolean;
   uses: { name: string; requirements: readonly (readonly string[])[] }[];
 };
 
+const manifest = chrome.runtime.getManifest();
+const optional =
+  manifest.manifest_version === 3 ? (manifest.optional_permissions ?? []) : [];
+const allSites = "<all_urls>";
+const broad =
+  manifest.manifest_version === 3
+    ? (manifest.optional_host_permissions ?? [])
+    : [];
+
 export const siteAccess = {
+  optional: [...optional].sort(),
+  required: [...(manifest.permissions ?? [])].sort(),
+  allSites,
   markdownAllowed: () =>
     chrome.permissions.contains({ origins: PAGE_MARKDOWN_ORIGINS }),
   async read(
@@ -74,28 +88,45 @@ export const siteAccess = {
       name: "Multi-tab Markdown copy",
       requirements: [PAGE_MARKDOWN_ORIGINS],
     });
-    return { origins: (permissions.origins ?? []).sort(), uses };
+    return {
+      origins: permissions.origins ?? [],
+      granted: permissions.permissions ?? [],
+      uses,
+      allSites: await chrome.permissions.contains({ origins: [allSites] }),
+    };
   },
-  allowAll() {
-    return chrome.permissions.request({ origins: ["<all_urls>"] });
+  approve(key: string, snapshot: SiteAccessSnapshot) {
+    if (key === "all")
+      return chrome.permissions.request({
+        permissions: optional.filter((p) => !snapshot.granted.includes(p)),
+        origins: snapshot.allSites ? [] : [allSites],
+      });
+    return chrome.permissions.request(
+      key === allSites
+        ? { origins: [allSites] }
+        : { permissions: optional.filter((p) => p === key) },
+    );
+  },
+  revoke(key: string, snapshot: SiteAccessSnapshot) {
+    return chrome.permissions.remove(
+      key === allSites
+        ? {
+            origins: snapshot.origins.filter((origin) =>
+              broad.includes(origin),
+            ),
+          }
+        : { permissions: optional.filter((p) => p === key) },
+    );
   },
   allowPageMarkdown() {
     return chrome.permissions.request({ origins: PAGE_MARKDOWN_ORIGINS });
   },
-  async revoke(origin: string) {
-    const access = { origins: [origin] };
-    const removed = await chrome.permissions.remove(access);
-    return { removed, stillAllowed: await chrome.permissions.contains(access) };
-  },
   watch(refresh: () => void) {
-    const onOrigins = ({ origins }: chrome.permissions.Permissions) => {
-      if (origins?.length) refresh();
-    };
-    chrome.permissions.onAdded.addListener(onOrigins);
-    chrome.permissions.onRemoved.addListener(onOrigins);
+    chrome.permissions.onAdded.addListener(refresh);
+    chrome.permissions.onRemoved.addListener(refresh);
     return () => {
-      chrome.permissions.onAdded.removeListener(onOrigins);
-      chrome.permissions.onRemoved.removeListener(onOrigins);
+      chrome.permissions.onAdded.removeListener(refresh);
+      chrome.permissions.onRemoved.removeListener(refresh);
     };
   },
 };

@@ -268,7 +268,7 @@ const panels: Partial<
   "AI provider": () => <AiProviderPreferences />,
   "Extension manager": () => <ExtensionManagerSettings />,
   "Extension ZIP export": () => <ExtensionArchiveSettings />,
-  "Site access": ({ disabled }) => (
+  Permissions: ({ disabled }) => (
     <SiteAccess
       mediaEnabled={!disabled.includes("Media")}
       captureEnabled={!disabled.includes("Clipboard")}
