@@ -416,6 +416,48 @@ def panel():
         button.clicked.connect(fn)
         buttons.addWidget(button)
 
+    if os.environ.get("MODS_AI_TARGETS"):
+        from PySide6.QtCore import QProcess
+
+        compare = QPushButton("Compare hosts")
+        buttons.addWidget(compare)
+        process = QProcess(w)
+
+        def fetch_hosts():
+            compare.setEnabled(False)
+            process.start(
+                sys.executable,
+                [str(Path(__file__).resolve()), "compare", "--all", "--json"],
+            )
+
+        def render_hosts(*_):
+            compare.setEnabled(True)
+            try:
+                reports = json.loads(bytes(process.readAllStandardOutput()))
+                cells = {}
+                for name, report in reports.items():
+                    if "error" in report:
+                        cells[name + " · unavailable"] = [report["error"]] * 3
+                        continue
+                    for column, tool in enumerate(TOOLS):
+                        for group, values in report[tool]["settings"].items():
+                            for key, v in values.items():
+                                cells.setdefault(f"{name} · {group}/{key}", ["—"] * 3)[
+                                    column
+                                ] = json.dumps(v, ensure_ascii=False)
+                grid.setRowCount(len(cells))
+                for i, (key, cols) in enumerate(sorted(cells.items())):
+                    for j, text in enumerate([key] + cols):
+                        item = QTableWidgetItem(text)
+                        item.setToolTip(text)
+                        grid.setItem(i, j, item)
+                filter_rows(search.text())
+            except ValueError:
+                QMessageBox.warning(w, "Compare", "Unable to query targets")
+
+        compare.clicked.connect(fetch_hosts)
+        process.finished.connect(render_hosts)
+
     def filter_rows(text):
         for i in range(grid.rowCount()):
             grid.setRowHidden(
@@ -432,6 +474,28 @@ def panel():
 
 def history_dir():
     return Path.home() / ".local/state/mods/agent-revisions"
+
+
+def targets(action):
+    bridge = os.environ.get("MODS_AI_TRANSPORT")
+    if not bridge or not Path(bridge).is_absolute():
+        raise ValueError("Configure a local MODS_AI_TRANSPORT executable")
+    result = {}
+    for name in os.environ.get("MODS_AI_TARGETS", "").split():
+        try:
+            raw = subprocess.run(
+                [bridge, name, action],
+                capture_output=True,
+                check=True,
+                timeout=30,
+                encoding="utf-8",
+            )
+            result[name] = json.loads(raw.stdout)
+        except (OSError, subprocess.SubprocessError, ValueError) as exc:
+            result[name] = {"error": type(exc).__name__}
+    if not result:
+        raise ValueError("No MODS_AI_TARGETS configured")
+    return result
 
 
 def menu(argv):
@@ -458,6 +522,8 @@ def menu(argv):
         "rollback",
         "open",
     ]
+    if os.getenv("MODS_AI_TARGETS"):
+        items.insert(1, "compare hosts")
     cursor = 1
     while True:
         result = subprocess.run(
@@ -477,6 +543,10 @@ def menu(argv):
             return result.returncode if result.returncode not in (1, 130) else 0
         cursor = items.index(choice) + 1
         try:
+            if choice == "compare hosts":
+                main(["compare", "--all"])
+                input("Enter to return ")
+                continue
             if choice == "edit":
                 import shlex
 
@@ -519,6 +589,8 @@ def main(argv=None):
     parser.add_argument("--project", type=Path)
     for option in ("json", "check", "reviewed", "dry-run"):
         parser.add_argument("--" + option, action="store_true")
+    parser.add_argument("--all", action="store_true")
+    parser.add_argument("--adopt", nargs=3, metavar=("PROFILE", "TOOL", "NATIVE_KEY"))
     args = parser.parse_args(argv)
     action = args.action
     home = Path.home()
@@ -527,7 +599,34 @@ def main(argv=None):
         if sys.stdin.isatty() and not args.json:
             return menu(argv)
         action = "status"
+    if args.all:
+        if action not in ("compare", "skills", "status", "doctor", "context"):
+            parser.error("--all is read only")
+        answers = targets(action)
+        print(json.dumps(answers, indent=None if args.json else 2))
+        return int(any("error" in x for x in answers.values()))
+    original = read(args.file)
     data = load(args.file)
+    if args.adopt:
+        name, tool, key = args.adopt
+        if name not in data["profiles"] or tool not in TOOLS:
+            parser.error("Select a known profile and agent")
+        report, _ = inspect(data, args.host, home, args.profile)
+        group, sep, leaf = key.partition(".")
+        value = report[tool]["settings"][group if sep else "main"]
+        for field in (leaf if sep else key).split("/"):
+            value = value[field]
+        if "[private]" in str(value) or not isinstance(value, (bool, int, str, float)):
+            parser.error("Adopt only non-secret scalar values")
+        data["profiles"][name].setdefault(tool, {})[key] = value
+        inspect(data, args.host, home, args.profile)
+        if args.reviewed and not args.dry_run and not args.check:
+            save(
+                [(args.file, original, (json.dumps(data, indent=2) + "\n").encode())],
+                history,
+            )
+        print(json.dumps({name: {tool: {key: value}}}))
+        return 0
     project = args.project.resolve() if args.project else None
     if action == "open":
         from PySide6.QtWidgets import QApplication
