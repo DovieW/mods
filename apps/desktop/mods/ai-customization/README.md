@@ -35,3 +35,15 @@ overrides. Skill hashes include supporting files. Preserve built-in plugins.
 The original Codex-only UI, marketplace and personal publication flow remain
 available through mods ai open. Revisit native adapters when clients expose
 complete effective settings via a stable CLI.
+
+### Personal Linux profiles
+
+The optional examples/personal.json profile grants all three agents unattended
+access. Review the unattended layer before use. Remove it from personal.extends
+to leave existing permissions alone. Set MODS_AI_HOST to kubuntu-desktop,
+kubuntu-laptop or wsl-personal. Preview with
+`mods ai-custom preview --file examples/personal.json` from this directory.
+Merge reviewed settings into ~/.config/mods/agents.json and use the menu to
+review differences before applying. Existing provider selections stay local.
+Keep personal skills in the private configuration repository and publish
+reviewed skill directories under ~/.agents/skills.

@@ -83,3 +83,30 @@ class Profiles(unittest.TestCase):
             data["profiles"]["ui"]["codex"]["typo.option"] = True
             with self.assertRaises(ValueError):
                 ap.inspect(data, "h", home)
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_personal_sources(self):
+        manifest = ap.load(
+            Path(__file__).resolve().parents[1] / "examples/personal.json"
+        )
+        for host in ("kubuntu-desktop", "kubuntu-laptop", "wsl-personal"):
+            with self.subTest(host=host), TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                _, changes = ap.inspect(manifest, host, home)
+                ap.save(changes, home / "history")
+                report, delta = ap.inspect(manifest, host, home)
+                self.assertFalse(delta)
+                self.assertEqual(
+                    report["codex"]["settings"]["main"]["approval_policy"], "never"
+                )
+                self.assertEqual(
+                    report["opencode"]["settings"]["cli"]["session"]["permissions"],
+                    "autoaccept",
+                )
+                self.assertEqual(
+                    report["copilot"]["settings"]["main"]["defaultPermissionMode"],
+                    "allow-all",
+                )
+                self.assertIn(
+                    "host/" + host, report["codex"]["sources"]["instructions.host"]
+                )

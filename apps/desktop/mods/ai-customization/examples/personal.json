@@ -1,0 +1,41 @@
+{
+  "base": ["personal"],
+  "profiles": {
+    "common": {
+      "settings": {
+        "theme": "github",
+        "show_reasoning": true,
+        "reasoning": "medium"
+      },
+      "codex": {
+        "tui/resume_cwd": "session",
+        "tui/keymap/global/toggle_fast_mode": "alt-shift-f"
+      },
+      "opencode": {
+        "cli.session/scrollbar": true,
+        "cli.session/verbosity": "low",
+        "cli.tabs/mode": "off"
+      },
+      "copilot": {
+        "footer/showAgent": true,
+        "footer/showBranch": true,
+        "footer/showContextWindow": true,
+        "footer/showModelEffort": true,
+        "footer/showQuota": true
+      },
+      "instructions": {
+        "workflow": "Identify the host and project before acting. Prefer structured CLI output. Preserve unrelated edits and active terminals. Keep private state outside source control."
+      }
+    },
+    "unattended": {
+      "codex": {"approval_policy": "never", "default_permissions": ":danger-full-access", "sandbox_mode": null},
+      "opencode": {"cli.session/permissions": "autoaccept"},
+      "copilot": {"defaultPermissionMode": "allow-all"}
+    },
+    "personal": {"extends": ["common", "unattended"]},
+    "host/kubuntu-desktop": {"instructions": {"host": "Use the personal Kubuntu desktop profile for machine changes."}},
+    "host/kubuntu-laptop": {"instructions": {"host": "Use the personal Kubuntu laptop profile for machine changes."}},
+    "host/wsl-personal": {"instructions": {"host": "This is personal WSL. Keep Linux and Windows paths distinct."}},
+    "review": {"settings": {"reasoning": "high"}}
+  }
+}
