@@ -73,11 +73,13 @@ function normalize(draft: Draft) {
 
 export function PageRulesSettings({
   request = "",
+  site = "",
   source,
   inspecting,
   openInspector,
 }: {
   request?: string;
+  site?: string;
   source: ScriptPage | undefined;
   inspecting: boolean;
   openInspector: () => void;
@@ -103,9 +105,10 @@ export function PageRulesSettings({
       edit(null, {
         ...initial,
         action,
-        scope: action === "block-script" ? "domain" : initial.scope,
+        source: site,
+        scope: site || action === "block-script" ? "domain" : initial.scope,
       });
-  }, [request]);
+  }, [request, site]);
   useRuleRequest(
     request,
     settings?.rules,

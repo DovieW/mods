@@ -147,6 +147,13 @@ const RulePreview = lazy(async () => {
   return { default: RulePreview };
 });
 
+import { httpUrl } from "../../../core/rules/scope";
+function siteDraft(control: string, source: OptionsSourceTab | undefined) {
+  if (!control.startsWith("site-create-rule-"))
+    return { request: control, site: "" };
+  const site = source && !source.incognito ? httpUrl(source.url)?.hostname : "";
+  return { request: site ? control.slice(5) : "", site: site ?? "" };
+}
 type PanelContext = {
   control: string;
   source: OptionsSourceTab | undefined;
@@ -202,8 +209,12 @@ const panels: Partial<
       newRuleUrl={control === "new-link-rule" ? source?.url : undefined}
     />
   ),
-  "URL rules": ({ control }) => <UrlRulesSettings request={control} />,
-  "Pin rules": ({ control }) => <PinRulesSettings request={control} />,
+  "URL rules": ({ control, source }) => (
+    <UrlRulesSettings {...siteDraft(control, source)} />
+  ),
+  "Pin rules": ({ control, source }) => (
+    <PinRulesSettings {...siteDraft(control, source)} />
+  ),
   Performance: () => (
     <>
       <PauseRestoredTabsSettings rulesHref={optionsHash("URL rules")} />
@@ -238,7 +249,7 @@ const panels: Partial<
           Page Scripts explanations
         </a>
         <PageRulesSettings
-          request={control}
+          {...siteDraft(control, source)}
           source={source}
           inspecting={control === "page-scripts"}
           openInspector={openInspector}

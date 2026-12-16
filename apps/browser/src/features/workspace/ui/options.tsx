@@ -296,7 +296,10 @@ export function Options({
       window.scrollTo(0, 0);
     }
   }, [page, control, query]);
-  const needsSource = details?.source === true || details?.source === control;
+  const needsSource =
+    control.startsWith("site-create-rule-") ||
+    details?.source === true ||
+    details?.source === control;
   useEffect(() => {
     if (!needsSource) {
       setSourceTab(undefined);

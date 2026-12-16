@@ -7,7 +7,10 @@ import {
   notifiedKey,
 } from "../domain/learned";
 import { preferences, pattern, resolveTheme } from "../domain/theme";
-import { readSettings } from "../../../platform/storage/settings-profiles";
+import {
+  readSettings,
+  readEditingProfile,
+} from "../../../platform/storage/settings-profiles";
 import { darkScript } from "../domain/sites";
 import {
   editorProfile,
@@ -33,79 +36,92 @@ import type { CommandHandler } from "../../../contracts/browser";
 import { inspectPageBrightness } from "../../../platform/chrome/page-brightness";
 
 let pending: Promise<unknown> = Promise.resolve();
-export const toggleSiteDark: CommandHandler = async (
-  { active, window },
-  _granted,
-  source,
-) => {
-  if (
-    !active ||
-    active.incognito ||
-    active.pendingUrl ||
-    source?.id !== active.id ||
-    source.url !== active.url ||
-    source.windowId !== window.id
-  )
-    throw commandError("invalid_target");
-  const site = automaticDarkSite(active.url);
-  if (!site || site.includes("*")) throw commandError("invalid_target");
-  const origin = new URL(active.url);
-  const grant = { origins: [origin.protocol + "//" + site + "/*"] };
-  if (
-    !(await chrome.permissions.contains(grant)) &&
-    !(await chrome.permissions.request(grant).catch(() => false))
-  )
-    throw commandError("dark_site_access");
-  const run = pending.then(async () => {
-    const target = { tabId: active.id };
-    const [check] = await chrome.scripting.executeScript({
-      target,
-      func: (url: string) =>
-        location.href === url
-          ? Reflect.has(globalThis, Symbol.for("mods.autoDark.active"))
-          : null,
-      args: [active.url],
-    });
-    if (!check?.documentId || typeof check.result !== "boolean")
-      throw commandError("invalid_target");
-    const documentTarget = { ...target, documentIds: [check.documentId] };
-    const off = check.result;
+export function setSiteDark(
+  mode: "toggle" | "dark-always" | "dark-never" | "dark-auto",
+): CommandHandler {
+  return async ({ active, window }, _granted, source) => {
     if (
-      !off &&
-      (
+      !active ||
+      active.incognito ||
+      active.pendingUrl ||
+      source?.id !== active.id ||
+      source.url !== active.url ||
+      source.windowId !== window.id
+    )
+      throw commandError("invalid_target");
+    const site = automaticDarkSite(active.url);
+    if (!site || site.includes("*")) throw commandError("invalid_target");
+    const origin = new URL(active.url);
+    const grant = { origins: [origin.protocol + "//" + site + "/*"] };
+    if (
+      (mode === "dark-always" || mode === "toggle") &&
+      !(await chrome.permissions.contains(grant)) &&
+      !(await chrome.permissions.request(grant).catch(() => false))
+    )
+      throw commandError("dark_site_access");
+    const run = pending.then(async () => {
+      let off = true;
+      let documentTarget: chrome.scripting.InjectionTarget | undefined;
+      if (mode === "dark-always" || mode === "toggle") {
+        const target = { tabId: active.id };
+        const [check] = await chrome.scripting.executeScript({
+          target,
+          func: (url: string) =>
+            location.href === url
+              ? Reflect.has(globalThis, Symbol.for("mods.autoDark.active"))
+              : null,
+          args: [active.url],
+        });
+        if (!check?.documentId || typeof check.result !== "boolean")
+          throw commandError("invalid_target");
+        documentTarget = { ...target, documentIds: [check.documentId] };
+        off = mode === "toggle" && check.result;
+        if (
+          !off &&
+          (
+            await chrome.scripting.executeScript({
+              target: documentTarget,
+              func: inspectPageBrightness,
+            })
+          )[0]?.result === "filtered"
+        )
+          throw commandError("dark_reader_brightness");
+      }
+      const edit = (await readEditingProfile())?.id;
+      const exclude = (await automaticDarkExclusions(edit)).filter(
+        (s) => s !== site,
+      );
+      const force = (await forcedSites(edit)).filter((s) => s !== site);
+      if (mode !== "dark-auto") (off ? exclude : force).push(site);
+      if (exclude.length > 512 || force.length > 512)
+        throw commandError("dark_site_limit");
+      const tab = await chrome.tabs.get(active.id);
+      if (
+        !tab.active ||
+        tab.windowId !== window.id ||
+        tab.pendingUrl ||
+        tab.url !== active.url
+      )
+        throw commandError("invalid_target");
+      await writeSettings(
+        "local",
+        {
+          [autoDarkExcludedKey]: exclude,
+          [forcedKey]: force,
+        },
+        edit,
+      );
+      if (!off && documentTarget)
         await chrome.scripting.executeScript({
           target: documentTarget,
-          func: inspectPageBrightness,
-        })
-      )[0]?.result === "filtered"
-    )
-      throw commandError("dark_reader_brightness");
-    const exclude = (await automaticDarkExclusions()).filter((s) => s !== site);
-    const force = (await forcedSites()).filter((s) => s !== site);
-    (off ? exclude : force).push(site);
-    if (exclude.length > 512 || force.length > 512)
-      throw commandError("dark_site_limit");
-    const tab = await chrome.tabs.get(active.id);
-    if (
-      !tab.active ||
-      tab.windowId !== window.id ||
-      tab.pendingUrl ||
-      tab.url !== active.url
-    )
-      throw commandError("invalid_target");
-    await writeSettings("local", {
-      [autoDarkExcludedKey]: exclude,
-      [forcedKey]: force,
+          files: [darkScript(site)],
+        });
     });
-    if (!off)
-      await chrome.scripting.executeScript({
-        target: documentTarget,
-        files: [darkScript(site)],
-      });
-  });
-  pending = run.catch(() => {});
-  await run;
-};
+    pending = run.catch(() => {});
+    await run;
+  };
+}
+export const toggleSiteDark = setSiteDark("toggle");
 let history: { learned: Set<string>; notified: Set<string> } | undefined;
 function rememberSite(sites: Set<string>, host: string) {
   sites.delete(host);

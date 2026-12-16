@@ -70,6 +70,8 @@ import { createChatgptScreenshot } from "../features/chatgpt-screenshot/public";
 import { chatgptMarkdownCommands } from "../contracts/chatgpt-markdown";
 import { createChatgptMarkdown } from "../features/chatgpt-markdown/public";
 
+import { changeSite } from "./site-actions";
+import { siteGroup } from "../contracts/site-actions";
 import { toggleSiteDark } from "../features/dark-reader/public";
 import { editOryx } from "../features/oryx/public";
 import { createPageImages } from "../features/page-images/public";
@@ -689,6 +691,26 @@ export function createWorker(
             tab.incognito !== window.incognito
           )
             throw commandError("invalid_target");
+        }
+        if (message.type === "site-action") {
+          if (
+            isLauncher
+              ? sender.tab?.id !== message.request.id
+              : sender.url !== chrome.runtime.getURL("popup.html")
+          )
+            throw commandError("invalid_target");
+          if (
+            (await readPreferences()).disabled.includes(
+              siteGroup(message.request.action),
+            )
+          )
+            throw commandError("action_disabled");
+          await changeSite(
+            await commandContext(true, "active"),
+            message.request,
+          );
+          respond({ ok: true });
+          return;
         }
         if (message.type === "bookmark") {
           if (

@@ -99,7 +99,13 @@ function runNotice({ started, queued, skipped }: UrlRuleRun) {
   return messages.join(" ") || "No matching loaded tabs to update.";
 }
 
-export function UrlRulesSettings({ request = "" }: { request?: string }) {
+export function UrlRulesSettings({
+  request = "",
+  site = "",
+}: {
+  request?: string;
+  site?: string;
+}) {
   const [state, setState] = useState<Awaited<ReturnType<typeof port.read>>>();
   const [editor, setEditor] = useState<{ id: string | null; draft: Draft }>();
   const [busy, setBusy] = useState(false);
@@ -125,13 +131,15 @@ export function UrlRulesSettings({ request = "" }: { request?: string }) {
         draft: {
           ...empty,
           kind,
-          scope:
-            kind === "strip" || kind === "loadOnRestore"
+          source: site,
+          scope: site
+            ? "domain"
+            : kind === "strip" || kind === "loadOnRestore"
               ? "domain"
               : empty.scope,
         },
       });
-  }, [request]);
+  }, [request, site]);
   useRuleRequest(
     request,
     state?.rules,

@@ -220,6 +220,27 @@ export function workspaceBrowser() {
           ),
         );
     },
+    async siteAction(request: {
+      action: import("../../../contracts/site-actions").SiteAction;
+      id: number;
+      url: string;
+    }) {
+      const result: unknown = await chrome.runtime.sendMessage({
+        target: "background",
+        type: "site-action",
+        request,
+      });
+      if (!succeeded(result))
+        throw Error(
+          result &&
+            typeof result === "object" &&
+            "code" in result &&
+            typeof result.code === "string" &&
+            result.code !== "action_failed"
+            ? commandErrorMessage(result.code)
+            : "Couldn’t save the site rule. Check site access and rule limits in settings.",
+        );
+    },
     async bookmark(request: BookmarkRequest) {
       const result: unknown = await chrome.runtime.sendMessage({
         target: "background",

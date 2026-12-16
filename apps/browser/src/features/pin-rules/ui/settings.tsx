@@ -30,15 +30,22 @@ const settings = [
   ["onActivate", "Pin when a loaded tab becomes active"],
 ] as const;
 
-export function PinRulesSettings({ request = "" }: { request?: string }) {
+export function PinRulesSettings({
+  request = "",
+  site = "",
+}: {
+  request?: string;
+  site?: string;
+}) {
   const [rules, setRules] = useState<PinRule[]>();
   const [editor, setEditor] = useState<{ id: string | null; draft: Draft }>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
-    if (request === "create-rule-pin") edit();
-  }, [request]);
+    if (request === "create-rule-pin")
+      setEditor({ id: null, draft: { ...empty, source: site } });
+  }, [request, site]);
   useRuleRequest(
     request,
     rules,

@@ -1,5 +1,6 @@
 import {
   editorProfile,
+  readEditingProfile,
   hasProfiles,
   writeSettings,
 } from "../../../platform/storage/settings-profiles";
@@ -100,24 +101,7 @@ export function registerSelectionHighlight() {
     const next = parseHighlightSettings(raw.settings);
     if (!next) return false;
     void queue(async () => {
-      const { settings, grants } = await loadHighlight();
-      if (await hasProfiles()) {
-        await writeSettings(
-          "local",
-          { [highlightKey]: next },
-          editorProfile(sender.url),
-        );
-        return grants;
-      }
-      await chrome.storage.local.set({ [highlightKey]: next });
-      try {
-        await apply(next, grants);
-      } catch (reason) {
-        await chrome.storage.local.set({ [highlightKey]: settings });
-        await apply(settings, (await loadHighlight()).grants).catch(() => {});
-        throw reason;
-      }
-      return (await loadHighlight()).grants;
+      return saveHighlight(next, editorProfile(sender.url));
     }).then(
       (grants) => {
         send({ ok: true, grants });
@@ -128,4 +112,38 @@ export function registerSelectionHighlight() {
     );
     return true;
   });
+}
+
+async function saveHighlight(next: HighlightSettings, edit?: string) {
+  const { settings, grants } = await loadHighlight();
+  if (await hasProfiles()) {
+    await writeSettings("local", { [highlightKey]: next }, edit);
+    return grants;
+  }
+  await chrome.storage.local.set({ [highlightKey]: next });
+  try {
+    await apply(next, grants);
+  } catch (reason) {
+    await chrome.storage.local.set({ [highlightKey]: settings });
+    await apply(settings, (await loadHighlight()).grants).catch(() => {});
+    throw reason;
+  }
+  return (await loadHighlight()).grants;
+}
+export async function highlightOnSite(host: string, allow: boolean) {
+  const edit = (await readEditingProfile())?.id;
+  const { settings } = await loadHighlight(edit);
+  const hosts = new Set(settings.hosts),
+    excluded = new Set(settings.excluded);
+  if (allow) {
+    excluded.delete(host);
+    if (!settings.allSites) hosts.add(host);
+  } else excluded.add(host);
+  const next = parseHighlightSettings({
+    ...settings,
+    hosts: [...hosts],
+    excluded: [...excluded],
+  });
+  if (!next) throw Error("Check highlight rule limit");
+  await saveHighlight(next, edit);
 }

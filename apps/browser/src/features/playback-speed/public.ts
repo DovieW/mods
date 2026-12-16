@@ -7,3 +7,4 @@ export {
 export { readPlaybackSettings } from "./adapters/config";
 export { savePlaybackOptions } from "./adapters/options";
 export { normalizePattern } from "./domain/settings";
+export { playbackOnSite } from "./adapters/options";

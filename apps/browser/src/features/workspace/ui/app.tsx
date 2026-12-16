@@ -16,6 +16,12 @@ import {
 import { Input } from "../../../ui/input";
 import { ModIcon } from "../../../ui/mod-icon";
 import { shortCommandLabel } from "../../../ui/shortcut-labels";
+import {
+  siteActions,
+  siteGroup,
+  type SiteAction,
+} from "../../../contracts/site-actions";
+import { httpUrl } from "../../../core/rules/scope";
 import { commandErrorMessage } from "../../../core/actions/errors";
 import { SettingsButtons } from "./settings-buttons";
 import type { OptionsProps } from "./options";
@@ -471,6 +477,65 @@ function App({
         return Promise.resolve();
       },
     });
+  const host =
+    current.id !== undefined &&
+    !current.incognito &&
+    httpUrl(current.url)?.hostname;
+  if (!scope && actions && host && !host.includes("*") && query.trim()) {
+    for (const action of Object.keys(siteActions) as SiteAction[]) {
+      const [label, page, keywords] = siteActions[action];
+      if (prefs.disabled.includes(siteGroup(action))) continue;
+      results.push({
+        id: "site-" + action,
+        label,
+        description:
+          "current site rule " +
+          keywords +
+          (action.startsWith("dark-") ? " darkreader" : "") +
+          (label.startsWith("Exclude")
+            ? " exclusion exceptions"
+            : label.startsWith("Include")
+              ? " inclusion allowlist"
+              : ""),
+        icon: settingsPage(page).icon,
+        group: "Site rules",
+        setting: page,
+        detail: host + " · " + page,
+        run: () => port.siteAction({ ...source(), action }),
+      });
+    }
+    results.push({
+      id: "site-rules",
+      label: "Manage rules for this site",
+      description: "current website exceptions exclusions inclusions",
+      icon: settingsPage("Rules").icon,
+      group: "Site rules",
+      detail: host,
+      run: () => openOptions("Rules|this-site"),
+    });
+    for (const s of settings) {
+      if (!s.control.startsWith("create-rule-")) continue;
+      const control =
+        s.control === "create-rule-link"
+          ? "new-link-rule"
+          : "site-" + s.control;
+      results.push({
+        id: "site-" + s.control,
+        label:
+          s.control === "create-rule-block-site"
+            ? "Block this site"
+            : s.control === "create-rule-pin"
+              ? "Pin tabs from this site"
+              : s.label + " on this site",
+        description: "current site new rule " + s.page,
+        icon: settingsPage(s.page).icon,
+        group: "Site rules",
+        setting: s.page,
+        detail: host + " · Review in " + s.page,
+        run: () => openOptions(s.page + "|" + control),
+      });
+    }
+  }
   if (!scope && sources.includes("Settings"))
     results.push(
       ...settings.map((s) => ({

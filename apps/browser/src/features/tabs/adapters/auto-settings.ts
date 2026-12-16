@@ -1,4 +1,9 @@
-import { defaults, parsePolicy, type Policy } from "../domain/auto-discard";
+import {
+  defaultRule,
+  defaults,
+  parsePolicy,
+  type Policy,
+} from "../domain/auto-discard";
 export const policyKey = "mods.tabs.autoDiscard.v1";
 export const reportKey = policyKey + ".report";
 export type Report = { status: string; at: number; rows: string[] };
@@ -23,4 +28,29 @@ export async function report(policy?: Policy): Promise<Report> {
   if (!result)
     throw Error("Unable to check tabs. Verify that Tab switching is enabled.");
   return result;
+}
+
+export async function protectSite(host: string, protect: boolean) {
+  const raw: unknown = (await chrome.storage.local.get(policyKey))[policyKey];
+  const policy = parsePolicy(raw ?? defaults);
+  if (!policy) throw Error("Invalid discard settings");
+  const quick = {
+    ...defaultRule,
+    name: "Quick site protection",
+    trigger: "protect" as const,
+    scope: "domain" as const,
+    source: host,
+    subdomains: false,
+  };
+  const rules = policy.rules.filter(
+    (rule) =>
+      !Object.entries(quick).every(
+        ([key, value]) =>
+          JSON.stringify(Reflect.get(rule, key)) === JSON.stringify(value),
+      ),
+  );
+  if (protect) rules.unshift(quick);
+  const next = parsePolicy({ ...policy, rules });
+  if (!next) throw Error("Check discard rule limit");
+  await savePolicy(next);
 }

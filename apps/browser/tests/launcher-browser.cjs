@@ -182,6 +182,103 @@ const { performance } = require("node:perf_hooks");
       await results.locator("#search").fill(query);
       return results;
     }
+    const savedValue = (key) =>
+      worker.evaluate(
+        async (name) => (await chrome.storage.local.get(name))[name],
+        key,
+      );
+    async function chooseRule(query, label) {
+      const panel = await searchPalette(query);
+      const choice = panel.getByRole("option", { name: label });
+      await choice.waitFor({ timeout: 4000 });
+      assert.match(await choice.innerText(), /127\.0\.0\.1/);
+      if (query === "exclude" && process.env.MODS_UI_ARTIFACTS)
+        await page.screenshot({
+          path: path.join(process.env.MODS_UI_ARTIFACTS, "exclude.png"),
+        });
+      if (query === "exclude") {
+        assert.match(
+          await panel.getByRole("option").first().innerText(),
+          label,
+        );
+        await panel.locator("#search").press("Enter");
+      } else await choice.click();
+      await page
+        .locator("#browser-mods-launcher")
+        .waitFor({ state: "detached", timeout: 4000 });
+    }
+    await chooseRule("exclude", /^Exclude this site from dark mode/);
+    assert.deepEqual(await savedValue("mods.autoDark.excluded"), ["127.0.0.1"]);
+    await chooseRule("include dark reader", /^Include this site in dark mode/);
+    assert.deepEqual(await savedValue("mods.autoDark.excluded"), []);
+    assert.deepEqual(await savedValue("mods.autoDark.forced"), ["127.0.0.1"]);
+    await chooseRule("reset dark", /^Use automatic dark mode/);
+    assert.deepEqual(await savedValue("mods.autoDark.forced"), []);
+    await chooseRule(
+      "exclude playback",
+      /^Exclude this site from Playback Speed/,
+    );
+    await chooseRule(
+      "include playback",
+      /^Include this site in Playback Speed/,
+    );
+    assert.deepEqual(await savedValue("mods.playbackSpeed.rules.v1"), [
+      { pattern: "127.0.0.1", mode: "allow", subdomains: false },
+    ]);
+    await chooseRule("exclude highlight", /^Exclude this site from selection/);
+    assert.deepEqual(
+      (await savedValue("mods.selectionHighlight.v1")).excluded,
+      ["127.0.0.1"],
+    );
+    await chooseRule("exclude middle", /^Exclude this site from middle-click/);
+    assert.equal(
+      (await savedValue("mods.middleClickSearch.v1")).rules[0].mode,
+      "native",
+    );
+    await chooseRule(
+      "exclude discard",
+      /^Exclude this site from automatic tab discard/,
+    );
+    assert.equal(
+      (await savedValue("mods.tabs.autoDiscard.v1")).rules[0].trigger,
+      "protect",
+    );
+    await chooseRule("remove quick discard", /^Remove quick discard/);
+    assert.equal(
+      (await savedValue("mods.tabs.autoDiscard.v1")).rules.length,
+      1,
+    );
+    for (const [query, label] of [
+      ["pin this site", /^Pin tabs from this site/],
+      ["block images", /^Block image requests on this site/],
+      ["redirect", /^Redirect a URL on this site/],
+    ]) {
+      const draftPage = context.waitForEvent("page", { timeout: 6000 });
+      await chooseRule(query, label);
+      const draft = await draftPage;
+      await draft.waitForFunction(
+        () =>
+          Array.from(document.querySelectorAll("input")).some(
+            (field) => field.value === "127.0.0.1",
+          ),
+        undefined,
+        { timeout: 5000 },
+      );
+      await draft.close();
+      await page.bringToFront();
+    }
+    const forged = await controls.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
+      return chrome.runtime.sendMessage({
+        target: "background",
+        type: "site-action",
+        request: { action: "dark-never", id: tab.id, url: tab.url },
+      });
+    });
+    assert.equal(forged.ok, false);
     for (const count of [1, 0]) {
       const panelAction = await searchPalette("Toggle Browser Mods side panel");
       await panelAction

@@ -30,7 +30,18 @@ export type SavedGroupSummary = {
   count: number;
 };
 
+import { siteActions, type SiteAction } from "./site-actions";
+const siteRequest = z.object({
+  action: z.enum(Object.keys(siteActions) as SiteAction[]),
+  id: z.int().check(z.minimum(0)),
+  url: z.string().check(z.maxLength(16000)),
+});
 type WorkerMessage =
+  | {
+      target: "background";
+      type: "site-action";
+      request: z.infer<typeof siteRequest>;
+    }
   | { target: "background"; type: "bookmark"; request: BookmarkRequest }
   | {
       target: "background";
@@ -95,6 +106,12 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
     !("type" in value)
   )
     return null;
+  if (value.type === "site-action" && "request" in value) {
+    const parsed = siteRequest.safeParse(value.request);
+    return parsed.success
+      ? { target: "background", type: "site-action", request: parsed.data }
+      : null;
+  }
   if (value.type === "bookmark" && "request" in value) {
     const request = parseBookmarkRequest(value.request);
     return request ? { target: "background", type: "bookmark", request } : null;
