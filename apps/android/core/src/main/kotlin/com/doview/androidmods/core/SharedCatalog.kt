@@ -39,6 +39,10 @@ val sharedModels = mapOf(
     "gpt-4o-mini-transcribe" to ModelOption("openai", "gpt-4o-mini-transcribe", setOf("transcription")),
     "openai-gpt-transcribe" to ModelOption("openai", "gpt-transcribe", setOf("transcription")),
     "groq-oss-20b" to ModelOption("groq", "openai/gpt-oss-20b", setOf("general", "fast")),
+    "groq-large-v3" to ModelOption("groq", "whisper-large-v3", setOf("transcription")),
+    "assemblyai-live" to ModelOption("assemblyai", "assemblyai-stt-3-7-realtime", setOf("transcription")),
+    "deepgram-live" to ModelOption("deepgram", "nova-3", setOf("transcription")),
+    "elevenlabs-live" to ModelOption("elevenlabs", "scribe_v3_live", setOf("transcription")),
 )
 
 val desktopIds = setOf("screenshot-tools", "clipboard", "safe-keystroke-paste", "keyboard-shortcuts", "battery-charging", "connectivity", "traffic", "remote-desktop", "audio", "ai-providers", "ai-customization", "remote-send", "browser-integration", "android-integration")
