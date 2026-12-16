@@ -22,8 +22,8 @@ SECRET = re.compile(
 MAPPING = {
     "model": {"codex": "model", "copilot": "model", "opencode": "model"},
     "reasoning": {"codex": "model_reasoning_effort"},
-    "theme": {"copilot": "theme", "opencode": "cli.theme"},
-    "show_reasoning": {"copilot": "showReasoning"},
+    "theme": {"copilot": "theme", "opencode": "cli.theme/name"},
+    "show_reasoning": {"copilot": "showReasoning", "opencode": "cli.session/thinking"},
     "service_tier": {"codex": "service_tier"},
 }
 START, END = "<!-- mods:begin -->", "<!-- mods:end -->"
@@ -90,7 +90,7 @@ def safe(value):
     if isinstance(value, list):
         return [safe(x) for x in value]
     if isinstance(value, str) and re.search(
-        r"(?i)(https?://[^/ ]+@|bearer |sk-|gh[pousr]_|password=)", value
+        r"(?i)(https?://[^/ ]+@|bearer |\bsk-|gh[pousr]_|password=)", value
     ):
         return "[private]"
     return value
@@ -233,10 +233,16 @@ def inspect(data, host, home, presets=(), project=None):
         for key, value in values.get("settings", {}).items():
             target = MAPPING.get(key, {}).get(tool)
             if target:
+                if key == "show_reasoning" and tool == "opencode" and value is not None:
+                    value = "show" if value else "hide"
                 native[target] = value
             else:
                 unsupported.append(key)
         native.update(values.get(tool, {}))
+        for name in native:
+            group, sep, _ = name.partition(".")
+            if sep and group not in paths:
+                raise ValueError(f"Unknown settings file for {tool}: {group}")
         if safe(native) != native:
             raise ValueError("Sensitive keys must remain local")
         result = output[tool] = dict(
@@ -608,6 +614,8 @@ def main(argv=None):
     original = read(args.file)
     data = load(args.file)
     if args.adopt:
+        if args.project or args.host != os.environ.get("MODS_AI_HOST", "local"):
+            parser.error("Adopt from the active host without project overrides")
         name, tool, key = args.adopt
         if name not in data["profiles"] or tool not in TOOLS:
             parser.error("Select a known profile and agent")

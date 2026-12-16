@@ -56,3 +56,30 @@ class Profiles(unittest.TestCase):
             self.assertEqual(p.read_bytes(), start)
             with self.assertRaises(ValueError):
                 ap.edit({}, "mcp/tokenSecret", "value")
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_ui_mapping(self):
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            data = {
+                "base": ["ui"],
+                "profiles": {
+                    "ui": {
+                        "settings": {"theme": "github", "show_reasoning": True},
+                        "codex": {"tui/status_line": ["task-progress"]},
+                    }
+                },
+            }
+            _, changes = ap.inspect(data, "h", home)
+            ap.save(changes, home / "history")
+            report, changes = ap.inspect(data, "h", home)
+            self.assertEqual(changes, [])
+            self.assertTrue(report["copilot"]["settings"]["main"]["showReasoning"])
+            self.assertEqual(
+                report["opencode"]["settings"]["cli"],
+                {"theme": {"name": "github"}, "session": {"thinking": "show"}},
+            )
+            self.assertEqual(ap.safe("sk-example"), "[private]")
+            data["profiles"]["ui"]["codex"]["typo.option"] = True
+            with self.assertRaises(ValueError):
+                ap.inspect(data, "h", home)
