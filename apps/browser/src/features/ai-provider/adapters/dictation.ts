@@ -1,5 +1,6 @@
 import { readAiProviderProfile } from "./settings";
-import { providerCredential, providerFailure } from "./text";
+import { providerCredential } from "./credential";
+import { providerFailure } from "./failure";
 import { validModelId } from "../domain/settings";
 import { chunkModel } from "../../../contracts/meeting";
 
@@ -25,10 +26,10 @@ export async function prepareDictation(signal: AbortSignal) {
     dictationModel(),
   ]);
   const key = await providerCredential(profile, signal);
-  return async (audio: Blob) => {
+  return async (audio: Blob, format = "webm") => {
     const body = new FormData();
     body.set("model", model);
-    body.set("file", audio, "dictation.webm");
+    body.set("file", audio, "recording." + format);
     const response = await fetch(
       profile.settings.base + "/audio/transcriptions",
       {

@@ -1,7 +1,17 @@
-import { prepareDictation } from "../../ai-provider/public";
+import {
+  meetingProfile,
+  policies,
+  saveTranscript,
+  prepareRecording,
+} from "../../meeting/public";
 
-export async function recordDictation(signal: AbortSignal) {
-  const transcribe = await prepareDictation(signal);
+export async function recordDictation(
+  signal: AbortSignal,
+  warn: (message: string) => void,
+) {
+  const profile = await meetingProfile();
+  const { dictation } = await policies(profile);
+  const transcribe = await prepareRecording(profile, dictation, signal);
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   const release = () => {
     stream.getTracks().forEach((track) => {
@@ -47,7 +57,25 @@ export async function recordDictation(signal: AbortSignal) {
       finish: abort,
       transcript: audio.then(async (blob) => {
         signal.throwIfAborted();
-        return transcribe(blob);
+        if ((await meetingProfile()) !== profile)
+          throw Error("Dictation profile changed.");
+        const text = await transcribe(blob, "webm");
+        signal.throwIfAborted();
+        try {
+          await saveTranscript(
+            "dictation",
+            profile,
+            dictation,
+            text,
+            blob,
+            "Dictation · " + text.slice(0, 72),
+          );
+        } catch {
+          warn(
+            "Dictation transcribed. Couldn’t finish saving. Check the library for a recovery draft.",
+          );
+        }
+        return text;
       }),
     };
   } catch (error) {

@@ -15,10 +15,12 @@ import accounts
 import providers
 import tool_identity
 import vault
+import speech as streaming
 
 LIMIT = 40 * 1024 * 1024
 LIVE = ("gpt-live-transcribe", "gpt-realtime-whisper")
 AUDIO = {
+    **{kind: (model,) for kind, model in streaming.LIVE.items()},
     "openai": ("gpt-transcribe", *LIVE),
     "groq": ("whisper-large-v3-turbo", "whisper-large-v3"),
 }
@@ -377,6 +379,8 @@ def status(state, client, pin, version=1):
     defaults = {}
     for task, options in tasks.items():
         for provider, models in options.items():
+            if version == 1 and provider in streaming.LIVE:
+                continue
             permitted = tool_identity.admitted(state, client, provider, pin)
             available.setdefault(
                 provider,
@@ -395,7 +399,9 @@ def status(state, client, pin, version=1):
                 entry = providers.resolve(
                     state, client, "transcription" if task == "transcribe" else "fast"
                 )
-                if entry["model"] in options.get(entry["provider"], ()):
+                if entry["model"] in options.get(
+                    accounts.load(state).get(entry["provider"], {}).get("kind"), ()
+                ):
                     defaults[task] = {
                         "provider": entry["provider"],
                         "model": entry["model"],
@@ -442,6 +448,11 @@ def status(state, client, pin, version=1):
             }
             if not info["models"]:
                 info["granted"] = False
+    if (
+        version == 1
+        and defaults.get("transcribe", {}).get("provider") in streaming.LIVE
+    ):
+        defaults.pop("transcribe")
     return {"providers": available, "defaults": defaults}
 
 
@@ -479,6 +490,18 @@ def dispatch(request, state, peer):
         task != "transcribe" or model not in LIVE or kind == "openai",
         "unsupported_selection",
     )
+    if kind in streaming.LIVE:
+        require(
+            request["v"] == 2
+            and task == "transcribe"
+            and model == streaming.LIVE[kind]
+            and request["data"] == {}
+        )
+        require(task_permitted(state, client, provider, pin, task), "access_denied")
+        try:
+            return {"session": streaming.session(provider, kind)}
+        except Exception:
+            raise Rejected("unconfirmed") from None
     response_kind = kind
     require(isinstance(request["data"], dict))
     try:

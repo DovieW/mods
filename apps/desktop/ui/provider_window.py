@@ -1,4 +1,4 @@
-"""Manage service accounts and device-local grants. No model defaults live here."""
+"""Manage service accounts and device-local grants. Configure the shared transcription default."""
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -210,6 +210,13 @@ class Providers(QDialog):
             None,
             primary("Add Provider", lambda: self.edit(None)),
         )
+
+        def quick():
+            from quick_transcription import QuickTranscription
+
+            QuickTranscription(self.state).exec()
+
+        layout.itemAt(0).layout().insertWidget(1, button("Quick Transcription", quick))
         self.keys = QComboBox()
         self.keys.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.keys.setMinimumContentsLength(14)
@@ -236,6 +243,10 @@ class Providers(QDialog):
         self.test = button("Test connection", self.check)
         self.models = button("Discover models", lambda: self.check(True))
         row(box, self.enter_key, self.get_key, self.test, self.models, None)
+        self.default_model = QComboBox()
+        self.default_model.setAccessibleName("Default transcription model")
+        self.apply_model = button("Set transcription default", self.set_transcription)
+        row(box, self.default_model, self.apply_model, None)
         self.status = label("")
         self.status.setObjectName("muted")
         box.addWidget(self.status)
@@ -307,6 +318,16 @@ class Providers(QDialog):
         if editor.exec():
             self.reload(editor.key)
 
+    def set_transcription(self):
+        from speech import choices
+
+        alias = self.default_model.currentData()
+        if any(r["alias"] == alias for r in choices(self.state, False)):
+            self.state.set("ai.default.transcription", alias)
+            self.refresh()
+            self.status.setText("Saved. Each app still needs its own access grant.")
+            self.status.show()
+
     def refresh(self):
         from main import browser_status
 
@@ -314,6 +335,25 @@ class Providers(QDialog):
         cfg = self.items.get(key)
         self.status.clear()
         self.status.hide()
+        from speech import LIVE, status
+
+        self.default_model.clear()
+        if cfg and self.state.enabled("ai-providers"):
+            routes = status(self.state, False)
+            for route in routes["choices"]:
+                if key == route["account"]:
+                    text = route["model"]
+                    if route["kind"] in LIVE:
+                        text += " · live only"
+                    if route == routes["default"]:
+                        text += " · default"
+                    self.default_model.addItem(text, route["alias"])
+                    if route == routes["default"]:
+                        self.default_model.setCurrentIndex(
+                            self.default_model.count() - 1
+                        )
+        for field in (self.default_model, self.apply_model):
+            field.setVisible(bool(self.default_model.count()))
         for w in (
             self.test,
             self.models,
@@ -330,6 +370,8 @@ class Providers(QDialog):
         saved = vault.location(key).is_file()
         self.enter_key.setText("Replace key" if saved else "Set key")
         self.enter_key.setVisible(not cfg["keyless"])
+        self.test.setVisible(cfg["kind"] not in LIVE)
+        self.models.setVisible(cfg["kind"] not in LIVE)
         self.get_key.setVisible(cfg["kind"] in accounts.LINKS and not saved)
         info = (
             "Local · No key required"
@@ -356,9 +398,10 @@ class Providers(QDialog):
         for feature, w in self.perms.items():
             supported = {
                 "browser-text": "general" in tasks,
-                "browser-audio": key == "openai",
+                "browser-audio": "transcription" in tasks and cfg["kind"] != "custom",
                 "screenshot-tools": "vision" in tasks,
-                "kol": cfg["kind"] in ("openai", "groq")
+                "kol": cfg["kind"]
+                in ("openai", "groq", "assemblyai", "deepgram", "elevenlabs")
                 or bool({"general", "transcription"} & tasks)
                 and cfg["kind"] == "custom",
                 "imagegen": cfg["kind"] == "openai" or "image" in tasks,

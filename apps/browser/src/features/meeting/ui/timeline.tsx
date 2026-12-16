@@ -44,6 +44,8 @@ function Media({ item, part }: { item: MeetingRecord; part: Passage }) {
   }, [item.id, item.profile, part]);
   if (failed) return <small role="alert">Capture unavailable.</small>;
   if (!url) return <small>Loading capture…</small>;
+  if (part.kind === "audio")
+    return <audio controls preload="none" src={url} aria-label={part.text} />;
   return part.kind === "image" ? (
     <a href={url} target="_blank" rel="noreferrer">
       <img loading="lazy" alt={part.text} src={url} />
@@ -309,8 +311,12 @@ export function Timeline({
                 className="quiet"
                 onClick={() => {
                   ask(
-                    { ...link, at: p.at, ...(p.file ? { file: p.file } : {}) },
-                    p.file
+                    {
+                      ...link,
+                      at: p.at,
+                      ...(p.file && p.kind !== "audio" ? { file: p.file } : {}),
+                    },
+                    p.file && p.kind !== "audio"
                       ? "Explain this capture in the context of the discussion at " +
                           timestamp(p.at) +
                           "."
@@ -318,7 +324,9 @@ export function Timeline({
                   );
                 }}
               >
-                {p.file ? "Analyze this capture" : "Explain"}
+                {p.file && p.kind !== "audio"
+                  ? "Analyze this capture"
+                  : "Explain"}
               </button>
             </div>
             {p.file && <Media item={item} part={p} />}

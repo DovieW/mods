@@ -416,6 +416,34 @@ async function until(fn, msg) {
     await page.locator(".history-row button").click();
     await page.getByText(/Passage 2397/).waitFor();
     await button("New meeting").click();
+    const saving = page.getByText("Transcription accounts and history", {
+      exact: true,
+    });
+    await saving.click();
+    const kind = page.getByLabel("Save settings for");
+    await kind.selectOption("dictation");
+    const keep = page.getByLabel("Keep original audio");
+    assert.equal(await keep.isChecked(), true);
+    await kind.selectOption("voice");
+    assert.equal(await keep.isChecked(), false);
+    await kind.selectOption("file");
+    assert.equal(await keep.isChecked(), false);
+    if (process.env.MODS_MEETINGS_SCREENSHOTS) {
+      const before = page.viewportSize();
+      await page.setViewportSize({ width: 390, height: 820 });
+      await page.screenshot({
+        path: path.join(process.env.MODS_MEETINGS_SCREENSHOTS, "saving.png"),
+        fullPage: true,
+      });
+      assert.equal(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+      );
+      if (before) await page.setViewportSize(before);
+    }
+    await saving.click();
     await page.getByLabel("Audio source").selectOption("microphone");
     await tap("Meetings");
     await has("Start meeting");
@@ -696,6 +724,23 @@ async function until(fn, msg) {
     } finally {
       await stopped.close();
     }
+    await button("New meeting").click();
+    await page.getByText("Transcribe a file", { exact: true }).click();
+    await page.getByLabel("Recording file").setInputFiles({
+      name: "Standup.wav",
+      mimeType: "audio/wav",
+      buffer: Buffer.from("RIFF0000WAVE"),
+    });
+    await button("Transcribe file").click();
+    await until(
+      async () => (await page.getByLabel("File transcript").count()) > 0,
+      "File transcription failed",
+    );
+    assert.equal(
+      await page.getByLabel("File transcript").inputValue(),
+      "The deployment is scheduled for Thursday.",
+    );
+    await page.getByLabel("Select Standup.wav", { exact: true }).waitFor();
     console.log(
       "Meetings sidebar, migration, capture, transcription, search and deletion passed.",
     );

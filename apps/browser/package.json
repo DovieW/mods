@@ -1,7 +1,7 @@
 {
   "name": "browser-mods",
   "private": true,
-  "version": "0.25.1",
+  "version": "0.26.0",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "check": "npm run typecheck && npm run lint && npm run architecture",
@@ -36,6 +36,9 @@
     "wxt": "0.21.5"
   },
   "dependencies": {
+    "@deepgram/sdk": "5.23.0",
+    "@doview/kol-speech": "https://github.com/DovieW/kol/releases/download/kol-speech-v1.0.0/doview-kol-speech-1.0.0.tgz",
+    "@elevenlabs/client": "1.43.0",
     "@openai/agents-core": "0.23.2",
     "@openai/agents-openai": "0.23.2",
     "@radix-ui/react-checkbox": "1.4.1",
@@ -49,6 +52,7 @@
     "@tanstack/redact": "0.3.1",
     "acorn": "8.19.0",
     "acorn-walk": "8.3.5",
+    "assemblyai": "4.44.1",
     "cmdk": "1.1.1",
     "darkreader": "4.9.135",
     "fflate": "0.8.3",

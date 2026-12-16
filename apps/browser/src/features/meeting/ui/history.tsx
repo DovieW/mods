@@ -1,3 +1,4 @@
+import { workflows } from "../adapters/policy";
 import { useEffect, useState } from "react";
 import type { MeetingRecord, Passage } from "../../../contracts/meeting";
 import { editRecord, searchLibrary } from "../adapters/library";
@@ -12,22 +13,29 @@ export function History({
   open: (id: string, seq?: number) => void;
   run: Run;
 }) {
+  const [kind, setKind] = useState("");
   const [query, setQuery] = useState(""),
     [group, setGroup] = useState(""),
     [date, setDate] = useState("");
   const [filter, setFilter] = useState("recent"),
     [selected, setSelected] = useState<string[]>([]);
-  const [results, setResults] = useState<Map<string, Passage | undefined>>();
+  const [results, setResults] =
+    useState<Map<string, Pick<Passage, "seq" | "text"> | undefined>>();
   const [limit, setLimit] = useState(30);
+  const [searchError, error] = useState(false);
   const [usage, setUsage] = useState("");
   useEffect(() => {
     const control = new AbortController();
+    error(false);
+    setResults(undefined);
     const timer = setTimeout(() => {
       void searchLibrary(items, query, control.signal)
         .then((matches) => {
           if (!control.signal.aborted) setResults(matches);
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!control.signal.aborted) error(true);
+        });
     }, 150);
     return () => {
       control.abort();
@@ -50,6 +58,7 @@ export function History({
   }, [items]);
   const visible = items.filter(
     (item) =>
+      (!kind || kind === (item.workflow ?? "meeting")) &&
       (filter === "all" || item.archived === (filter === "archived")) &&
       (!group || item.groups.includes(group)) &&
       (!date ||
@@ -64,7 +73,7 @@ export function History({
       !confirm(
         "Permanently delete " +
           String(chosen.length) +
-          " Meetings and all their captures?",
+          " entries and all their attachments?",
       )
     )
       return;
@@ -84,9 +93,14 @@ export function History({
       <h2>
         Library{" "}
         <small>
-          {visible.length} {visible.length === 1 ? "Meeting" : "Meetings"}
+          {visible.length} {visible.length === 1 ? "entry" : "entries"}
         </small>
       </h2>
+      {searchError && (
+        <small role="alert">
+          Search unavailable. Check your library connection and retry.
+        </small>
+      )}
       <input
         type="search"
         placeholder="Search meetings, notes and transcripts"
@@ -96,6 +110,20 @@ export function History({
           setQuery(e.currentTarget.value);
         }}
       />
+      <select
+        aria-label="Transcript type"
+        value={kind}
+        onChange={(e) => {
+          setKind(e.currentTarget.value);
+        }}
+      >
+        <option value="">All transcripts</option>
+        {Object.entries(workflows).map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
       <div className="row">
         <select
           className="grow"
@@ -192,6 +220,11 @@ export function History({
             <small>
               {[
                 new Date(item.started).toLocaleString(),
+                item.revision
+                  ? "Kol"
+                  : item.ended && item.destination === "kol"
+                    ? "Recovery draft"
+                    : "",
                 ...item.groups,
                 item.archived ? "Archived" : "",
                 !item.ended ? "Live" : "",

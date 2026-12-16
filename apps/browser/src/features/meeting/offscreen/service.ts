@@ -9,6 +9,7 @@ type Start = {
   model: SpeechModel;
   prefs: MeetingPreferences;
   key: string;
+  temporary: boolean;
 };
 
 export function openService(id: string) {
@@ -72,7 +73,7 @@ export function openService(id: string) {
 }
 
 async function connect(
-  { key, model, prefs }: Start,
+  { key, model, prefs, temporary }: Start,
   events: Events,
   cancel: AbortController,
 ): Promise<AudioSink> {
@@ -97,5 +98,6 @@ async function connect(
       return response.text;
     });
   }
-  throw Error("Unsupported Groq model.");
+  const { streaming } = await import("./streaming");
+  return streaming(model, key, events, cancel.signal, temporary);
 }

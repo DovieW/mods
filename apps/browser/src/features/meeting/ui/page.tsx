@@ -19,6 +19,8 @@ import {
 import { readMeeting, watchMeeting } from "../adapters/storage";
 import {
   editRecord,
+  deliver,
+  openInKol,
   getRecord,
   listMeetings,
   observeLibrary,
@@ -151,7 +153,7 @@ export function MeetingPage({
       if (id && changed && changed !== id && changed !== "reset:" + id) return;
       const token = ++rev;
       if (!id) {
-        const list = await listMeetings(profile);
+        const list = await listMeetings(profile, failed);
         if (alive && token === rev) setHistory(list);
         return;
       }
@@ -328,6 +330,23 @@ export function MeetingPage({
           <div>
             <div className="row metadata">
               <h2 className="grow">{record.title}</h2>
+              {record.revision ? (
+                <button
+                  onClick={() => {
+                    run(() => openInKol(record));
+                  }}
+                >
+                  Open in Kol
+                </button>
+              ) : record.ended && record.destination === "kol" ? (
+                <button
+                  onClick={() => {
+                    run(() => deliver(record.id, profile), "Saved to Kol.");
+                  }}
+                >
+                  Recovery draft · Retry saving to Kol
+                </button>
+              ) : null}
               <button
                 className="quiet"
                 aria-label="Rename"
@@ -429,9 +448,19 @@ export function MeetingPage({
               </form>
             )}
             <small>
-              {record.ended ? "Meeting ended" : "Transcribing"} ·{" "}
-              {labels[record.source]} ·{" "}
-              {record.mode === "realtime" ? "Realtime" : "Chunks"}
+              {record.workflow && record.workflow !== "meeting" ? (
+                {
+                  file: "File",
+                  dictation: "Dictation",
+                  voice: "Voice message",
+                }[record.workflow]
+              ) : (
+                <>
+                  {record.ended ? "Meeting ended" : "Transcribing"} ·{" "}
+                  {labels[record.source]} ·{" "}
+                  {record.mode === "realtime" ? "Realtime" : "Chunks"}
+                </>
+              )}
             </small>
             <small>
               {" "}

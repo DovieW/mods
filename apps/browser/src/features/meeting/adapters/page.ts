@@ -1,9 +1,11 @@
+import { voiceNoteFormat } from "../../../contracts/voice-notes";
 import {
   isSpeechModel,
   speechModels,
-  groqOrigin,
+  speechOrigin,
   type SpeechModel,
 } from "../../../contracts/meeting-services";
+import { policies } from "./policy";
 import { readSpeechKey } from "./credentials";
 import { openModsSidebar } from "../../../platform/chrome/side-panel";
 import {
@@ -129,18 +131,17 @@ export async function defaults() {
   const micKey = "mods.meeting.mic." + id,
     engineKey = "mods.meeting.engine." + id;
   const values = await chrome.storage.local.get([micKey, engineKey]);
-  const native = await chrome.permissions.contains({
-    permissions: ["nativeMessaging"],
-  });
+
   const selected: unknown = values[engineKey];
   return {
     profile: id,
+    route: (await policies(id)).meeting.route,
     speechModel: isSpeechModel(selected) ? selected : undefined,
     micKey,
     mic: typeof values[micKey] === "string" ? values[micKey] : "default",
     engineKey,
     engine:
-      values[engineKey] === "native" && native
+      values[engineKey] === "native"
         ? ("native" as const)
         : ("browser" as const),
     provider: new URL(settings.base).host,
@@ -196,7 +197,9 @@ export async function startMeeting(
   speechModel?: SpeechModel,
 ) {
   const permissions: chrome.runtime.ManifestPermission[] =
-    engine === "native" || (speechModel && !speechModels[speechModel].direct)
+    settings.route ||
+    engine === "native" ||
+    (speechModel && !speechModels[speechModel].direct)
       ? ["nativeMessaging"]
       : [];
   if (choice === "current") permissions.push("tabCapture");
@@ -206,9 +209,10 @@ export async function startMeeting(
     !(await chrome.permissions.request({
       permissions,
       origins:
+        !settings.route &&
         engine === "browser" &&
         (!speechModel || speechModels[speechModel].direct)
-          ? [speechModel ? groqOrigin : settings.origin]
+          ? [speechModel ? speechOrigin(speechModel) : settings.origin]
           : [],
     }))
   )
@@ -231,7 +235,11 @@ export async function startMeeting(
     options.mic = "";
   }
   if (choice === "microphone" && !mic) throw Error("Choose a microphone.");
-  if (speechModel) {
+  if (settings.route) {
+    if (choice === "loopback")
+      throw Error("Choose Entire desktop for your selected account.");
+    options.desktopRoute = settings.route;
+  } else if (speechModel) {
     if (
       speechModels[speechModel].direct &&
       !(await readSpeechKey(profile.id, speechModel))
@@ -260,7 +268,7 @@ export async function startMeeting(
       true,
     );
   await meetingAction("start", { options });
-  if (choice !== "loopback")
+  if (choice !== "loopback" && !settings.route)
     await remember(settings.engineKey, speechModel ?? engine);
 }
 export async function visual(
@@ -355,6 +363,12 @@ export async function generateNotes(item: MeetingRecord, parts: Passage[]) {
   await editRecord(item.id, item.profile, { notes });
 }
 
+function extension(p: Passage) {
+  if (p.kind === "image") return ".webp";
+  if (p.kind === "audio" && voiceNoteFormat(p.audioFormat))
+    return "." + p.audioFormat;
+  return ".webm";
+}
 export function fullText(
   item: MeetingRecord,
   parts: Passage[],
@@ -377,10 +391,7 @@ export function fullText(
         "  " +
         p.text +
         (markdown && links && p.file
-          ? " [View capture](" +
-            p.file +
-            (p.kind === "image" ? ".webp" : ".webm") +
-            ")"
+          ? " [View capture](" + p.file + extension(p) + ")"
           : ""),
     ),
   ]
@@ -400,10 +411,9 @@ export async function exportMeeting(
     };
     for (const part of parts)
       if (part.file)
-        files[part.file + (part.kind === "image" ? ".webp" : ".webm")] =
-          new Uint8Array(
-            await (await readFile(item.id, item.profile, part)).arrayBuffer(),
-          );
+        files[part.file + extension(part)] = new Uint8Array(
+          await (await readFile(item.id, item.profile, part)).arrayBuffer(),
+        );
     blob = await new Promise<Blob>((resolve, reject) =>
       zip(files, { level: 0 }, (err, data) => {
         if (err) reject(err);

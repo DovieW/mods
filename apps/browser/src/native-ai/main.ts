@@ -127,7 +127,8 @@ async function main() {
   if (first.done) return;
   const { apiKey, request: value } = first.value;
   const request = record(value);
-  const voice = request.action === "voice-note";
+  const voice =
+    request.action === "voice-note" || request.action === "speech-transcribe";
   const stream =
     voice ||
     request.action === "meeting-session" ||

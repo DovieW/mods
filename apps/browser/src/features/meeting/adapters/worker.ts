@@ -1,3 +1,4 @@
+import * as drafts from "./local";
 import {
   captureOptions,
   meetingKey,
@@ -26,7 +27,6 @@ import {
   createRecord,
   editRecord,
   getRecord,
-  listMeetings,
   passages,
   removeRecord,
 } from "./library";
@@ -35,6 +35,10 @@ import {
   speechModels,
   type SpeechModel,
 } from "../../../contracts/meeting-services";
+import { batchRoute, verifyRoute, desktopBatch } from "./desktop";
+import { chunkSink } from "./chunks";
+import { wave } from "../domain/audio";
+import { policies } from "./policy";
 import { serviceSink } from "./service";
 import { browserTranscriber, type Events, type AudioSink } from "./provider";
 
@@ -213,7 +217,7 @@ export function registerMeeting(
           current.safeEnd
             ? undefined
             : aiError("meeting_lost");
-        await editRecord(current.id, current.profile ?? profile, {
+        await drafts.editRecord(current.id, current.profile ?? profile, {
           ended: Date.now(),
           failure,
         });
@@ -229,9 +233,9 @@ export function registerMeeting(
           },
         });
       }
-      for (const item of await listMeetings(profile)) {
+      for (const item of await drafts.listMeetings(profile)) {
         if (!item.ended && item.id !== capture?.id && item.id !== current?.id)
-          await editRecord(item.id, profile, {
+          await drafts.editRecord(item.id, profile, {
             ended: Date.now(),
             failure: aiError("meeting_lost"),
           });
@@ -299,7 +303,8 @@ export function registerMeeting(
       await queue(async () => {
         await editRecord(s.id, s.profile, { ended: Date.now(), failure }).catch(
           () => {
-            failure = "Couldn’t finish saving. Check available disk space.";
+            failure =
+              "Couldn’t finish saving. Check the library for a recovery draft.";
           },
         );
         const state = await readMeeting();
@@ -392,6 +397,12 @@ export function registerMeeting(
         readMeetingPreferences(),
         meetingProfile(),
       ]);
+      const savedRoute = (await policies(profile)).meeting.route;
+      if (JSON.stringify(savedRoute) !== JSON.stringify(options.desktopRoute))
+        throw Error("Transcription account changed. Reopen Meetings.");
+      const route = savedRoute ? await verifyRoute(savedRoute) : undefined;
+      if (route && (engine !== "browser" || speechModel || loopback))
+        throw Error("Check your transcription account.");
       const kol =
         speechModel && !speechModels[speechModel].direct
           ? speechModel
@@ -450,7 +461,13 @@ export function registerMeeting(
         mic,
         loopback,
         phase: "starting",
-        mode: speechModel ? speechModels[speechModel].mode : prefs.mode,
+        mode: route
+          ? batchRoute(route)
+            ? "chunks"
+            : "realtime"
+          : speechModel
+            ? speechModels[speechModel].mode
+            : prefs.mode,
         transcript: "",
         owner,
       };
@@ -561,21 +578,41 @@ export function registerMeeting(
       const connectKol = () =>
         nativeTranscriber(prefs, false, events, s.cancel.signal, kol);
       if (kol && speechModels[kol].mode === "realtime") s.reopen = connectKol;
-      const sink = kol
-        ? await connectKol()
-        : engine === "native"
-          ? await nativeTranscriber(prefs, loopback, events, s.cancel.signal)
-          : speechModel
-            ? await serviceSink(
-                id,
-                speechModel,
-                prefs,
-                events,
-                profile,
+      const connectService = () => {
+        const target = route ? "browser:" + route.model : speechModel;
+        if (!isSpeechModel(target)) throw Error("Choose a model.");
+        return serviceSink(
+          id,
+          target,
+          prefs,
+          events,
+          profile,
+          s.cancel.signal,
+          () => off("provider", { id }),
+          route,
+        );
+      };
+      if (speechModel && !kol && speechModels[speechModel].mode === "realtime")
+        s.reopen = connectService;
+      if (route && !batchRoute(route)) s.reopen = connectService;
+      const sink = route
+        ? batchRoute(route)
+          ? chunkSink(prefs, events, s.cancel, (pcm) =>
+              desktopBatch(
+                route,
+                new Blob([wave(pcm)], { type: "audio/wav" }),
+                "wav",
                 s.cancel.signal,
-                () => off("provider", { id }),
-              )
-            : await browserTranscriber(prefs, events, profile);
+              ),
+            )
+          : await connectService()
+        : kol
+          ? await connectKol()
+          : engine === "native"
+            ? await nativeTranscriber(prefs, loopback, events, s.cancel.signal)
+            : speechModel
+              ? await connectService()
+              : await browserTranscriber(prefs, events, profile);
       if (s.cancel.signal.aborted || isStopping(s)) {
         sink.close();
         return;
@@ -607,6 +644,7 @@ export function registerMeeting(
     try {
       if (!capture) {
         const profile = await meetingProfile();
+        const desktopRoute = (await policies(profile)).meeting.route;
         const key = "mods.meeting.engine." + profile;
         const engine =
           (await api.storage.local.get(key))[key] ??
@@ -617,8 +655,10 @@ export function registerMeeting(
           source: "tab",
           mic: "",
           target: source.id,
-          engine: engine === "native" ? "native" : "browser",
-          speechModel: isSpeechModel(engine) ? engine : undefined,
+          desktopRoute,
+          engine: !desktopRoute && engine === "native" ? "native" : "browser",
+          speechModel:
+            !desktopRoute && isSpeechModel(engine) ? engine : undefined,
         });
       }
     } catch (e) {

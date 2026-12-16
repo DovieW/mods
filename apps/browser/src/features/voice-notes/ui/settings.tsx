@@ -13,20 +13,20 @@ export function VoiceNoteSettings() {
       const cleared = await clearVoiceNoteTranscripts();
       setFeedback(
         cleared
-          ? "Saved voice note transcripts cleared."
-          : "Could not clear transcripts. Wait for any active transcription to finish.",
+          ? "Voice note cache cleared."
+          : "Could not clear the cache. Wait for any active transcription to finish.",
       );
     } catch {
-      setFeedback("Could not clear transcripts.");
+      setFeedback("Could not clear the cache.");
     }
   }
   const sites: VoiceSite[] = ["whatsapp", "messages"];
   return (
     <div id="voice-notes">
       <p>
-        Transcribe individual voice notes in the conversation. The desktop
-        helper sends the selected audio to OpenAI. Browser Mods keeps the
-        transcript in this Chrome profile.
+        Transcribe a selected message. Choose an account and whether to keep
+        audio in Meetings → Transcription accounts and history. Clearing the
+        recent cache leaves saved library entries intact.
       </p>
       {sites.map((site) => (
         <OptionalSetting
@@ -40,7 +40,7 @@ export function VoiceNoteSettings() {
       ))}
       <div className="settings-actions">
         <button type="button" onClick={() => void clear()}>
-          Clear saved transcripts
+          Clear recent cache
         </button>
         <a
           href="https://github.com/DovieW/browser-mods/releases"

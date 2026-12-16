@@ -120,7 +120,12 @@ fn launch(output: Stdio) -> Result<Child, &'static str> {
 }
 
 fn start(output: Stdio, request: &Value) -> Result<Child, &'static str> {
-    let api_key = api_key(request["action"].as_str().unwrap_or(""))?;
+    // This operation always goes through inference.py and its per-account grant.
+    let api_key = if request["action"] == "speech-transcribe" {
+        String::from("desktop")
+    } else {
+        api_key(request["action"].as_str().unwrap_or(""))?
+    };
     let mut child = launch(output)?;
     let sent = child.stdin.as_mut().is_some_and(|input| {
         crate::respond(input, &json!({"apiKey": api_key, "request": request})).is_ok()

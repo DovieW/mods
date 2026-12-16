@@ -1,3 +1,6 @@
+import { Files } from "./files";
+import { batchRoute } from "../adapters/desktop";
+import { Saving } from "./saving";
 import {
   isSpeechModel,
   speechModels,
@@ -199,6 +202,7 @@ export function Setup({
   busy: boolean;
   started: () => void;
 }) {
+  const [route, setRoute] = useState(config.route);
   const [choice, setChoice] = useState<Choice>(panel ? "current" : "tab");
   const [mic, setMic] = useState(config.mic);
   const [selected, choose] = useState<string>(
@@ -214,6 +218,21 @@ export function Setup({
   return (
     <section className="card column">
       <h2>Start a meeting</h2>
+      <Saving
+        profile={config.profile}
+        run={run}
+        refresh={() => {
+          void defaults().then((value) => {
+            setRoute(value.route);
+          });
+        }}
+      />
+      <Files profile={config.profile} run={run} busy={busy} />
+      {route && (
+        <strong>
+          Desktop Mods · {route.name} · {route.model}
+        </strong>
+      )}
       <label>
         Audio source
         <select
@@ -231,7 +250,7 @@ export function Setup({
         </select>
       </label>
       {!loop && <Mic config={config} value={mic} set={setMic} run={run} />}
-      {!loop && (
+      {!route && !loop && (
         <label>
           Transcribe with
           <select
@@ -252,15 +271,15 @@ export function Setup({
           </select>
         </label>
       )}
-      {service && !service.direct && (
+      {!route && service && !service.direct && (
         <small>
           Requires Kol’s Meetings connection.{" "}
-          {service.provider === "Groq"
-            ? "Approve Kol for Groq in Desktop Mods."
+          {model?.startsWith("mods:")
+            ? "Approve Kol for " + service.provider + " in Desktop Mods."
             : "Add a " + service.provider + " key in Kol → Authentication."}
         </small>
       )}
-      {model && service?.direct && (
+      {!route && model && service?.direct && (
         <ServiceKey
           key={model}
           profile={config.profile}
@@ -282,9 +301,9 @@ export function Setup({
             await startMeeting(
               choice,
               mic,
-              loop ? "native" : engine,
-              config,
-              model,
+              route ? "browser" : loop ? "native" : engine,
+              { ...config, route },
+              route ? undefined : model,
             );
             started();
           });
@@ -299,9 +318,11 @@ export function Setup({
             ? "Select Share audio if your system offers it. "
             : ""}{" "}
         Audio goes to{" "}
-        {loop || engine === "native"
-          ? "OpenAI via Desktop Mods"
-          : (service?.provider ?? config.provider)}{" "}
+        {route
+          ? route.name
+          : loop || engine === "native"
+            ? "OpenAI via Desktop Mods"
+            : (service?.provider ?? config.provider)}{" "}
         for transcription. Only text and the visuals you save stay here.
       </small>
       <details>
@@ -309,7 +330,12 @@ export function Setup({
         {(loop || engine === "native") && (
           <small>Desktop Mods accepts chunks up to 60 seconds.</small>
         )}
-        <MeetingPreferencesPanel onDirty={setDirty} fixedMode={service?.mode} />
+        <MeetingPreferencesPanel
+          onDirty={setDirty}
+          fixedMode={
+            route ? (batchRoute(route) ? "chunks" : "realtime") : service?.mode
+          }
+        />
       </details>
     </section>
   );

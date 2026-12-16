@@ -14,7 +14,7 @@ import stat
 import sys
 
 APPS = {"kol": ("kol", "kol-desktop", "transcribe"), "imagegen": ("imagegen",)}
-PROVIDERS = {"kol": {"openai", "groq"}, "imagegen": {"openai"}}
+PROVIDERS = {"kol": {"openai", "groq", "assemblyai", "deepgram", "elevenlabs"}, "imagegen": {"openai"}}
 
 
 def identity(path, file):

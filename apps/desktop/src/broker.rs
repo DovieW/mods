@@ -62,6 +62,8 @@ pub fn request(data: &Value) -> Option<Value> {
     match data["action"].as_str()? {
         "mods-provider-status"
         | "mods-provider-text"
+        | "mods-speech-status"
+        | "mods-speech-session"
         | "mods-device-status"
         | "mods-preferences" => Some(
             execute("browser", data)

@@ -16,9 +16,5 @@ export {
   efforts,
   tiers,
 } from "./domain/settings";
-export {
-  dictationModel,
-  saveDictationModel,
-  prepareDictation,
-} from "./adapters/dictation";
+export { dictationModel, saveDictationModel } from "./adapters/dictation";
 export { providerCredential } from "./adapters/text";

@@ -295,7 +295,7 @@ export function PromptInput({
     setPhase("starting");
     setError("");
     try {
-      const recording = await recordDictation(controller.signal);
+      const recording = await recordDictation(controller.signal, setError);
       finish.current = recording.finish;
       setPhase("recording");
       const text = await recording.transcript;

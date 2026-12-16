@@ -91,6 +91,7 @@ def build(root):
         "--outfile", root / ("browser-mods-ai" + EXE))
     for source, name in [(BROWSER / "node_modules/openai/LICENSE", "OpenAI-LICENSE.txt"),
                          (BROWSER / "node_modules/ws/LICENSE", "ws-LICENSE.txt"),
+                         (BROWSER / "node_modules/@doview/kol-speech/LICENSE", "Kol-speech-LICENSE.txt"),
                          (OCR / "node_modules/openai/LICENSE", "screenshot-OpenAI-LICENSE.txt"),
                          (OCR / "node_modules/zod/LICENSE", "zod-LICENSE.txt")]:
         shutil.copy2(source, root / name)

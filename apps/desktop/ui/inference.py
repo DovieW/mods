@@ -14,6 +14,9 @@ from state import State
 
 
 def audio(state, packet):
+    if "account" in packet:
+        import speech
+        return speech.submit(state,packet)
     if not state.enabled("browser-integration") or not providers.allowed(
         state, "openai", "browser-audio"
     ):

@@ -287,6 +287,7 @@ async function clickShadow(page, cdp, title) {
       entries.every(
         (entry) =>
           /^[a-f0-9]{64}$/.test(entry.digest) &&
+          typeof entry.id === "string" &&
           Object.keys(entry).length === 2,
       ),
     );
@@ -302,10 +303,8 @@ async function clickShadow(page, cdp, title) {
     await options.bringToFront();
     await googleToggle.click();
     await g.locator("[data-mods-voice-note]").waitFor({ state: "detached" });
-    await options
-      .getByRole("button", { name: "Clear saved transcripts" })
-      .click();
-    await options.getByText("Saved voice note transcripts cleared.").waitFor();
+    await options.getByRole("button", { name: "Clear recent cache" }).click();
+    await options.getByText("Voice note cache cleared.").waitFor();
     console.log(
       "Packaged Google Messages and WhatsApp voice notes, native framing, local cache and teardown passed.",
     );

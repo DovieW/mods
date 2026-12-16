@@ -55,7 +55,7 @@ assert not calls
 tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
 for action in menu.actions():
     action.trigger()
-assert calls == [(name, []) for name in ("home", "home", "screenshot actions", "ai settings", "settings")]
+assert calls == [(name, []) for name in ("home", "home", "screenshot actions", "quick transcription", "ai settings", "settings")]
 app.aboutToQuit.emit()
 assert not tray.isVisible()
 """], cwd=Path(__file__).resolve().parents[1] / "ui",

@@ -18,6 +18,14 @@ def run(mode, request, state):
         if request.get("action") in ("mods-device-status", "mods-preferences"):
             from delivery import browser_request
             return browser_request(request, state)
+        if request["action"] in ("mods-speech-status","mods-speech-session"):
+            import speech
+            if request["action"]=="mods-speech-status":
+                return speech.status(state)
+            route = speech.selected(state,request)
+            if route["kind"] not in speech.LIVE:
+                raise ValueError()
+            return {"ok":True,**speech.submit(state,{**route,"task":"session"})}
         return browser(request, state)
     if (mode == "companion" and request is None and state.enabled("browser-integration")
             and allowed(state, "openai", "browser-audio")):

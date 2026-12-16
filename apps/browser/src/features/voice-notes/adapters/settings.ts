@@ -1,3 +1,4 @@
+import { policies, meetingProfile } from "../../meeting/public";
 import { aiPermission } from "../../../platform/chrome/ai-helper";
 import {
   voiceEnabled,
@@ -10,7 +11,9 @@ export async function setVoiceNoteSite(site: VoiceSite, enabled: boolean) {
   if (
     enabled &&
     !(await chrome.permissions.request({
-      ...aiPermission,
+      ...((await policies(await meetingProfile())).voice.browserModel
+        ? {}
+        : aiPermission),
       origins: [voiceSites[site].origin + "/*"],
     }))
   )

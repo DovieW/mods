@@ -1,9 +1,10 @@
 import type { MeetingPreferences } from "../../../contracts/meeting";
 import {
-  groqOrigin,
+  speechOrigin,
   speechModels,
   type SpeechModel,
 } from "../../../contracts/meeting-services";
+import { desktopSession, type Route } from "./desktop";
 import { readSpeechKey } from "./credentials";
 import type { AudioSink, Events } from "./provider";
 
@@ -17,11 +18,17 @@ export async function serviceSink(
   profile: string,
   signal: AbortSignal,
   open: () => Promise<unknown>,
+  route?: Route,
 ): Promise<AudioSink> {
   const service = speechModels[model];
-  if (!(await chrome.permissions.contains({ origins: [groqOrigin] })))
+  if (
+    !route &&
+    !(await chrome.permissions.contains({ origins: [speechOrigin(model)] }))
+  )
     throw Error("Allow access to " + service.provider + " in Meetings.");
-  const key = await readSpeechKey(profile, model);
+  const key = route
+    ? await desktopSession(route)
+    : await readSpeechKey(profile, model);
   if (!key) throw Error("Save a " + service.provider + " API key in Meetings.");
   signal.throwIfAborted();
   const ready = Promise.withResolvers<chrome.runtime.Port>();
@@ -78,7 +85,7 @@ export async function serviceSink(
         }
       },
     );
-    port.postMessage({ type: "open", model, prefs, key });
+    port.postMessage({ type: "open", model, prefs, key, temporary: !!route });
   }
   const close = () => {
     closed = true;

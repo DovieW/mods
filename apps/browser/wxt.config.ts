@@ -142,6 +142,10 @@ export default defineConfig({
         "acorn-walk",
         "openai",
         "groq-sdk",
+        "@doview/kol-speech",
+        "@deepgram/sdk",
+        "assemblyai",
+        "@elevenlabs/client",
       ])
         files.push({
           absoluteSrc: resolve("node_modules", library, "LICENSE"),

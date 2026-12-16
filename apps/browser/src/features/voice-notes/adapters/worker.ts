@@ -1,5 +1,13 @@
 import {
+  meetingProfile,
+  policies,
+  saveTranscript,
+  savedVoiceText,
+  prepareRecording,
+} from "../../meeting/public";
+import {
   voiceNoteFormat,
+  voiceNoteFormats,
   voiceNoteFrameBytes,
   voiceNoteMaxBytes,
   voiceNoteProtocol,
@@ -26,7 +34,7 @@ const scriptId = "browser-mods-voice-notes";
 const scriptFile = "voice-notes.js";
 const match = (key: VoiceSite) => voiceSites[key].origin + "/*";
 const siteKeys: VoiceSite[] = ["whatsapp", "messages"];
-type Entry = { digest: string; text: string };
+type Entry = { digest: string; id: string };
 
 async function reconcile() {
   const matches: string[] = [];
@@ -34,7 +42,9 @@ async function reconcile() {
     if (!(await voiceEnabled(site))) continue;
     if (
       await chrome.permissions.contains({
-        ...aiPermission,
+        ...((await policies(await meetingProfile())).voice.browserModel
+          ? {}
+          : aiPermission),
         origins: [match(site)],
       })
     )
@@ -69,9 +79,9 @@ function entry(value: unknown): value is Entry {
     "digest" in value &&
     typeof value.digest === "string" &&
     /^[a-f\d]{64}$/.test(value.digest) &&
-    "text" in value &&
-    typeof value.text === "string" &&
-    value.text.length <= 16_000
+    "id" in value &&
+    typeof value.id === "string" &&
+    /^[a-f0-9-]{36}$/.test(value.id)
   );
 }
 
@@ -170,6 +180,7 @@ export function registerVoiceNotes(
     }
     active = port;
 
+    const control = new AbortController();
     let helper: chrome.runtime.Port | undefined;
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     let size = 0;
@@ -184,6 +195,7 @@ export function registerVoiceNotes(
       if (!connected()) return;
       active = undefined;
       clearTimeout(timer);
+      control.abort();
       helper?.disconnect();
       port.disconnect();
     }
@@ -205,7 +217,9 @@ export function registerVoiceNotes(
         (await voiceEnabled(key)) &&
         (await chrome.permissions.contains({
           origins: [match(key)],
-          ...aiPermission,
+          ...((await policies(await meetingProfile())).voice.browserModel
+            ? {}
+            : aiPermission),
         })) &&
         connected()
       );
@@ -217,19 +231,94 @@ export function registerVoiceNotes(
         );
         return;
       }
+      const profile = await meetingProfile();
+      const { voice } = await policies(profile);
+      const originalFormat = format;
+      const mime = voiceNoteFormats[format];
       const digest = Array.from(
-        new Uint8Array(await crypto.subtle.digest("SHA-256", file)),
+        new Uint8Array(
+          await crypto.subtle.digest(
+            "SHA-256",
+            await new Blob([
+              JSON.stringify([
+                profile,
+                voice.destination,
+                voice.audio,
+                voice.route,
+                voice.browserModel,
+              ]),
+              file,
+            ]).arrayBuffer(),
+          ),
+        ),
         (value) => value.toString(16).padStart(2, "0"),
       ).join("");
       const data = await chrome.storage.local.get(voiceCacheKey);
       const raw: unknown = data[voiceCacheKey];
       const cache = Array.isArray(raw) ? (raw as unknown[]).filter(entry) : [];
-      const previous = cache.find((record) => record.digest === digest);
+      const previous =
+        voice.save && cache.find((record) => record.digest === digest);
       if (!connected()) return;
       if (previous) {
+        const text = await savedVoiceText(previous.id, profile, voice);
+        if (!(await allowed()) || (await meetingProfile()) !== profile) {
+          stop();
+          return;
+        }
+        if (text) {
+          void recordOutcome(true);
+          port.postMessage({ event: "done", text, saved: true });
+          stop();
+          return;
+        }
+      }
+      async function finish(text: string) {
+        if (!(await allowed())) {
+          stop();
+          return;
+        }
+        if ((await meetingProfile()) !== profile || !(await allowed())) {
+          stop();
+          return;
+        }
+        const stored = await saveTranscript(
+          "voice",
+          profile,
+          voice,
+          text,
+          new Blob([file], { type: mime }),
+          voiceSites[key].name + " · " + text.slice(0, 72),
+          originalFormat,
+        ).catch(() => undefined);
+        const saved = !voice.save || !text || !!stored;
+        if (stored) {
+          // The cache points at the single editable transcript and holds no second copy.
+          await chrome.storage.local
+            .set({
+              [voiceCacheKey]: [
+                { digest, id: stored },
+                ...cache.filter((row) => row.digest !== digest),
+              ].slice(0, 100),
+            })
+            .catch(() => {});
+        }
+        if (!(await allowed())) return;
         void recordOutcome(true);
-        port.postMessage({ event: "done", text: previous.text, saved: true });
+        port.postMessage({ event: "done", text, saved });
         stop();
+      }
+      if (voice.route || voice.browserModel) {
+        const transcribe = await prepareRecording(
+          profile,
+          voice,
+          control.signal,
+        );
+        if (!(await allowed())) {
+          stop();
+          return;
+        }
+        const text = await transcribe(new Blob([file], { type: mime }), format);
+        await finish(text);
         return;
       }
       const status = await aiRequest({ action: "ai-status" }).catch(
@@ -293,26 +382,7 @@ export function registerVoiceNotes(
           const text = result.text;
           // The host exits immediately after its final response.
           native.onDisconnect.removeListener(onExit);
-          void (async () => {
-            if (!(await allowed())) {
-              stop();
-              return;
-            }
-            const saved =
-              !text ||
-              (await chrome.storage.local
-                .set({
-                  [voiceCacheKey]: [{ digest, text }, ...cache].slice(0, 100),
-                })
-                .then(
-                  () => true,
-                  () => false,
-                ));
-            if (!connected()) return;
-            void recordOutcome(true);
-            port.postMessage({ event: "done", text, saved });
-            stop();
-          })().catch(() => {
+          void finish(text).catch(() => {
             fail("Couldn’t finish the transcription.");
           });
         }

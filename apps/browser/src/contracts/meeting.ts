@@ -73,6 +73,20 @@ export const meetingState = z.object({
 export type MeetingState = z.infer<typeof meetingState>;
 
 export const captureOptions = z.object({
+  desktopRoute: z.optional(
+    z.object({
+      name: z.string(),
+      account: z.string(),
+      kind: z.literal([
+        "openai",
+        "groq",
+        "assemblyai",
+        "deepgram",
+        "elevenlabs",
+      ]),
+      model: z.string(),
+    }),
+  ),
   speechModel: z.optional(z.custom<SpeechModel>(isSpeechModel)),
   source: z.literal(["tab", "desktop", "window", "microphone"]),
   engine: z.literal(["browser", "native"]),
@@ -92,15 +106,20 @@ export type MeetingRecord = Pick<
   archived: boolean;
   count: number;
   ended?: number;
+  workflow?: "meeting" | "dictation" | "file" | "voice";
+  destination?: "local" | "kol";
+  revision?: number;
+  localVersion?: number;
 };
 export type Passage = {
   meeting: string;
   seq: number;
   at: number;
-  kind: "speech" | "note" | "bookmark" | "gap" | "image" | "clip";
+  kind: "speech" | "note" | "bookmark" | "gap" | "image" | "clip" | "audio";
   text: string;
   file?: string;
   size?: number;
+  audioFormat?: import("./voice-notes").VoiceNoteFormat;
 };
 export type MeetingLink = {
   id: string;

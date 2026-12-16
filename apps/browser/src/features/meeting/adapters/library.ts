@@ -1,199 +1,180 @@
+import {
+  voiceNoteFormats,
+  type VoiceNoteFormat,
+} from "../../../contracts/voice-notes";
 import type {
   MeetingRecord,
   MeetingState,
   Passage,
 } from "../../../contracts/meeting";
+import * as local from "./local";
+import {
+  connectLibrary,
+  fetchDoc,
+  fetchFile,
+  listRemote,
+  store,
+  type Document,
+} from "./kol";
+import { policies, type Workflow, type Policy } from "./policy";
+export { observeLibrary } from "./local";
 
-const library = "mods.meetings.v1";
-
-let connection: Promise<IDBDatabase> | undefined;
-function db() {
-  connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(library, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      db.createObjectStore("meetings", { keyPath: "id" }).createIndex(
-        "profile",
-        "profile",
-      );
-      db.createObjectStore("passages", { keyPath: ["meeting", "seq"] });
-      db.createObjectStore("files");
-    };
-    request.onerror = () => {
-      connection = undefined;
-      reject(Error("Cannot open the local Meetings library."));
-    };
-    request.onsuccess = () => {
-      const value = request.result;
-      value.onversionchange = () => {
-        value.close();
-        connection = undefined;
-      };
-      resolve(value);
-    };
-  });
-  return connection;
+export async function createRecord(state: MeetingState, profile: string) {
+  const destination =
+    state.phase === "complete"
+      ? "local"
+      : (await policies(profile)).meeting.destination;
+  return local.createRecord(state, profile, destination);
 }
-function request<T>(op: EventTarget & { readonly result: unknown }) {
-  return new Promise<T>((resolve, reject) => {
-    op.addEventListener("success", () => {
-      resolve(op.result as T);
-    });
-    op.addEventListener("error", () => {
-      reject(Error("Meeting data is unavailable."));
-    });
-  });
+export async function deliver(id: string, profile: string) {
+  const record = await local.getRecord(id, profile);
+  if (!record.ended || record.destination !== "kol") return;
+  const { scope } = await policies(profile);
+  const parts = await local.passages(id, profile);
+  await connectLibrary(scope, (send) =>
+    store(send, { record, parts }, (p) => local.readFile(id, profile, p)),
+  );
+  await local.removeRecord(id, profile, record.localVersion ?? 0);
 }
-async function transaction<T>(
-  stores: string[],
-  write: boolean,
-  run: (tx: IDBTransaction) => Promise<T>,
+export async function openInKol(item: MeetingRecord) {
+  const { scope } = await policies(item.profile);
+  await connectLibrary(scope, (send) => send({ action: "open", id: item.id }));
+}
+export async function saveTranscript(
+  kind: Exclude<Workflow, "meeting">,
+  profile: string,
+  policy: Policy,
+  text: string,
+  audio: Blob,
+  title: string,
+  audioFormat: VoiceNoteFormat = "webm",
 ) {
-  const tx = (await db()).transaction(stores, write ? "readwrite" : "readonly");
-  const done = new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => {
-      resolve();
-    };
-    tx.onabort = () => {
-      reject(Error("Couldn’t save the Meeting. Check available disk space."));
-    };
+  if (!policy.save || !text.trim()) return;
+  const id = crypto.randomUUID(),
+    now = Date.now();
+  const parts: Passage[] = [
+    { meeting: id, at: 0, seq: 1, kind: "speech", text },
+  ];
+  if (policy.audio)
+    parts.push({
+      meeting: id,
+      at: 0,
+      seq: 2,
+      kind: "audio",
+      file: crypto.randomUUID(),
+      size: audio.size,
+      audioFormat,
+      text: "Original audio",
+    });
+  const record: MeetingRecord = {
+    id,
+    workflow: kind,
+    source: "microphone",
+    profile,
+    title: title.slice(0, 300),
+    started: now,
+    ended: now,
+    count: parts.length,
+    archived: false,
+    groups: [],
+    destination: policy.destination,
+  };
+  await local.insert(
+    record,
+    parts,
+    policy.audio
+      ? audio.slice(0, audio.size, voiceNoteFormats[audioFormat])
+      : undefined,
+  );
+  if (policy.destination === "kol") await deliver(id, profile);
+  return id;
+}
+export async function savedVoiceText(
+  id: string,
+  profile: string,
+  policy: Policy,
+) {
+  if (policy.destination === "local" && !(await local.hasRecord(id, profile)))
+    return;
+  const record = await getRecord(id, profile).catch((e: unknown) => {
+    if (e instanceof Error && e.message === "Transcript was deleted.") return;
+    throw e;
   });
+  if (record?.workflow !== "voice") return;
+  return (await passages(id, profile)).find((p) => p.kind === "speech")?.text;
+}
+export async function listMeetings(
+  profile: string,
+  offline?: (e: unknown) => void,
+) {
+  const localItems = await local.listMeetings(profile);
+  const { scope } = await policies(profile);
+  if (!scope) return localItems;
   try {
-    const result = await run(tx);
-    await done;
-    return result;
-  } catch (err) {
-    try {
-      tx.abort();
-    } catch {
-      /* already aborted */
-    }
-    await done.catch(() => {});
-    throw err;
+    const rows = await connectLibrary(scope, (send) =>
+      listRemote(send, profile),
+    );
+    const items = new Map(rows.map((r) => [r.id, r]));
+    for (const r of localItems) items.set(r.id, r);
+    return [...items.values()].sort((a, b) => b.started - a.started);
+  } catch (e) {
+    offline?.(e);
+    return localItems;
   }
 }
-function notify(id: string) {
-  const bus = new BroadcastChannel(library);
-  bus.postMessage(id);
-  bus.close();
-}
-export function observeLibrary(update: (id: string) => void) {
-  const bus = new BroadcastChannel(library);
-  bus.onmessage = ({ data }: MessageEvent<unknown>) => {
-    if (typeof data === "string") update(data);
-  };
-  return () => {
-    bus.close();
-  };
-}
-async function get(tx: IDBTransaction, id: string, profile: string) {
-  const item = await request<MeetingRecord | undefined>(
-    tx.objectStore("meetings").get(id),
+const revisions = new Map<string, number>();
+export async function getRecord(id: string, profile: string) {
+  if (await local.hasRecord(id, profile)) return local.getRecord(id, profile);
+  const { scope } = await policies(profile);
+  const { record } = await connectLibrary(scope, (send) =>
+    fetchDoc(send, id, profile),
   );
-  if (item?.profile !== profile)
-    throw Error("Meeting unavailable in this profile.");
-  return item;
+  if (record.revision) revisions.set(id, record.revision);
+  return record;
 }
-export async function createRecord(state: MeetingState, profile: string) {
-  const { id, started, source, mode, notes, engine, failure } = state;
-  const item = await transaction(["meetings", "passages"], true, async (tx) => {
-    const table = tx.objectStore("meetings");
-    const existing = await request<MeetingRecord | undefined>(table.get(id));
-    if (existing) {
-      if (existing.profile !== profile) throw Error("Meeting profile changed.");
-      return existing;
-    }
-    const record: MeetingRecord = {
-      id,
-      profile,
-      started,
-      source,
-      mode,
-      notes,
-      engine,
-      failure,
-      title: "Meeting · " + new Date(started).toLocaleString(),
-      groups: [],
-      archived: false,
-      count: 0,
-      ...(state.phase === "complete" ? { ended: Date.now() } : {}),
-    };
-    for (const text of state.transcript.split("\n").filter(Boolean)) {
-      const part: Passage = {
-        meeting: id,
-        seq: ++record.count,
-        at: 0,
-        kind: "speech",
-        text,
-      };
-      tx.objectStore("passages").add(part);
-    }
-    table.add(record);
-    return record;
+async function change(
+  id: string,
+  profile: string,
+  edit: (doc: Document) => void,
+) {
+  const { scope } = await policies(profile);
+  await connectLibrary(scope, async (send) => {
+    const doc = await fetchDoc(send, id, profile);
+    if (revisions.has(id) && revisions.get(id) !== doc.record.revision)
+      throw Error("Transcript changed in Kol. Reopen it before editing.");
+    edit(doc);
+    revisions.set(id, await store(send, doc));
   });
-  notify(id);
-  return item;
-}
-export function getRecord(id: string, profile: string) {
-  return transaction(["meetings"], false, (tx) => get(tx, id, profile));
-}
-export function listMeetings(profile: string) {
-  return transaction(["meetings"], false, async (tx) => {
-    const items = await request<MeetingRecord[]>(
-      tx.objectStore("meetings").index("profile").getAll(profile),
-    );
-    return items.sort((a, b) => b.started - a.started);
-  });
+  local.notify("reset:" + id);
 }
 export async function editRecord(
   id: string,
   profile: string,
-  patch: Partial<
-    Pick<
-      MeetingRecord,
-      | "title"
-      | "groups"
-      | "archived"
-      | "ended"
-      | "failure"
-      | "notes"
-      | "started"
-    >
-  >,
+  patch: Parameters<typeof local.editRecord>[2],
 ) {
-  await transaction(["meetings"], true, async (tx) => {
-    const current = await get(tx, id, profile);
-    await request(tx.objectStore("meetings").put({ ...current, ...patch }));
-  });
-  notify(id);
+  if (await local.hasRecord(id, profile)) {
+    await local.editRecord(id, profile, patch);
+    if (patch.ended) await deliver(id, profile);
+  } else
+    await change(id, profile, (doc) => {
+      Object.assign(doc.record, patch);
+    });
 }
 export async function appendPassage(
   id: string,
   profile: string,
-  part: Pick<Passage, "at" | "text" | "kind">,
+  part: Parameters<typeof local.appendPassage>[2],
   blob?: Blob,
 ) {
-  const seq = await transaction(
-    ["meetings", "passages", "files"],
-    true,
-    async (tx) => {
-      const current = await get(tx, id, profile);
-      const entry: Passage = { ...part, meeting: id, seq: ++current.count };
-      if (blob) {
-        entry.size = blob.size;
-        entry.file = crypto.randomUUID();
-        tx.objectStore("files").add(blob, entry.file);
-      }
-      tx.objectStore("passages").add(entry);
-      tx.objectStore("meetings").put(current);
-      return entry.seq;
-    },
-  );
-  notify(id);
+  if (await local.hasRecord(id, profile))
+    return local.appendPassage(id, profile, part, blob);
+  if (blob) throw Error("Add captures during a live Meeting.");
+  let seq = 0;
+  await change(id, profile, (doc) => {
+    seq = ++doc.record.count;
+    doc.parts.push({ ...part, meeting: id, seq });
+  });
   return seq;
-}
-function range(id: string, after = 0) {
-  return IDBKeyRange.bound([id, after], [id, Number.MAX_SAFE_INTEGER], true);
 }
 export async function passages(
   id: string,
@@ -201,23 +182,19 @@ export async function passages(
   after = 0,
   limit?: number,
 ) {
-  return transaction(["meetings", "passages"], false, async (tx) => {
-    await get(tx, id, profile);
-    return request<Passage[]>(
-      tx.objectStore("passages").getAll(range(id, after), limit),
-    );
-  });
+  if (await local.hasRecord(id, profile))
+    return local.passages(id, profile, after, limit);
+  const { scope } = await policies(profile);
+  const doc = await connectLibrary(scope, (send) =>
+    fetchDoc(send, id, profile),
+  );
+  return doc.parts.filter((p) => p.seq > after).slice(0, limit);
 }
 export async function readFile(id: string, profile: string, part: Passage) {
-  return transaction(["meetings", "passages", "files"], false, async (tx) => {
-    await get(tx, id, profile);
-    const stored = await request<Passage | undefined>(
-      tx.objectStore("passages").get([id, part.seq]),
-    );
-    if (!part.file || stored?.file !== part.file)
-      throw Error("Capture no longer available.");
-    return request<Blob>(tx.objectStore("files").get(part.file));
-  });
+  if (await local.hasRecord(id, profile))
+    return local.readFile(id, profile, part);
+  const { scope } = await policies(profile);
+  return connectLibrary(scope, (send) => fetchFile(send, id, part));
 }
 export async function modifyPassage(
   id: string,
@@ -225,30 +202,26 @@ export async function modifyPassage(
   seq: number,
   text?: string,
 ) {
-  await transaction(["meetings", "passages", "files"], true, async (tx) => {
-    await get(tx, id, profile);
-    const table = tx.objectStore("passages");
-    const part = await request<Passage | undefined>(table.get([id, seq]));
-    if (!part) return;
-    if (text !== undefined) table.put({ ...part, text });
-    else {
-      if (part.file) tx.objectStore("files").delete(part.file);
-      table.delete([id, seq]);
-    }
+  if (await local.hasRecord(id, profile))
+    return local.modifyPassage(id, profile, seq, text);
+  await change(id, profile, (doc) => {
+    const part = doc.parts.find((p) => p.seq === seq);
+    if (!part) throw Error("Passage no longer available.");
+    if (text === undefined) doc.parts = doc.parts.filter((p) => p.seq !== seq);
+    else part.text = text;
   });
-  notify("reset:" + id);
 }
 export async function removeRecord(id: string, profile: string) {
-  await transaction(["meetings", "passages", "files"], true, async (tx) => {
-    const item = await get(tx, id, profile);
-    if (!item.ended) throw Error("Stop the Meeting before deleting it.");
-    const table = tx.objectStore("passages");
-    for (const part of await request<Passage[]>(table.getAll(range(id))))
-      if (part.file) tx.objectStore("files").delete(part.file);
-    table.delete(range(id));
-    tx.objectStore("meetings").delete(id);
+  if (await local.hasRecord(id, profile))
+    return local.removeRecord(id, profile);
+  const { scope } = await policies(profile);
+  await connectLibrary(scope, async (send) => {
+    const revision =
+      revisions.get(id) ?? (await fetchDoc(send, id, profile)).record.revision;
+    await send({ action: "delete", id, revision });
   });
-  notify("reset:" + id);
+  revisions.delete(id);
+  local.notify("reset:" + id);
 }
 export async function searchLibrary(
   items: MeetingRecord[],
@@ -256,7 +229,34 @@ export async function searchLibrary(
   signal: AbortSignal,
 ) {
   const q = query.trim().toLowerCase();
-  const matches = new Map<string, Passage | undefined>();
+  type Hit = Pick<Passage, "seq" | "text">;
+  const matches = new Map<string, Hit | undefined>();
+  const remote = items.find((item) => item.revision);
+  if (remote && q) {
+    const { scope } = await policies(remote.profile);
+    await connectLibrary(scope, async (send) => {
+      for (let offset = 0; ; offset += 20) {
+        signal.throwIfAborted();
+        const result = await send({ action: "search", offset, query: q });
+        if (
+          !Array.isArray(result.matches) ||
+          typeof result.count !== "number" ||
+          result.count > 20
+        )
+          throw Error("Unable to search the Kol library.");
+        for (const entry of result.matches as Array<
+          Partial<Hit> & { id: string }
+        >)
+          matches.set(
+            entry.id,
+            entry.seq && entry.text
+              ? { seq: entry.seq, text: entry.text }
+              : undefined,
+          );
+        if (result.count < 20) break;
+      }
+    });
+  }
   for (const item of items) {
     signal.throwIfAborted();
     if (
@@ -267,6 +267,7 @@ export async function searchLibrary(
       matches.set(item.id, undefined);
       continue;
     }
+    if (item.revision) continue;
     for (let seq = 0; seq < item.count;) {
       signal.throwIfAborted();
       const batch = await passages(item.id, item.profile, seq, 256);

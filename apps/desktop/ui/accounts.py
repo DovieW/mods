@@ -9,6 +9,9 @@ import providers
 import vault
 
 LINKS = {
+    "assemblyai": "https://www.assemblyai.com/dashboard/api-keys",
+    "deepgram": "https://console.deepgram.com/",
+    "elevenlabs": "https://elevenlabs.io/app/developers/api-keys",
     "openai": "https://platform.openai.com/api-keys",
     "groq": "https://console.groq.com/keys",
     "together": "https://api.together.ai/settings/api-keys",
@@ -16,6 +19,9 @@ LINKS = {
     "cerebras": "https://cloud.cerebras.ai/platform",
 }
 TYPES = {
+    "assemblyai": "AssemblyAI",
+    "deepgram": "Deepgram",
+    "elevenlabs": "ElevenLabs",
     "openai": "OpenAI",
     "groq": "Groq",
     "baseten": "Baseten",
@@ -33,6 +39,8 @@ KEY = "provider.instances"
 
 
 def base_of(row):
+    if row["provider"] in {"assemblyai","deepgram","elevenlabs"}:
+        return "https://" + urlsplit(row["endpoint"]).netloc
     return (
         row["endpoint"]
         .removesuffix("/chat/completions")

@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import type { MeetingPreferences } from "../contracts/meeting";
-import { meetingSampleRate, mergeOverlap } from "../contracts/meeting-audio";
-import { AiFailure, type AudioSession, type Emit, speech } from "./protocol";
+import { createBatch } from "@doview/kol-speech";
+import { AiFailure, type AudioSession, type Emit } from "./protocol";
 
 export function chunkSession(
   preferences: MeetingPreferences,
@@ -9,71 +9,24 @@ export function chunkSession(
   emit: Emit,
   fail: (error: unknown) => void,
 ): AudioSession {
-  const buffer = Buffer.alloc(preferences.chunkSeconds * meetingSampleRate * 2);
-  const retained = preferences.overlapSeconds * meetingSampleRate * 2;
-  const cancel = new AbortController();
-  let used = 0;
-  let overlap = 0;
-  let queued = 0;
-  let queue = Promise.resolve();
-  let previous = "";
-  let previousSequence = 0;
-  let sequence = 0;
-
-  function flush() {
-    if (used <= overlap || cancel.signal.aborted) return;
-    const spoken = speech(buffer.subarray(overlap, used));
-    const captured = spoken ? Buffer.from(buffer.subarray(0, used)) : null;
-    const priorOverlap = overlap;
-    overlap = Math.min(used - overlap, retained);
-    buffer.copyWithin(0, used - overlap, used);
-    used = overlap;
-    const id = ++sequence;
-    if (!captured) return;
-    if (queued >= 4) {
-      fail(new AiFailure("capture_delayed"));
-      return;
-    }
-    queued++;
-    queue = queue
-      .then(async () => {
-        if (cancel.signal.aborted) return;
-        const text = await transcribe(captured, cancel.signal);
-        cancel.signal.throwIfAborted();
-        if (text) {
-          const seconds = priorOverlap / (meetingSampleRate * 2);
-          const addition =
-            previousSequence === id - 1
-              ? mergeOverlap(previous, text, seconds)
-              : text;
-          emit("transcript", addition);
-          previous = text;
-          previousSequence = id;
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancel.signal.aborted) fail(error);
-      })
-      .finally(() => {
-        queued--;
-      });
-  }
+  const batch = createBatch({
+    ...preferences,
+    transcribe: (pcm, signal) => transcribe(Buffer.copyBytesFrom(pcm), signal),
+    text: (text) => {
+      emit("transcript", text);
+    },
+    fail: (error) => {
+      fail(
+        error instanceof AiFailure ? error : new AiFailure("capture_delayed"),
+      );
+    },
+  });
   return {
     audio(pcm) {
-      for (let offset = 0; offset < pcm.length && !cancel.signal.aborted;) {
-        const copied = pcm.copy(buffer, used, offset);
-        offset += copied;
-        used += copied;
-        if (used === buffer.length) flush();
-      }
+      batch.write(new Int16Array(Uint8Array.from(pcm).buffer));
     },
-    flush,
-    async finish() {
-      flush();
-      await queue;
-    },
-    abort() {
-      cancel.abort();
-    },
+    flush: batch.flush,
+    finish: () => batch.finish(),
+    abort: batch.abort,
   };
 }

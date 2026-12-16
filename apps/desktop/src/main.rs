@@ -327,6 +327,7 @@ fn main() -> ExitCode {
                 }
                 if *value == json!({"action":"meeting-desktop","protocol":1})
                     || (value["action"] == "meeting-session" && value["protocol"] == 2)
+                    || (value["action"] == "speech-transcribe" && value["protocol"] == 1)
                     || (value["action"] == "voice-note" && value["protocol"] == 1)
                 {
                     drop(input);

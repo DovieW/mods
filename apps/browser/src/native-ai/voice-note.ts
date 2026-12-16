@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { toFile, type default as OpenAI } from "openai";
+import { operation } from "./inference";
 import { chunkModel } from "../contracts/meeting";
 import {
   voiceNoteFormat,
@@ -22,7 +23,10 @@ export async function serveVoiceNote(
     typeof size !== "number" ||
     !Number.isInteger(size) ||
     size < 1 ||
-    size > voiceNoteMaxBytes
+    size >
+      (request.action === "speech-transcribe"
+        ? 25 * 1024 * 1024
+        : voiceNoteMaxBytes)
   )
     throw new AiFailure("invalid_request");
 
@@ -55,6 +59,37 @@ export async function serveVoiceNote(
     controller.abort();
     return undefined;
   });
+  if (request.action === "speech-transcribe") {
+    const { account, model, kind } = request;
+    if (
+      typeof account !== "string" ||
+      typeof model !== "string" ||
+      typeof kind !== "string"
+    )
+      throw new AiFailure("invalid_request");
+    const result = await Promise.race([
+      disconnected,
+      operation(
+        {
+          task: "transcribe",
+          account,
+          model,
+          kind,
+          format,
+          audio: bytes.toString("base64"),
+        },
+        controller.signal,
+      ),
+    ]);
+    if (!result) return;
+    if (
+      typeof result.text !== "string" ||
+      Buffer.byteLength(result.text) > 500000
+    )
+      throw new AiFailure("openai_response");
+    sendNative({ event: "done", text: result.text });
+    return;
+  }
   const file = await toFile(bytes, `voice-note.${format}`, {
     type: voiceNoteFormats[format],
   });

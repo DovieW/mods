@@ -10,6 +10,7 @@ def install_tray(app, desktop):
     for label, action in (
         ("Open Desktop Mods", "home"),
         ("Image Actions", "screenshot actions"),
+        ("Quick Transcription", "quick transcription"),
         ("AI Providers", "ai settings"),
         ("Settings", "settings"),
     ):

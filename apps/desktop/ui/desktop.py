@@ -44,6 +44,9 @@ class Desktop:
                     existing.close()
                 else:
                     self.show(Picker())
+            elif action == "quick transcription":
+                from quick_transcription import QuickTranscription
+                self.show(QuickTranscription(self.state))
             elif action == "ai settings":
                 from providers import ProviderWindow
                 self.show(ProviderWindow(self.state))

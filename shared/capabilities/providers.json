@@ -219,6 +219,42 @@
       "reasoningChoices": [
         "default"
       ]
+    },
+    {
+      "alias": "groq-large-v3",
+      "provider": "groq",
+      "model": "whisper-large-v3",
+      "tasks": [
+        "transcription"
+      ],
+      "endpoint": "https://api.groq.com/openai/v1/audio/transcriptions"
+    },
+    {
+      "alias": "assemblyai-live",
+      "provider": "assemblyai",
+      "model": "assemblyai-stt-3-7-realtime",
+      "tasks": [
+        "transcription"
+      ],
+      "endpoint": "https://streaming.assemblyai.com/v3/token"
+    },
+    {
+      "alias": "deepgram-live",
+      "provider": "deepgram",
+      "model": "nova-3",
+      "tasks": [
+        "transcription"
+      ],
+      "endpoint": "https://api.deepgram.com/v1/auth/grant"
+    },
+    {
+      "alias": "elevenlabs-live",
+      "provider": "elevenlabs",
+      "model": "scribe_v3_live",
+      "tasks": [
+        "transcription"
+      ],
+      "endpoint": "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe"
     }
   ],
   "defaults": {
