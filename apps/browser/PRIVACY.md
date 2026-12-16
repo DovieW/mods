@@ -82,3 +82,7 @@ Optional media access can be removed using **Backup → Revoke media**. Capture 
 For questions, use [the project issue tracker](https://github.com/DovieW/browser-mods/issues). Do not include private URLs, screenshots, or credentials in a public issue. Updates to this policy will be published in this repository when the extension's data practices change.
 
 **Oryx macros.** On request, Browser Mods opens a panel within configure.zsa.io using temporary active tab access. Oryx can read what you type and saves applied assignments through its own editor. Macros may become public. Avoid sensitive text. Browser Mods keeps the undo copy only in that panel and does not log or store your sequence.
+
+### Meeting transcription services
+
+Groq keys entered in Meetings stay in the local extension database for the current profile. Remove a key in the same control. The selected Groq model receives audio chunks directly. Kol models send audio over Chrome native messaging to an independently installed Kol host. Kol uses its own AssemblyAI, Deepgram or ElevenLabs credentials, or requests the selected Groq model from an approved Desktop Mods account. Provider keys stay with the selected service client. Changing transcription services does not change the Assistant account.

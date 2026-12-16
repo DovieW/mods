@@ -1,3 +1,4 @@
+import { isSpeechModel, type SpeechModel } from "./meeting-services";
 import * as z from "zod/mini";
 
 export const meetingKey = "mods.meeting.current";
@@ -12,10 +13,12 @@ export const meetingPreferences = z
     mode: z.literal(["chunks", "realtime"]),
     chunkModel: modelId,
     realtimeModel: modelId,
-    chunkSeconds: z.int().check(z.minimum(2), z.maximum(60)),
+    chunkSeconds: z.int().check(z.minimum(2), z.maximum(480)),
     overlapSeconds: z
       .number()
       .check(z.minimum(0), z.maximum(5), z.multipleOf(0.5)),
+    silenceMinutes: z.optional(z.int().check(z.minimum(0), z.maximum(120))),
+    pauseMinutes: z.optional(z.int().check(z.minimum(1), z.maximum(120))),
     meetingMinutes: z.int().check(z.minimum(0), z.maximum(480)),
   })
   .check(z.refine((value) => value.overlapSeconds < value.chunkSeconds));
@@ -54,6 +57,7 @@ export const meetingState = z.object({
   mic: z.optional(z.string()),
   loopback: z.optional(z.boolean()),
   muted: z.optional(z.boolean()),
+  safeEnd: z.optional(z.number()),
   clip: z.optional(z.number()),
   revision: z.optional(z.number()),
   transcript: z.string().check(z.maxLength(maxMeetingTranscript)),
@@ -69,6 +73,7 @@ export const meetingState = z.object({
 export type MeetingState = z.infer<typeof meetingState>;
 
 export const captureOptions = z.object({
+  speechModel: z.optional(z.custom<SpeechModel>(isSpeechModel)),
   source: z.literal(["tab", "desktop", "window", "microphone"]),
   engine: z.literal(["browser", "native"]),
   mic: z.string().check(z.maxLength(256)),

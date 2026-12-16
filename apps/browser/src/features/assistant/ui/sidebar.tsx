@@ -1287,7 +1287,9 @@ function Sidebar({ windowId }: { windowId: number }) {
         </div>
       )}
       {view === "assistant" ? (
-        method === "codex" && assistantProfile ? (
+        !assistantProfile ? (
+          <p role="status">Opening Assistant…</p>
+        ) : method === "codex" ? (
           <CodexPanel
             draft={draft}
             setDraft={setDraft}

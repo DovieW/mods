@@ -3,7 +3,7 @@ import {
   readAiProviderProfile,
   providerCredential,
 } from "../../ai-provider/public-settings";
-import { mergeOverlap } from "../../../contracts/meeting-audio";
+import { chunkSink, decode } from "./chunks";
 import { wave, voiced } from "../domain/audio";
 
 export type Events = {
@@ -73,108 +73,40 @@ export async function browserTranscriber(
       cancel,
     );
   }
-  const samples = new Int16Array(prefs.chunkSeconds * 24000);
-  let used = 0,
-    overlap = 0,
-    pending = 0,
-    last = "",
-    started = Date.now();
-  let queue: Promise<void> = Promise.resolve();
-  function flush() {
-    if (used <= overlap) return;
-    const pcm = voiced(samples.subarray(overlap, used))
-      ? samples.slice(0, used)
-      : undefined;
-    const at = started;
-    const retained = overlap;
-    overlap = Math.min(used - overlap, prefs.overlapSeconds * 24000);
-    samples.copyWithin(0, used - overlap, used);
-    used = overlap;
-    started = Date.now() - overlap / 24;
-    if (!pcm) {
-      overlap = used = 0;
-      started = Date.now();
-      return;
-    }
-    if (pending >= 4)
-      throw Error("Transcription fell behind. Check your connection.");
-    pending++;
-    queue = queue
-      .then(async () => {
-        if (cancel.signal.aborted) return;
-        const form = new FormData();
-        form.set(
-          "file",
-          new Blob([wave(pcm)], { type: "audio/wav" }),
-          "meeting.wav",
-        );
-        form.set("model", prefs.chunkModel);
-        const response = await fetch(base + "/audio/transcriptions", {
-          ...options,
-          method: "POST",
-          headers: headers ?? {},
-          body: form,
-          signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(25000)]),
-        });
-        if (!response.ok)
-          throw Error(
-            "Transcription failed (HTTP " +
-              String(response.status) +
-              "). Check your provider and model.",
-          );
-        const value: unknown = await response.json();
-        if (
-          !value ||
-          typeof value !== "object" ||
-          !("text" in value) ||
-          typeof value.text !== "string"
-        )
-          throw Error("Invalid transcription response.");
-        cancel.signal.throwIfAborted();
-        if (value.text.trim()) {
-          const text = value.text.trim();
-          events.text(mergeOverlap(last, text, retained / 24000), false, at);
-          last = text;
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancel.signal.aborted) {
-          cancel.abort();
-          events.fail(
-            error instanceof Error ? error.message : "Transcription failed.",
-          );
-        }
-      })
-      .finally(() => {
-        pending--;
-      });
-  }
-  return {
-    audio(pcm) {
-      const data = decode(pcm);
-      for (let offset = 0; offset < data.length;) {
-        const len = Math.min(samples.length - used, data.length - offset);
-        samples.set(data.subarray(offset, offset + len), used);
-        used += len;
-        offset += len;
-        if (used === samples.length) flush();
-      }
-    },
-    flush,
-    async stop(send) {
-      if (send) {
-        flush();
-        await queue;
-      } else cancel.abort();
-    },
-    close() {
-      cancel.abort();
-    },
-  };
-}
-function decode(pcm: string) {
-  const bytes = Uint8Array.from(atob(pcm), (c) => c.charCodeAt(0));
-  return new Int16Array(bytes.buffer);
+  return chunkSink(prefs, events, cancel, async (pcm) => {
+    const form = new FormData();
+    form.set(
+      "file",
+      new Blob([wave(pcm)], { type: "audio/wav" }),
+      "meeting.wav",
+    );
+    form.set("model", prefs.chunkModel);
+    const response = await fetch(base + "/audio/transcriptions", {
+      ...options,
+      method: "POST",
+      headers: headers ?? {},
+      body: form,
+      signal: AbortSignal.any([
+        cancel.signal,
+        AbortSignal.timeout(prefs.chunkSeconds > 60 ? 45000 : 25000),
+      ]),
+    });
+    if (!response.ok)
+      throw Error(
+        "Transcription failed (HTTP " +
+          String(response.status) +
+          "). Check your provider and model.",
+      );
+    const value: unknown = await response.json();
+    if (
+      !value ||
+      typeof value !== "object" ||
+      !("text" in value) ||
+      typeof value.text !== "string"
+    )
+      throw Error("Invalid transcription response.");
+    return value.text;
+  });
 }
 async function realtime(
   base: string,

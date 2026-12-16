@@ -1,3 +1,5 @@
+import { voiced } from "../domain/audio";
+import { openService } from "./service";
 import { visualCapture } from "./visual";
 function sendChunk(id: string, buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
@@ -11,6 +13,7 @@ function sendChunk(id: string, buffer: ArrayBuffer) {
     type: "mods.meeting.chunk",
     id,
     pcm: btoa(binary),
+    voiced: voiced(new Int16Array(buffer)),
   });
 }
 
@@ -277,6 +280,10 @@ export function registerMeetingCapture() {
       }
       if (active?.id !== id) throw Error("Audio source lost.");
       const session = await active.operation;
+      if (type === "meeting-provider") {
+        openService(id);
+        return;
+      }
       if (type === "meeting-flush") return session.flush();
       if (type === "meeting-pause") {
         session.pause(data.paused === true);

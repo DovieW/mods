@@ -996,3 +996,7 @@ AI Assistant
 OpenAI Agents SDK core and OpenAI Responses provider 0.23.2, MIT License.
 Copyright and licenses are included in third-party/openai-agents-core-LICENSE
 and third-party/openai-agents-openai-LICENSE.
+
+Meetings
+
+Groq SDK 1.6.0, Apache 2.0. See third-party/groq-sdk-LICENSE.

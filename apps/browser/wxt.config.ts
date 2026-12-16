@@ -141,6 +141,7 @@ export default defineConfig({
         "acorn",
         "acorn-walk",
         "openai",
+        "groq-sdk",
       ])
         files.push({
           absoluteSrc: resolve("node_modules", library, "LICENSE"),

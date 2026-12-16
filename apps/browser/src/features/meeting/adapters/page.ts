@@ -1,3 +1,10 @@
+import {
+  isSpeechModel,
+  speechModels,
+  groqOrigin,
+  type SpeechModel,
+} from "../../../contracts/meeting-services";
+import { readSpeechKey } from "./credentials";
 import { openModsSidebar } from "../../../platform/chrome/side-panel";
 import {
   aiProviderOrigin,
@@ -125,8 +132,10 @@ export async function defaults() {
   const native = await chrome.permissions.contains({
     permissions: ["nativeMessaging"],
   });
+  const selected: unknown = values[engineKey];
   return {
     profile: id,
+    speechModel: isSpeechModel(selected) ? selected : undefined,
     micKey,
     mic: typeof values[micKey] === "string" ? values[micKey] : "default",
     engineKey,
@@ -184,16 +193,23 @@ export async function startMeeting(
   mic: string,
   engine: CaptureOptions["engine"],
   settings: Awaited<ReturnType<typeof defaults>>,
+  speechModel?: SpeechModel,
 ) {
   const permissions: chrome.runtime.ManifestPermission[] =
-    engine === "native" ? ["nativeMessaging"] : [];
+    engine === "native" || (speechModel && !speechModels[speechModel].direct)
+      ? ["nativeMessaging"]
+      : [];
   if (choice === "current") permissions.push("tabCapture");
   else if (!["loopback", "microphone"].includes(choice))
     permissions.push("desktopCapture");
   if (
     !(await chrome.permissions.request({
       permissions,
-      origins: engine === "browser" ? [settings.origin] : [],
+      origins:
+        engine === "browser" &&
+        (!speechModel || speechModels[speechModel].direct)
+          ? [speechModel ? groqOrigin : settings.origin]
+          : [],
     }))
   )
     throw Error("Allow access to this source and transcription provider.");
@@ -204,6 +220,7 @@ export async function startMeeting(
   )
     throw Error("Your provider changed. Reopen Meetings.");
   const options: CaptureOptions = {
+    speechModel,
     source:
       choice === "current" ? "tab" : choice === "loopback" ? "desktop" : choice,
     engine,
@@ -214,10 +231,18 @@ export async function startMeeting(
     options.mic = "";
   }
   if (choice === "microphone" && !mic) throw Error("Choose a microphone.");
-  if (engine === "browser")
+  if (speechModel) {
+    if (
+      speechModels[speechModel].direct &&
+      !(await readSpeechKey(profile.id, speechModel))
+    )
+      throw Error(
+        "Save a " + speechModels[speechModel].provider + " API key first.",
+      );
+  } else if (engine === "browser")
     await providerCredential(profile, AbortSignal.timeout(10000));
   await grantMic(options.mic);
-  await remember(settings.engineKey, engine);
+
   void navigator.storage.persist().catch(() => false);
   if (choice === "current") {
     const [tab] = await chrome.tabs.query({
@@ -235,6 +260,8 @@ export async function startMeeting(
       true,
     );
   await meetingAction("start", { options });
+  if (choice !== "loopback")
+    await remember(settings.engineKey, speechModel ?? engine);
 }
 export async function visual(
   id: string,

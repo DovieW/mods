@@ -14,7 +14,9 @@ import {
 
 export function MeetingPreferencesPanel({
   onDirty,
+  fixedMode,
 }: {
+  fixedMode?: MeetingPreferences["mode"] | undefined;
   onDirty: (value: boolean) => void;
 }) {
   const [prefs, setPrefs] = useState<MeetingPreferences>();
@@ -42,7 +44,7 @@ export function MeetingPreferencesPanel({
   }, []);
 
   if (!prefs) return error ? <p role="alert">{error}</p> : null;
-  const mode = prefs.mode;
+  const mode = fixedMode ?? prefs.mode;
   const modelField = mode === "chunks" ? "chunkModel" : "realtimeModel";
   const preset = mode === "chunks" ? chunkModel : realtimeModel;
   const model = prefs[modelField];
@@ -79,52 +81,80 @@ export function MeetingPreferencesPanel({
           });
       }}
     >
-      <label htmlFor="meeting-mode">Transcription mode</label>
-      <Select
-        id="meeting-mode"
-        value={mode}
-        options={[
-          ["chunks", "Chunks"],
-          ["realtime", "Realtime"],
-        ]}
-        onValueChange={(value) => {
-          update({ mode: value === "realtime" ? "realtime" : "chunks" });
-        }}
-      />
-      <label htmlFor="meeting-model">Transcription model</label>
-      <Select
-        id="meeting-model"
-        value={model === preset ? preset : "custom"}
-        options={[
-          [preset, preset],
-          ["custom", "Custom model ID"],
-        ]}
-        onValueChange={(value) => {
-          update({ [modelField]: value === "custom" ? "" : preset });
-        }}
-      />
-      {model !== preset && (
-        <label>
-          Custom model ID
-          <Input
-            required
-            value={model}
-            maxLength={150}
-            spellCheck={false}
-            onChange={(event) => {
-              update({ [modelField]: event.currentTarget.value });
+      {fixedMode ? (
+        <p className="muted">
+          {fixedMode === "chunks"
+            ? "Groq transcribes successive chunks into a single transcript."
+            : "This model streams live text."}
+        </p>
+      ) : (
+        <>
+          <label htmlFor="meeting-mode">Transcription mode</label>
+          <Select
+            id="meeting-mode"
+            value={mode}
+            options={[
+              ["chunks", "Chunks"],
+              ["realtime", "Realtime"],
+            ]}
+            onValueChange={(value) => {
+              update({ mode: value === "realtime" ? "realtime" : "chunks" });
             }}
           />
-        </label>
+          <label htmlFor="meeting-model">Transcription model</label>
+          <Select
+            id="meeting-model"
+            value={model === preset ? preset : "custom"}
+            options={[
+              [preset, preset],
+              ["custom", "Custom model ID"],
+            ]}
+            onValueChange={(value) => {
+              update({ [modelField]: value === "custom" ? "" : preset });
+            }}
+          />
+          {model !== preset && (
+            <label>
+              Custom model ID
+              <Input
+                required
+                value={model}
+                maxLength={150}
+                spellCheck={false}
+                onChange={(event) => {
+                  update({ [modelField]: event.currentTarget.value });
+                }}
+              />
+            </label>
+          )}
+        </>
       )}
       {mode === "chunks" && (
         <>
+          <p className="muted">
+            One transcript per Meeting. Longer batches delay new text and
+            Assistant context until the batch finishes. Send a chunk early at
+            any time.
+          </p>
+          <div className="settings-actions">
+            {[6, 60, 300, 480].map((n) => (
+              <button
+                type="button"
+                key={n}
+                onClick={() => {
+                  update({ chunkSeconds: n });
+                }}
+              >
+                {n === 6 ? "Live · 6 s" : String(n / 60) + " min"}
+              </button>
+            ))}
+          </div>
           <label>
             Maximum chunk length (seconds)
             <Input
               type="number"
               min={2}
-              max={60}
+              max={480}
               step={1}
               required
               value={prefs.chunkSeconds || ""}
@@ -150,6 +180,40 @@ export function MeetingPreferencesPanel({
         </>
       )}
       <label>
+        Safe Stop · pause after silence (minutes)
+        <Input
+          type="number"
+          min={0}
+          max={120}
+          step={1}
+          required
+          value={prefs.silenceMinutes ?? 5}
+          onChange={(e) => {
+            update({ silenceMinutes: Number(e.currentTarget.value) });
+          }}
+        />
+      </label>
+      <p className="muted">
+        Set to 0 to disable. Desktop output through Desktop Mods finishes after
+        both intervals without transcript activity.
+      </p>
+      {!!(prefs.silenceMinutes ?? 5) && (
+        <label>
+          Finish and save after automatic pause (minutes)
+          <Input
+            type="number"
+            min={1}
+            max={120}
+            step={1}
+            required
+            value={prefs.pauseMinutes ?? 10}
+            onChange={(e) => {
+              update({ pauseMinutes: Number(e.currentTarget.value) });
+            }}
+          />
+        </label>
+      )}
+      <label>
         Meeting time limit (minutes)
         <Input
           type="number"
@@ -162,9 +226,7 @@ export function MeetingPreferencesPanel({
           }}
         />
       </label>
-      <p className="muted">
-        Set the meeting limit to 0 to record until you stop.
-      </p>
+      <p className="muted">Set to 0 for no fixed time limit.</p>
       <div className="settings-actions">
         <button type="submit" disabled={busy}>
           Save transcription settings

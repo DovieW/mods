@@ -1,9 +1,18 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { bundle } = require("./module-harness.cjs");
-const { wave, voiced, paragraphs } = new Function(
+const {
+  wave,
+  voiced,
+  paragraphs,
+  chunkSink,
+  meetingPreferences,
+  defaultMeetingPreferences,
+} = new Function(
   bundle(`
 export * from "./src/features/meeting/domain/audio"
+export * from "./src/features/meeting/adapters/chunks"
+export * from "./src/contracts/meeting"
 export * from "./src/features/meeting/domain/paragraphs"
 `) + ";return ModsTest",
 )();
@@ -41,4 +50,38 @@ test("Paragraphs preserve citations, pauses and notes without modifying stored t
   );
   assert.equal(parts[0].text, "A short");
   assert.deepEqual(paragraphs(parts, 2), parts);
+});
+test("Long Meetings drain a full eight-minute batch and the remaining speech in order", async () => {
+  const prefs = meetingPreferences.parse({
+    ...defaultMeetingPreferences,
+    chunkSeconds: 480,
+  });
+  const results = [],
+    sizes = [];
+  const sink = chunkSink(
+    prefs,
+    { fail: assert.fail, text: (t) => results.push(t) },
+    new AbortController(),
+    async (pcm) => {
+      sizes.push(pcm.byteLength);
+      return "Batch " + sizes.length;
+    },
+  );
+  const frame = Buffer.alloc(9600, 6).toString("base64");
+  for (let i = 0; i < 2401; i++) sink.audio(frame);
+  await sink.stop(true);
+  assert.deepEqual(results, ["Batch 1", "Batch 2"]);
+  assert.deepEqual(sizes, [23040000, 9600]);
+  assert.equal(
+    meetingPreferences.safeParse({ ...prefs, chunkSeconds: 481 }).success,
+    false,
+  );
+  assert.equal(
+    meetingPreferences.safeParse({ ...prefs, silenceMinutes: 0 }).success,
+    true,
+  );
+  assert.equal(
+    meetingPreferences.safeParse({ ...prefs, pauseMinutes: -1 }).success,
+    false,
+  );
 });

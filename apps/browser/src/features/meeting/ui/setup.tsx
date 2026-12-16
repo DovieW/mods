@@ -1,3 +1,9 @@
+import {
+  isSpeechModel,
+  speechModels,
+  type SpeechModel,
+} from "../../../contracts/meeting-services";
+import { readSpeechKey, saveSpeechKey } from "../adapters/credentials";
 import { timestamp } from "../../../contracts/meeting";
 import { useState, useEffect } from "react";
 import type { MeetingState } from "../../../contracts/meeting";
@@ -100,6 +106,86 @@ function Mic({
     </div>
   );
 }
+function ServiceKey({
+  model,
+  profile,
+  run,
+  changed,
+}: {
+  model: SpeechModel;
+  profile: string;
+  run: Run;
+  changed: (dirty: boolean) => void;
+}) {
+  const [saved, setSaved] = useState(false);
+  const [key, setKey] = useState("");
+  const { provider } = speechModels[model];
+  useEffect(() => {
+    let alive = true;
+    void readSpeechKey(profile, model)
+      .then((value) => {
+        if (alive) setSaved(!!value);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [model, profile]);
+  function save(value?: string) {
+    run(
+      async () => {
+        await saveSpeechKey(profile, model, value);
+        setSaved(!!value);
+        setKey("");
+        changed(false);
+      },
+      value ? "Key saved on this device." : "Key removed.",
+    );
+  }
+  return (
+    <div className="column">
+      <label>
+        {provider} API key
+        <input
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={key}
+          maxLength={1024}
+          placeholder={
+            saved ? "Saved on this device" : "Enter a key for Meetings"
+          }
+          onChange={(e) => {
+            setKey(e.currentTarget.value);
+            changed(!!e.currentTarget.value);
+          }}
+        />
+      </label>
+      <div className="row">
+        {(!saved || key) && (
+          <button
+            disabled={!key.trim()}
+            onClick={() => {
+              save(key.trim());
+            }}
+          >
+            Save key
+          </button>
+        )}
+        {saved && (
+          <button
+            className="quiet"
+            onClick={() => {
+              save();
+            }}
+          >
+            Remove key
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 export function Setup({
   config,
   panel,
@@ -115,7 +201,14 @@ export function Setup({
 }) {
   const [choice, setChoice] = useState<Choice>(panel ? "current" : "tab");
   const [mic, setMic] = useState(config.mic);
-  const [engine, setEngine] = useState(config.engine);
+  const [selected, choose] = useState<string>(
+    config.speechModel ?? config.engine,
+  );
+  const engine = selected === "native" ? "native" : "browser";
+  const model =
+    choice !== "loopback" && isSpeechModel(selected) ? selected : undefined;
+  const service = model ? speechModels[model] : undefined;
+  const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const loop = choice === "loopback";
   return (
@@ -142,24 +235,57 @@ export function Setup({
         <label>
           Transcribe with
           <select
-            value={engine}
+            value={selected}
             onChange={(e) => {
-              setEngine(
-                e.currentTarget.value === "native" ? "native" : "browser",
-              );
+              choose(e.currentTarget.value);
+              setEditing(false);
             }}
           >
             <option value="browser">Browser · {config.provider}</option>
+            {Object.entries(speechModels).map(([id, t]) => (
+              <option key={id} value={id}>
+                {t.direct ? "" : "Kol · "}
+                {t.provider} · {t.label}
+              </option>
+            ))}
             <option value="native">Desktop Mods · OpenAI</option>
           </select>
         </label>
       )}
+      {service && !service.direct && (
+        <small>
+          Requires Kol’s Meetings connection.{" "}
+          {service.provider === "Groq"
+            ? "Approve Kol for Groq in Desktop Mods."
+            : "Add a " + service.provider + " key in Kol → Authentication."}
+        </small>
+      )}
+      {model && service?.direct && (
+        <ServiceKey
+          key={model}
+          profile={config.profile}
+          model={model}
+          run={run}
+          changed={setEditing}
+        />
+      )}
       <button
         className="primary wide"
-        disabled={busy || dirty || (choice === "microphone" && !mic)}
+        disabled={
+          busy ||
+          dirty ||
+          (!!model && editing) ||
+          (choice === "microphone" && !mic)
+        }
         onClick={() => {
           run(async () => {
-            await startMeeting(choice, mic, loop ? "native" : engine, config);
+            await startMeeting(
+              choice,
+              mic,
+              loop ? "native" : engine,
+              config,
+              model,
+            );
             started();
           });
         }}
@@ -175,12 +301,15 @@ export function Setup({
         Audio goes to{" "}
         {loop || engine === "native"
           ? "OpenAI via Desktop Mods"
-          : config.provider}{" "}
+          : (service?.provider ?? config.provider)}{" "}
         for transcription. Only text and the visuals you save stay here.
       </small>
       <details>
         <summary>Transcription settings</summary>
-        <MeetingPreferencesPanel onDirty={setDirty} />
+        {(loop || engine === "native") && (
+          <small>Desktop Mods accepts chunks up to 60 seconds.</small>
+        )}
+        <MeetingPreferencesPanel onDirty={setDirty} fixedMode={service?.mode} />
       </details>
     </section>
   );
@@ -250,6 +379,12 @@ export function CaptureControls({
           >
             {muted ? "Unmute mic" : "Mute mic"}
           </button>
+        )}
+        {paused && state.safeEnd && (
+          <small>
+            Paused after silence. Resume before{" "}
+            {new Date(state.safeEnd).toLocaleTimeString()} to keep recording.
+          </small>
         )}
         {(live || paused) && !loop && (
           <button

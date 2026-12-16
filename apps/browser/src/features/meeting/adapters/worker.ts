@@ -30,6 +30,12 @@ import {
   passages,
   removeRecord,
 } from "./library";
+import {
+  isSpeechModel,
+  speechModels,
+  type SpeechModel,
+} from "../../../contracts/meeting-services";
+import { serviceSink } from "./service";
 import { browserTranscriber, type Events, type AudioSink } from "./provider";
 
 const issueKey = "mods.meeting.issue";
@@ -41,6 +47,12 @@ type Capture = {
   owner?: MeetingState["owner"];
   sink?: AudioSink;
   limit?: ReturnType<typeof setTimeout>;
+  safeTimer?: ReturnType<typeof setTimeout> | undefined;
+  silentSince: number;
+  silence: number;
+  grace: number;
+  changing?: boolean;
+  reopen?: () => Promise<AudioSink>;
   loopback: boolean;
   stopping: boolean;
   paused: boolean;
@@ -53,24 +65,35 @@ async function nativeTranscriber(
   loopback: boolean,
   events: Events,
   signal: AbortSignal,
+  kol?: SpeechModel,
 ): Promise<AudioSink> {
-  const port = chrome.runtime.connectNative(aiHost);
+  const port = chrome.runtime.connectNative(kol ? "app.kol.meetings" : aiHost);
+  let completed = false;
+  const unavailable = kol
+    ? "Couldn’t connect to Kol. Run transcribe meetings register and check provider access."
+    : "Desktop Mods disconnected.";
   const start = Promise.withResolvers<undefined>(),
     end = Promise.withResolvers<undefined>();
   const close = () => {
+    completed = true;
+    signal.removeEventListener("abort", close);
     port.disconnect();
     end.resolve(undefined);
-    start.reject(Error("Desktop Mods disconnected."));
+    start.reject(Error(unavailable));
   };
   signal.addEventListener("abort", close, { once: true });
   const timer = setTimeout(close, 15000);
   port.onMessage.addListener((m: unknown) => {
     if (!m || typeof m !== "object" || !("event" in m)) return;
     if (m.event === "started") start.resolve(undefined);
-    else if (m.event === "done") end.resolve(undefined);
-    else if (m.event === "gap") events.gap();
+    else if (m.event === "done") {
+      completed = true;
+      end.resolve(undefined);
+    } else if (m.event === "gap") events.gap();
     else if (m.event === "error") {
-      const message = aiError("code" in m ? m.code : "");
+      const message = kol
+        ? "Kol transcription failed. Check the selected provider and any Desktop Mods grant."
+        : aiError("code" in m ? m.code : "");
       start.reject(Error(message));
       events.fail(message);
       end.resolve(undefined);
@@ -80,32 +103,58 @@ async function nativeTranscriber(
       typeof m.text === "string" &&
       m.text.length <= 16000
     )
-      events.text(m.text, m.event === "draft");
+      events.text(
+        m.text,
+        m.event === "draft",
+        "at" in m && typeof m.at === "number" && Number.isFinite(m.at)
+          ? m.at
+          : undefined,
+      );
   });
   port.onDisconnect.addListener(() => {
     const disconnected = chrome.runtime.lastError;
-    if (!signal.aborted) {
-      events.fail(aiError(disconnected ? "helper_missing" : "meeting_lost"));
+    if (!signal.aborted && !completed) {
+      events.fail(
+        kol
+          ? unavailable
+          : aiError(disconnected ? "helper_missing" : "meeting_lost"),
+      );
       close();
     }
   });
-  port.postMessage({
-    action: "meeting-session",
-    protocol: meetingProtocol,
-    source: loopback ? "desktop" : "tab",
-    preferences: prefs,
-  });
-  await start.promise.finally(() => {
-    clearTimeout(timer);
-  });
+  port.postMessage(
+    kol
+      ? {
+          action: "meeting-session",
+          protocol: 1,
+          model: kol,
+          chunkSeconds: prefs.chunkSeconds,
+          overlapSeconds: prefs.overlapSeconds,
+        }
+      : {
+          action: "meeting-session",
+          protocol: meetingProtocol,
+          source: loopback ? "desktop" : "tab",
+          preferences: prefs,
+        },
+  );
+  await start.promise
+    .catch((error: unknown) => {
+      close();
+      throw error;
+    })
+    .finally(() => {
+      clearTimeout(timer);
+    });
   return {
     audio: (pcm) => {
       port.postMessage({ action: "audio", pcm });
     },
     flush: () => {
-      port.postMessage({ action: "flush" });
+      if (kol || prefs.mode === "chunks") port.postMessage({ action: "flush" });
     },
     async stop(flush) {
+      if (completed) return;
       port.postMessage({ action: "stop", flush });
       await end.promise;
     },
@@ -219,12 +268,13 @@ export function registerMeeting(
     if (s.stopping) return;
     s.stopping = true;
     clearTimeout(s.limit);
+    clearTimeout(s.safeTimer);
     await change(s.id, { phase: "finishing", timedOut }).catch(() => {});
     const timeout = Promise.withResolvers<undefined>();
     const timer = setTimeout(() => {
       failure = "Finishing timed out. Saved passages are available.";
       timeout.resolve(undefined);
-    }, 30000);
+    }, 60000);
     try {
       await Promise.race([
         timeout.promise,
@@ -264,12 +314,66 @@ export function registerMeeting(
       await recordOutcome(!failure);
     }
   }
+  async function pauseMeeting(s: Capture, automatic: boolean) {
+    if (s.loopback) throw Error("Pause requires browser capture.");
+    if (s.changing || s.stopping) return;
+    const paused = !s.paused;
+    s.changing = true;
+    try {
+      if (!paused && s.reopen) {
+        const next = await s.reopen();
+        if (isStopping(s)) {
+          next.close();
+          return;
+        }
+        s.sink = next;
+      }
+      await off("pause", { id: s.id, paused });
+      if (isStopping(s)) return;
+      s.paused = paused;
+      clearTimeout(s.safeTimer);
+      s.silentSince = Date.now();
+      const safeEnd = automatic ? Date.now() + s.grace : undefined;
+      if (automatic)
+        s.safeTimer = setTimeout(() => {
+          void stop(s, true).catch(() => {});
+        }, s.grace);
+      if (paused) {
+        if (s.reopen) {
+          await s.sink?.stop(true);
+          s.sink?.close();
+          delete s.sink;
+        } else s.sink?.flush();
+      }
+      if (isStopping(s)) return;
+      await change(s.id, {
+        phase: paused ? "paused" : "recording",
+        clip: undefined,
+        safeEnd,
+        draft: undefined,
+      });
+      const revision = await appendPassage(s.id, s.profile, {
+        kind: "gap",
+        text: automatic
+          ? "Safe Stop paused after silence"
+          : paused
+            ? "Paused"
+            : "Resumed",
+        at: Date.now() - s.started,
+      });
+      await change(s.id, { revision });
+    } finally {
+      s.changing = false;
+    }
+  }
   async function begin(options: CaptureOptions) {
     if (capture || beginning) throw Error("A Meeting is already running.");
     beginning = true;
     let session: Capture | undefined;
     try {
-      const { engine, mic, source, loopback = false } = options;
+      const { engine, mic, source, speechModel, loopback = false } = options;
+      if (speechModel && engine !== "browser")
+        throw Error("Select browser capture for this model.");
       if (loopback && (engine !== "native" || source !== "desktop" || mic))
         throw Error("Select desktop output only for native loopback.");
       if (source === "microphone" && !mic) throw Error("Select a microphone.");
@@ -279,7 +383,17 @@ export function registerMeeting(
         readMeetingPreferences(),
         meetingProfile(),
       ]);
+      const kol =
+        speechModel && !speechModels[speechModel].direct
+          ? speechModel
+          : undefined;
+      if (kol && !(await api.permissions.contains(aiPermission)))
+        throw Error("Allow native messaging for Kol.");
       if (engine === "native") {
+        if (prefs.mode === "chunks" && prefs.chunkSeconds > 60)
+          throw Error(
+            "Desktop Mods accepts chunks up to 60 seconds. Choose a shorter batch or a browser model.",
+          );
         if (!(await api.permissions.contains(aiPermission)))
           throw Error("Allow Desktop Mods access.");
         const status = await aiRequest({ action: "ai-status" });
@@ -327,7 +441,7 @@ export function registerMeeting(
         mic,
         loopback,
         phase: "starting",
-        mode: prefs.mode,
+        mode: speechModel ? speechModels[speechModel].mode : prefs.mode,
         transcript: "",
         owner,
       };
@@ -340,6 +454,9 @@ export function registerMeeting(
         stopping: false,
         finished: false,
         ready: false,
+        silentSince: Date.now(),
+        silence: (prefs.silenceMinutes ?? 5) * 60000,
+        grace: (prefs.pauseMinutes ?? 10) * 60000,
         paused: false,
         cancel: new AbortController(),
       };
@@ -377,6 +494,15 @@ export function registerMeeting(
           fail("Couldn’t save transcript. Check available disk space.");
         });
       }
+      // Native loopback supplies text, with no raw samples to inspect or pause.
+      // Give it both inactivity intervals before finishing automatically.
+      function desktopActivity() {
+        if (!s.loopback || !s.silence || s.stopping) return;
+        clearTimeout(s.safeTimer);
+        s.safeTimer = setTimeout(() => {
+          void stop(s, true, undefined, true).catch(() => {});
+        }, s.silence + s.grace);
+      }
       const events: Events = {
         fail,
         gap: () => {
@@ -384,6 +510,7 @@ export function registerMeeting(
         },
         text(text, partial, time) {
           if (s.finished) return;
+          if (text.trim()) desktopActivity();
           if (!partial) {
             clearTimeout(draftTimer);
             draftTimer = undefined;
@@ -422,10 +549,24 @@ export function registerMeeting(
         await offscreen.send("meeting-stop", { id, flush: false }, false);
         return;
       }
-      const sink =
-        engine === "native"
+      const connectKol = () =>
+        nativeTranscriber(prefs, false, events, s.cancel.signal, kol);
+      if (kol && speechModels[kol].mode === "realtime") s.reopen = connectKol;
+      const sink = kol
+        ? await connectKol()
+        : engine === "native"
           ? await nativeTranscriber(prefs, loopback, events, s.cancel.signal)
-          : await browserTranscriber(prefs, events, profile);
+          : speechModel
+            ? await serviceSink(
+                id,
+                speechModel,
+                prefs,
+                events,
+                profile,
+                s.cancel.signal,
+                () => off("provider", { id }),
+              )
+            : await browserTranscriber(prefs, events, profile);
       if (s.cancel.signal.aborted || isStopping(s)) {
         sink.close();
         return;
@@ -434,6 +575,7 @@ export function registerMeeting(
       for (const pcm of early) sink.audio(pcm);
       early.length = 0;
       s.ready = true;
+      desktopActivity();
       await change(id, { phase: "recording" });
       if (prefs.meetingMinutes)
         s.limit = setTimeout(() => {
@@ -467,6 +609,7 @@ export function registerMeeting(
           mic: "",
           target: source.id,
           engine: engine === "native" ? "native" : "browser",
+          speechModel: isSpeechModel(engine) ? engine : undefined,
         });
       }
     } catch (e) {
@@ -520,7 +663,20 @@ export function registerMeeting(
             s.finished
           )
             throw Error();
-          if (!s.paused) s.sink?.audio(pcm);
+          if (!s.paused) {
+            s.sink?.audio(pcm);
+            if (data.voiced !== false) s.silentSince = Date.now();
+            else if (
+              s.silence &&
+              s.ready &&
+              !s.stopping &&
+              !s.changing &&
+              Date.now() - s.silentSince >= s.silence
+            )
+              void pauseMeeting(s, true)
+                .catch(() => stop(s, true, "Safe Stop finished the Meeting."))
+                .catch(() => {});
+          }
           respond({ ok: true });
         } catch {
           respond({ ok: false, error: aiError("capture_delayed") });
@@ -630,26 +786,7 @@ export function registerMeeting(
         s.sink?.flush();
         return;
       }
-      if (type === "pause") {
-        if (s.loopback) throw Error("Pause requires browser capture.");
-        const paused = !s.paused;
-        await off("pause", { id: s.id, paused });
-        s.paused = paused;
-        if (paused) {
-          s.sink?.flush();
-          await change(s.id, { draft: undefined });
-        }
-        await change(s.id, {
-          phase: paused ? "paused" : "recording",
-          clip: undefined,
-        });
-        await appendPassage(s.id, profile, {
-          kind: "gap",
-          text: paused ? "Paused" : "Resumed",
-          at: Date.now() - s.started,
-        });
-        return;
-      }
+      if (type === "pause") return pauseMeeting(s, false);
       if (
         type === "mic" &&
         typeof data.mic === "string" &&

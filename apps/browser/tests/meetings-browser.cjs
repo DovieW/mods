@@ -37,12 +37,34 @@ async function until(fn, msg) {
     await fs.cp(".output/chrome-mv3", extension, { recursive: true });
     const manifestPath = path.join(extension, "manifest.json");
     const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+    manifest.permissions.push("nativeMessaging");
+    manifest.optional_permissions = manifest.optional_permissions.filter(
+      (p) => p !== "nativeMessaging",
+    );
     manifest.host_permissions = ["<all_urls>"];
     await fs.writeFile(manifestPath, JSON.stringify(manifest));
     const offscreen = path.join(extension, "offscreen.js");
     await fs.writeFile(
       offscreen,
       `
+ const fixtureSend=chrome.runtime.sendMessage.bind(chrome.runtime);
+ chrome.runtime.sendMessage=(message,...args)=>{
+   if(message?.type==="mods.meeting.chunk"&&globalThis.fixtureQuiet)message.voiced=false;
+   return fixtureSend(message,...args);
+ };
+ chrome.runtime.onMessage.addListener((m,s,reply)=>{
+   if(m?.fixtureQuiet!==undefined){globalThis.fixtureQuiet=m.fixtureQuiet;reply(true)}
+ });
+ const fixtureFetch=globalThis.fetch;
+ globalThis.fetch=async (input,init)=>{
+  const url=typeof input==="string"?input:input.url??String(input);
+  if(!url.startsWith("https://api.groq.com/"))return fixtureFetch(input,init);
+  const req=new Request(input,init);
+  if(req.url!=="https://api.groq.com/openai/v1/audio/transcriptions"||req.headers.get("authorization")!=="Bearer fixture-groq")throw Error("Wrong provider request");
+  const form=await req.formData();
+  if(!form.get("file")?.size)throw Error("Missing audio");
+  return Response.json({text:"Groq result for "+form.get("model")});
+ };
  const fixtureMic=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
  navigator.mediaDevices.getUserMedia=async constraints=>{
  if(!constraints.video)return fixtureMic(constraints)
@@ -520,6 +542,118 @@ async function until(fn, msg) {
       ),
       false,
     );
+    // Scope all native sends to this worker in the disposable profile.
+    await worker.evaluate(() => {
+      globalThis.fixtureStarts = [];
+      const original = globalThis.setTimeout.bind(globalThis);
+      globalThis.setTimeout = (cb, ms, ...rest) =>
+        original(cb, ms === 600000 ? 2500 : ms, ...rest);
+      const now = Date.now;
+      globalThis.fixtureClock = 0;
+      Date.now = () => now() + globalThis.fixtureClock;
+
+      chrome.runtime.connectNative = (name) => {
+        if (name !== "app.kol.meetings") throw Error("Wrong host");
+        let reply,
+          first = true;
+        return {
+          onMessage: {
+            addListener(fn) {
+              reply = fn;
+            },
+          },
+          onDisconnect: { addListener() {} },
+          disconnect() {},
+          postMessage(m) {
+            if (m.action === "meeting-session") {
+              globalThis.fixtureStarts.push(m);
+              queueMicrotask(() => reply({ event: "started" }));
+            } else if (m.action === "audio" && first) {
+              first = false;
+              reply({ event: "draft", text: "Kol draft" });
+              reply({ event: "transcript", text: "Saved by Kol" });
+            } else if (m.action === "stop")
+              queueMicrotask(() => reply({ event: "done" }));
+          },
+        };
+      };
+    });
+    async function silence() {
+      await worker.evaluate(async () => {
+        await chrome.runtime.sendMessage({ fixtureQuiet: true });
+        globalThis.fixtureClock += 300500;
+      });
+      await button("Resume").waitFor();
+      await page.getByText(/Paused after silence/).waitFor();
+      await worker.evaluate(() =>
+        chrome.runtime.sendMessage({ fixtureQuiet: false }),
+      );
+    }
+    const selectModel = async (model) => {
+      await page.getByLabel("Audio source").selectOption("microphone");
+      await page.getByLabel("Transcribe with").selectOption(model);
+    };
+    const finish = async () => {
+      await button("Stop recording").click();
+      await page.getByText(/Meeting ended/).waitFor();
+      await button("New meeting").click();
+    };
+    try {
+      for (const model of ["whisper-large-v3-turbo", "whisper-large-v3"]) {
+        await selectModel(model);
+        if (model.endsWith("turbo")) {
+          await page.getByLabel("Groq API key").fill("fixture-groq");
+          await button("Save key").click();
+        }
+        await button("Remove key").waitFor();
+        await button("Start meeting").click();
+        await button("Pause").waitFor();
+        await page
+          .getByText("Groq result for " + model, { exact: true })
+          .first()
+          .waitFor({ timeout: 12000 });
+        await finish();
+      }
+      await selectModel("whisper-large-v3");
+      await button("Remove key").click();
+      await button("Save key").waitFor();
+      for (const model of [
+        "nova-3",
+        "assemblyai-stt-3-7-realtime",
+        "scribe_v3_live",
+        "mods:whisper-large-v3-turbo",
+        "mods:whisper-large-v3",
+      ]) {
+        await selectModel(model);
+        assert.equal(await page.locator("input[type=password]").count(), 0);
+        await button("Start meeting").click();
+        await page.getByText("Saved by Kol", { exact: true }).first().waitFor();
+        if (model === "nova-3") {
+          await silence();
+          await button("Resume").click();
+          await button("Pause").waitFor();
+        }
+        const opened = await worker.evaluate(() =>
+          globalThis.fixtureStarts.at(-1),
+        );
+        assert.deepEqual(opened, {
+          action: "meeting-session",
+          model,
+          protocol: 1,
+          chunkSeconds: 6,
+          overlapSeconds: 0,
+        });
+        if (model === "scribe_v3_live") {
+          await silence();
+          await page.getByText(/Meeting ended/).waitFor();
+          await button("New meeting").click();
+        } else await finish();
+      }
+    } catch (e) {
+      console.log((await page.locator("body").innerText()).slice(0, 620));
+      throw e;
+    }
+    await selectModel("browser");
     await page.getByLabel("Audio source").selectOption("microphone");
     await button("Start meeting").click();
     await button("Pause").waitFor();

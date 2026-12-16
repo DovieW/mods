@@ -1141,10 +1141,7 @@ async function fixture() {
       await click("Send");
     }
     async function screenshot(name, width) {
-      if (!process.env.MODS_ASSISTANT_SCREENSHOTS) return;
-      await fs.mkdir(process.env.MODS_ASSISTANT_SCREENSHOTS, {
-        recursive: true,
-      });
+      // Exercise the same viewport whether or not screenshots are saved.
       if (width)
         await send("Emulation.setDeviceMetricsOverride", {
           width,
@@ -1152,6 +1149,10 @@ async function fixture() {
           deviceScaleFactor: 1,
           mobile: false,
         });
+      if (!process.env.MODS_ASSISTANT_SCREENSHOTS) return;
+      await fs.mkdir(process.env.MODS_ASSISTANT_SCREENSHOTS, {
+        recursive: true,
+      });
       const result = await send("Page.captureScreenshot", {
         format: "png",
         captureBeyondViewport: false,
