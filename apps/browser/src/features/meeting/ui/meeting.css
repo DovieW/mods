@@ -1,0 +1,327 @@
+.meetings {
+  --edge: #303945;
+  --surface: #151c25;
+  --dim: #9caebe;
+  --blue: #82beff;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 62rem;
+  margin: 0 auto;
+  min-height: 0;
+  height: 100dvh;
+  flex: 1;
+  color: #e6edf3;
+  background: #0d1117;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  padding: clamp(10px, 2vw, 24px);
+  gap: 12px;
+  overflow: auto;
+  container-type: inline-size;
+}
+.meetings * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.meetings :is(h1, h2, h3, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.meetings h1 {
+  white-space: nowrap;
+  min-width: max-content;
+  font-size: 19px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+}
+.meetings h2 {
+  font-size: 17px;
+}
+.meetings h3 {
+  font-size: 14px;
+}
+.meetings :where(button, select, input:not([type="checkbox"]), textarea),
+.meeting-link button {
+  border: 1px solid var(--edge, #303945);
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-height: 34px;
+  color: inherit;
+  font: inherit;
+  max-width: 100%;
+  background: #161e28;
+}
+.meetings :where(input:not([type="checkbox"]), textarea, select) {
+  width: 100%;
+  background: #0e141d;
+}
+.meetings :is(button, summary) {
+  cursor: pointer;
+  line-height: 1.3;
+}
+.meetings :is(button, summary):hover {
+  border-color: #78aff0;
+  color: #add5ff;
+}
+.meetings :is(button, select, input, textarea, summary):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.meetings button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.meetings .primary {
+  background: #80bbff;
+  color: #071528;
+  border-color: transparent;
+  font-weight: 650;
+}
+.meetings .primary:hover {
+  background: #a5d0ff;
+  color: #071528;
+}
+.meetings .danger {
+  color: #ffafb1;
+  background: #331b24;
+  border-color: #733443;
+}
+.meetings .quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--blue);
+}
+.meetings .row,
+.meeting-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.meetings .row > .grow {
+  flex: 1 1 110px;
+}
+.meetings .column {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.meetings .card {
+  background: var(--surface);
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  padding: 14px;
+}
+.meetings .wide {
+  width: 100%;
+  padding: 11px;
+}
+.meetings small,
+.meetings .muted,
+.meeting-link small {
+  font-size: 12px;
+  color: var(--dim, #9caebe);
+}
+.meetings label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.meetings summary {
+  padding: 5px 0;
+  color: var(--blue);
+}
+.meetings [role="alert"] {
+  color: #ffb8bb;
+}
+.meetings .live {
+  color: #69dfbc;
+  font-variant-numeric: tabular-nums;
+}
+.meetings .feed {
+  flex: auto;
+  overflow-y: auto;
+  min-height: 190px;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding-inline-end: 6px;
+}
+.meetings .entry {
+  padding: 9px 4px 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.meetings .entry + .entry {
+  border-top: 1px solid #222c38;
+}
+.meetings .entry time {
+  color: #89bdff;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.meetings .entry :is(button, summary) {
+  font-size: 12px;
+  min-height: 25px;
+  padding: 3px 6px;
+}
+.meetings .entry:is(.note, .bookmark, .image, .clip) {
+  padding-inline: 10px;
+  border-inline-start: 2px solid #e5b858;
+  background: #181f28;
+}
+.meetings .entry.found {
+  background: #1e3450;
+}
+.meetings mark {
+  color: #ffe6a0;
+  background: #554326;
+}
+.meetings :is(img, video) {
+  max-width: 100%;
+  max-height: 24rem;
+  border-radius: 8px;
+  display: block;
+}
+.meetings meter {
+  width: 72px;
+}
+.meetings .controls {
+  flex: none;
+}
+.meetings .feedback {
+  position: sticky;
+  top: 0;
+  background: #17263a;
+  padding: 8px;
+  border-radius: 8px;
+  z-index: 1;
+}
+.meeting-link {
+  padding: 7px 10px;
+  background: #152539;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.meeting-link span {
+  flex: 1;
+}
+.meeting-link small {
+  display: block;
+  user-select: all;
+}
+.meetings .history-row {
+  border-bottom: 1px solid var(--edge);
+  padding: 7px 0;
+}
+.meetings .history-row button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.meetings .history-row small {
+  display: block;
+  margin-top: 4px;
+}
+.meetings .split {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+.meetings .workflow-settings {
+  display: grid;
+  gap: 6px;
+}
+@container (min-width:650px) {
+  .meetings .split {
+    grid-template-columns: 1fr 1fr;
+  }
+  .meetings .entry {
+    font-size: 16px;
+  }
+}
+@container (max-width:460px) {
+  .meetings button,
+  .meetings select {
+    font-size: 12px;
+    padding: 6px 8px;
+  }
+  .meetings .card {
+    padding: 10px;
+  }
+  .meetings .row {
+    gap: 5px;
+  }
+}
+.meetings select.marks {
+  width: auto;
+  max-width: 9rem;
+}
+.assistant .meeting-time {
+  color: #82beff;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  padding: 0 2px;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.meetings > header button,
+.meetings .metadata button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.meetings .metadata {
+  flex-wrap: nowrap;
+}
+.meetings .metadata h2 {
+  font-size: 15px;
+}
+.meetings .status .grow {
+  flex-basis: auto;
+}
+.meetings .controls {
+  border-block: 1px solid var(--edge);
+  padding-block: 9px;
+  gap: 6px;
+}
+.meetings .feed {
+  flex-basis: 240px;
+}
+@container (max-width:480px) {
+  .meetings > header button span,
+  .meetings .metadata button span {
+    display: none;
+  }
+  .meetings > header button,
+  .meetings .metadata button {
+    min-width: 32px;
+  }
+  .meetings .metadata .grow {
+    flex-basis: 0;
+  }
+  .meetings .status .grow {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .meetings .status button {
+    padding-inline: 6px;
+  }
+  .meetings .status button span {
+    display: none;
+  }
+  .meetings .feed {
+    flex-basis: auto;
+  }
+  .meetings .entry {
+    padding-block: 6px 10px;
+  }
+}

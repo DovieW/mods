@@ -1,8 +1,7 @@
 import { desktopText, type TextChoice } from "./desktop-text";
-import { aiProviderOrigin } from "../domain/settings";
 
 import type { ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
-import { readAiProviderProfile, readProviderKey } from "./settings";
+import { readAiProviderProfile } from "./settings";
 
 export type AiProviderProfile = Awaited<
   ReturnType<typeof readAiProviderProfile>
@@ -13,30 +12,8 @@ type AiTextRequest = {
   maxOutputTokens?: number;
 };
 
-export async function providerCredential(
-  { id, settings }: AiProviderProfile,
-  signal: AbortSignal,
-  base = settings.base,
-) {
-  signal.throwIfAborted();
-  const credential = await readProviderKey(id, settings);
-  if ((settings.provider === "openai" || credential.synced) && !credential.key)
-    throw Error(
-      credential.synced
-        ? "Unlock the synced key in Maintenance → AI provider."
-        : "Save an OpenAI API key in Maintenance → AI provider.",
-    );
-  if (
-    !(await chrome.permissions.contains({
-      origins: [aiProviderOrigin(base)],
-    }))
-  )
-    throw Error("Allow access to the configured provider.");
-  const key = credential.key;
-  signal.throwIfAborted();
-  return key;
-}
-
+import { providerCredential } from "./credential";
+export { providerCredential };
 async function openProvider(profile: AiProviderProfile, signal: AbortSignal) {
   const { settings } = profile;
   const key = await providerCredential(profile, signal);

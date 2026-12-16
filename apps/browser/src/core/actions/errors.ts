@@ -63,7 +63,7 @@ const COMMAND_ERROR_MESSAGES = {
   native_dark_limit:
     "Remove a saved site dark theme in Options before saving another.",
   native_dark_ai_helper:
-    "Dark-mode discovery couldn’t reach OpenAI through the helper. Check OpenAI setup in Meeting notes.",
+    "Dark-mode discovery couldn’t reach OpenAI through the helper. Check OpenAI setup in Meetings.",
   no_group: "Create a tab group in this window first.",
   no_url:
     "A selected tab has no available URL. Wait for it to load, then try again.",
@@ -178,7 +178,7 @@ const COMMAND_ERROR_MESSAGES = {
   unknown_command:
     "This action is unavailable. Reload the extension and try again.",
   meeting_failed:
-    "The recording finished with an error. Check Meeting notes for details.",
+    "The recording finished with an error. Check Meetings for details.",
   voice_note_failed:
     "A voice note could not be transcribed. Check site access and the desktop helper.",
   action_disabled: "This action is disabled in Browser Mods settings.",

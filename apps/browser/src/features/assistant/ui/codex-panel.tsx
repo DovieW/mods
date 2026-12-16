@@ -1,3 +1,5 @@
+import type { MeetingLink } from "../../../contracts/meeting";
+import { liveQuestion } from "../adapters/meetings";
 import { Checkbox } from "../../../ui/checkbox";
 import { ScreenshotAccess, useScreenshotRetry } from "./screenshot-access";
 import { toolText } from "../domain/tools";
@@ -100,17 +102,22 @@ type Model = z.infer<typeof codexModels>["data"][number];
 type Notice = Parameters<Parameters<typeof openCodex>[2]>[0];
 
 export function CodexPanel({
+  meeting,
+  onJump,
   draft,
   setDraft,
   profile,
   windowId,
 }: {
+  meeting?: MeetingLink | undefined;
+  onJump?: ((at: number) => void) | undefined;
   draft: string;
   setDraft: (value: string) => void;
   profile: string;
   windowId: number;
 }) {
-  const key = "mods.assistant.codex." + profile;
+  const baseKey = "mods.assistant.codex." + profile;
+  const key = baseKey + (meeting ? "." + meeting.id : "");
   const [chats, setChats] = useState<Chat[]>([]);
   const [selected, setSelected] = useState<Chat>();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -160,28 +167,30 @@ export function CodexPanel({
     void readLocalCodex().then((value) => {
       if (!controller.signal.aborted) setLocal(value.enabled);
     });
-    void readCodexPreferences([key, key + ".settings", key + ".selected"]).then(
-      (stored) => {
-        if (controller.signal.aborted) return;
-        const list = indexSchema.safeParse(stored[key]);
-        if (list.success) {
-          setChats(list.data);
-          const saved = list.data.find(
-            (chat) => chat.id === stored[key + ".selected"],
-          );
-          setSelected(saved);
-          setChatReady(!saved);
-        }
-        const prefs = settingsSchema.safeParse(stored[key + ".settings"]);
-        if (prefs.success) setSettings(prefs.data);
-        if (!prefs.success || prefs.data.autoConnect)
-          void hasCodexAccess()
-            .then((ok) => {
-              if (ok && !controller.signal.aborted) setAutoStart(true);
-            })
-            .catch(reportError);
-      },
-    );
+    void readCodexPreferences([
+      key,
+      baseKey + ".settings",
+      key + ".selected",
+    ]).then((stored) => {
+      if (controller.signal.aborted) return;
+      const list = indexSchema.safeParse(stored[key]);
+      if (list.success) {
+        setChats(list.data);
+        const saved = list.data.find(
+          (chat) => chat.id === stored[key + ".selected"],
+        );
+        setSelected(saved);
+        setChatReady(!saved);
+      }
+      const prefs = settingsSchema.safeParse(stored[baseKey + ".settings"]);
+      if (prefs.success) setSettings(prefs.data);
+      if (!prefs.success || prefs.data.autoConnect)
+        void hasCodexAccess()
+          .then((ok) => {
+            if (ok && !controller.signal.aborted) setAutoStart(true);
+          })
+          .catch(reportError);
+    });
     return () => {
       controller.abort();
       cancelTurn.current?.();
@@ -204,7 +213,7 @@ export function CodexPanel({
   function change(patch: Partial<typeof settings>) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    void saveCodexPreferences({ [key + ".settings"]: next });
+    void saveCodexPreferences({ [baseKey + ".settings"]: next });
   }
 
   async function perform(
@@ -388,6 +397,7 @@ export function CodexPanel({
         undefined,
         previous,
         screenshotRetry.ask,
+        await liveQuestion(input, meeting),
       );
       const policy = await controls();
       const entries = codexTools(tools).filter((t) =>
@@ -653,7 +663,13 @@ export function CodexPanel({
         const response = z.object({ turn: z.object({ id: z.string() }) }).parse(
           await c.request("turn/start", {
             threadId: id,
-            input: [{ type: "text", text: input, text_elements: [] }],
+            input: [
+              {
+                type: "text",
+                text: input + tools.meetingInstructions,
+                text_elements: [],
+              },
+            ],
             model: chosen.id,
             ...(chosen.supportedReasoningEfforts.some(
               ({ reasoningEffort }) => reasoningEffort === settings.effort,
@@ -1211,7 +1227,9 @@ export function CodexPanel({
             </h2>
             <p>
               {signedIn
-                ? "Ask about the page or give Codex a browser task."
+                ? meeting
+                  ? "Ask about the discussion or request a summary."
+                  : "Ask about the page or give Codex a browser task."
                 : accountStatus === "unavailable"
                   ? "Retry the account check using your current connection."
                   : "Select Connect to use Codex through Desktop Mods."}
@@ -1238,10 +1256,13 @@ export function CodexPanel({
           </button>
         )}
         {messages.map((message, index) => (
-          <ChatMessage key={index} message={message} />
+          <ChatMessage onJump={onJump} key={index} message={message} />
         ))}
         {stream && (
-          <ChatMessage message={{ role: "assistant", text: stream }} />
+          <ChatMessage
+            onJump={onJump}
+            message={{ role: "assistant", text: stream }}
+          />
         )}
         {reasoning && (
           <details>

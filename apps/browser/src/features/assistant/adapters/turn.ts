@@ -372,13 +372,14 @@ export async function runTurn(
   });
   const agent = new Agent<unknown, AgentOutputType>({
     name: "Browser Mods",
-    instructions: assistantInstructions(
-      tools.mode,
-      tools.hasCurrent,
-      tools.currentIsWeb,
-      tools.hasPrevious,
-      policy.values.api,
-    ),
+    instructions:
+      assistantInstructions(
+        tools.mode,
+        tools.hasCurrent,
+        tools.currentIsWeb,
+        tools.hasPrevious,
+        policy.values.api,
+      ) + tools.meetingInstructions,
     model,
     modelSettings,
     tools: hostedTools

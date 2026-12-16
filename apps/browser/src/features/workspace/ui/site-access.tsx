@@ -203,6 +203,10 @@ const details: Record<string, [string, string]> = {
     "View recently closed tabs and windows, restore them and see synced sessions.",
   ],
   tabCapture: ["Tab capture", "Capture audio and video from a tab you select."],
+  desktopCapture: [
+    "Screen capture",
+    "Choose a tab, window or screen to share with Meetings.",
+  ],
   activeTab: [
     "Active tab",
     "Temporarily access the current tab when you invoke a command.",

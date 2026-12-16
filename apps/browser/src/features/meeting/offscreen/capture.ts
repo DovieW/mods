@@ -1,3 +1,4 @@
+import { visualCapture } from "./visual";
 function sendChunk(id: string, buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
   let binary = "";
@@ -13,13 +14,98 @@ function sendChunk(id: string, buffer: ArrayBuffer) {
   });
 }
 
-async function captureTab(id: string, streamId: string, released: () => void) {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: false,
-    audio: {
-      mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId },
-    } as MediaTrackConstraints,
-  });
+async function captureTab(
+  id: string,
+  request: Record<string, unknown>,
+  released: () => void,
+) {
+  const { streamId, display } = request;
+  const constraint = {
+    mandatory: {
+      chromeMediaSource: display ? "desktop" : "tab",
+      chromeMediaSourceId: streamId,
+    },
+  } as MediaTrackConstraints;
+  const stream = streamId
+    ? await navigator.mediaDevices.getUserMedia({
+        video: display ? constraint : false,
+        audio: constraint,
+      })
+    : new MediaStream();
+  for (const track of stream.getVideoTracks()) track.stop();
+  if (streamId && !stream.getAudioTracks().length)
+    throw Error("No shared audio. Select Share audio in the picker.");
+  let input: MediaStream | undefined,
+    device = "",
+    paused = false,
+    muted = false;
+  let micSource: MediaStreamAudioSourceNode | undefined;
+  const levels = new BroadcastChannel("mods.meeting.levels");
+  let meter: AnalyserNode | undefined, micMeter: AnalyserNode | undefined;
+  const values = new Uint8Array(256);
+  function level(node?: AnalyserNode) {
+    if (!node) return 0;
+    node.getByteTimeDomainData(values);
+    let peak = 0;
+    for (const x of values) peak = Math.max(peak, Math.abs(x - 128));
+    return Math.min(1, peak / 56);
+  }
+  function disconnect() {
+    micSource?.disconnect();
+    micMeter?.disconnect();
+    for (const track of input?.getTracks() ?? []) track.stop();
+    micSource = micMeter = input = undefined;
+    device = "";
+  }
+  function isClosed() {
+    return closed;
+  }
+  async function microphone(mic: string, mute: boolean) {
+    if (!audio || !processor || closed) return;
+    if (device !== mic) {
+      if (!mic) disconnect();
+      else {
+        const next = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            ...(mic === "default" ? {} : { deviceId: { exact: mic } }),
+          },
+        });
+        if (isClosed()) {
+          next.getTracks().forEach((t) => {
+            t.stop();
+          });
+          return;
+        }
+        disconnect();
+        input = next;
+        device = mic;
+        micSource = audio.createMediaStreamSource(input);
+        micMeter = audio.createAnalyser();
+        micMeter.fftSize = 256;
+        micSource.connect(micMeter).connect(processor);
+        for (const track of input.getAudioTracks())
+          track.onended = () => {
+            if (input !== next) return;
+            disconnect();
+            void chrome.runtime
+              .sendMessage({ type: "mods.meeting.mic-lost", id })
+              .catch(() => {});
+          };
+      }
+    }
+    muted = mute;
+    for (const track of input?.getAudioTracks() ?? [])
+      track.enabled = !muted && !paused;
+  }
+  function pause(value: boolean) {
+    paused = value;
+    for (const track of input?.getAudioTracks() ?? [])
+      track.enabled = !muted && !paused;
+    if (paused) meter?.disconnect();
+    else if (processor) meter?.connect(processor);
+  }
   let audio: AudioContext | undefined;
   let closed = false;
   let working = 0;
@@ -51,6 +137,8 @@ async function captureTab(id: string, streamId: string, released: () => void) {
   async function stop(flush: boolean) {
     if (closed) return;
     closed = true;
+    disconnect();
+    levels.close();
     for (const track of stream.getTracks()) track.stop();
     if (flush) await flushAudio();
     processor?.port.close();
@@ -68,8 +156,13 @@ async function captureTab(id: string, streamId: string, released: () => void) {
 
   try {
     audio = new AudioContext({ sampleRate: 48000 });
-    const source = audio.createMediaStreamSource(stream);
-    source.connect(audio.destination);
+    if (streamId) {
+      const playback = audio.createMediaStreamSource(stream);
+      if (!display) playback.connect(audio.destination);
+      meter = audio.createAnalyser();
+      meter.fftSize = 256;
+      playback.connect(meter);
+    }
     await audio.audioWorklet.addModule(chrome.runtime.getURL("meeting-pcm.js"));
     processor = new AudioWorkletNode(audio, "browser-mods-meeting", {
       numberOfInputs: 1,
@@ -78,13 +171,17 @@ async function captureTab(id: string, streamId: string, released: () => void) {
       channelCountMode: "explicit",
     });
     // The recording branch emits silence. The original source is routed separately.
-    source.connect(processor).connect(audio.destination);
+    meter?.connect(processor);
+    processor.connect(audio.destination);
+    await microphone(typeof request.mic === "string" ? request.mic : "", false);
     processor.port.onmessage = ({ data }: MessageEvent<unknown>) => {
       if (data === "flushed") {
         pendingFlush?.();
         return;
       }
       if (!(data instanceof ArrayBuffer) || (closed && !pendingFlush)) return;
+      if (!closed)
+        levels.postMessage({ id, output: level(meter), mic: level(micMeter) });
       if (working >= 24) {
         failure =
           "Transcription fell behind. Capture stopped and the transcript is available.";
@@ -121,8 +218,10 @@ async function captureTab(id: string, streamId: string, released: () => void) {
         { once: true },
       );
     await audio.resume();
-    return { stop, flush: flushAudio };
+    return { stop, flush: flushAudio, microphone, pause };
   } catch (error) {
+    disconnect();
+    levels.close();
     for (const track of stream.getTracks()) track.stop();
     await audio?.close().catch(() => {});
     throw error;
@@ -132,6 +231,9 @@ async function captureTab(id: string, streamId: string, released: () => void) {
 export function registerMeetingCapture() {
   let active:
     { id: string; operation: ReturnType<typeof captureTab> } | undefined;
+
+  const visual = visualCapture();
+  let pending = Promise.resolve();
   chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
     if (
       sender.id !== chrome.runtime.id ||
@@ -142,55 +244,58 @@ export function registerMeetingCapture() {
       !("target" in message) ||
       message.target !== "offscreen" ||
       !("type" in message) ||
+      typeof message.type !== "string" ||
+      !message.type.startsWith("meeting-") ||
       !("id" in message) ||
       typeof message.id !== "string"
     )
       return;
-    const id = message.id;
-    if (message.type === "meeting-stop") {
-      if (active?.id !== id) return;
-      const flush = "flush" in message && message.flush === true;
-      const operation = active.operation;
-      active = undefined;
-      void operation.then((capture) => capture.stop(flush)).catch(() => {});
-      respond({ ok: true });
-      return;
+    const { id, type } = message;
+    const data = message as Record<string, unknown>;
+    async function handle() {
+      if (type === "meeting-visual") return visual.capture(id, data);
+      if (type === "meeting-stop") {
+        const current = active?.id === id ? active.operation : undefined;
+        const media = visual.stop(id);
+        if (current) await (await current).stop(data.flush === true);
+        await media;
+        return;
+      }
+      if (type === "meeting-start") {
+        if (active) throw Error("Capture already running.");
+        const operation = captureTab(id, data, () => {
+          if (active?.id === id) active = undefined;
+        });
+        active = { id, operation };
+        try {
+          await operation;
+        } catch (e) {
+          active = undefined;
+          throw e;
+        }
+        return;
+      }
+      if (active?.id !== id) throw Error("Audio source lost.");
+      const session = await active.operation;
+      if (type === "meeting-flush") return session.flush();
+      if (type === "meeting-pause") {
+        session.pause(data.paused === true);
+        if (data.paused) await Promise.all([session.flush(), visual.stop(id)]);
+        return;
+      }
+      if (type === "meeting-mic" && typeof data.mic === "string")
+        return session.microphone(data.mic, data.muted === true);
+      throw Error("Unknown audio action.");
     }
-    if (message.type === "meeting-flush" && active?.id === id) {
-      void active.operation
-        .then((capture) => capture.flush())
-        .then(
-          () => {
-            respond({ ok: true });
-          },
-          () => {
-            respond({ ok: false });
-          },
-        );
-      return true;
-    }
-    if (
-      message.type !== "meeting-start" ||
-      !("streamId" in message) ||
-      typeof message.streamId !== "string" ||
-      message.streamId.length > 1024
-    )
-      return;
-    if (active) {
-      respond({ ok: false });
-      return;
-    }
-    const operation = captureTab(id, message.streamId, () => {
-      if (active?.id === id) active = undefined;
-    });
-    active = { id, operation };
-    void operation.then(
+    pending = pending.then(handle).then(
       () => {
         respond({ ok: true });
       },
-      () => {
-        if (active?.id === id) active = undefined;
-        respond({ ok: false });
+      (error: unknown) => {
+        respond({
+          ok: false,
+          error: error instanceof Error ? error.message : "Capture failed.",
+        });
       },
     );
     return true;

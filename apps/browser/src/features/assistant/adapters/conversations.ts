@@ -43,10 +43,14 @@ function readServiceTier(value: unknown): AssistantServiceTier {
   return parsed.success ? parsed.data : "inherit";
 }
 
-export async function chatStore(profile: AiProviderProfile) {
+export async function chatStore(
+  profile: AiProviderProfile,
+  meetingId?: string,
+) {
   const provider = await sha256(
     JSON.stringify([
       profile.id,
+      ...(meetingId ? [meetingId] : []),
       profile.settings.provider,
       assistantBase(profile.settings),
     ]),
@@ -77,8 +81,25 @@ export async function chatStore(profile: AiProviderProfile) {
         .sort((a, b) => b.chat.updated - a.chat.updated)[0]?.messages ?? []
     );
   }
-  async function saveTranscript(chat: Chat, messages: Transcript) {
+  async function saveTranscript(
+    chat: Chat,
+    messages: Transcript,
+    meeting = false,
+  ) {
     const key = localKey(chat.id);
+    const localOnly = "mods.assistant.onDevice." + chat.id;
+    if (
+      meetingId ||
+      meeting ||
+      (await chrome.storage.local.get(localOnly))[localOnly]
+    ) {
+      await chrome.storage.local.set({
+        [localOnly]: true,
+        [key]: { chat, messages },
+      });
+      await chrome.storage.sync.remove(key);
+      return true;
+    }
     const encoder = new TextEncoder();
     const recent = messages.slice(-20).map((message) => ({
       ...message,
@@ -171,7 +192,7 @@ export async function chatStore(profile: AiProviderProfile) {
     async removeTranscript(id: string) {
       const key = localKey(id);
       await chrome.storage.sync.remove(key);
-      await chrome.storage.local.remove(key);
+      await chrome.storage.local.remove([key, "mods.assistant.onDevice." + id]);
     },
     update,
     async compatibilityWasChecked(fingerprint: string) {

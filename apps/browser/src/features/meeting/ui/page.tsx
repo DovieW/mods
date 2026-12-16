@@ -1,292 +1,553 @@
-import { ModIcon } from "../../../ui/mod-icon";
-import { useEffect, useState } from "react";
-import type { MeetingState } from "../../../contracts/meeting";
+import { useEffect, useRef, useState } from "react";
 import {
+  Archive,
+  ArchiveRestore,
+  Folder,
+  Pencil,
+  Library,
+  Plus,
+  PanelRight,
+  ExternalLink,
+} from "lucide-react";
+import { ModIcon } from "../../../ui/mod-icon";
+import {
+  timestamp,
+  type MeetingRecord,
+  type MeetingState,
+  type Passage,
+} from "../../../contracts/meeting";
+import { readMeeting, watchMeeting } from "../adapters/storage";
+import {
+  editRecord,
+  getRecord,
+  listMeetings,
+  observeLibrary,
+  passages,
+} from "../adapters/library";
+import {
+  watchAiProviderProfile,
+  askMeeting,
   copyMeetingSummary,
+  defaults,
+  exportMeeting,
+  fullText,
+  generateNotes,
   meetingAction,
   meetingIssue,
   openMeetingPage,
   openMeetingSidebar,
 } from "../adapters/page";
-import { readMeeting, watchMeeting } from "../adapters/storage";
-import { MeetingPreferencesPanel } from "./preferences";
+import { History } from "./history";
+import { Setup, CaptureControls, type Run } from "./setup";
+import { Timeline, type Ask } from "./timeline";
 
-const phaseText = {
-  starting: "Starting audio capture…",
-  recording: "Recording and transcribing",
-  finishing: "Finishing transcription…",
-  complete: "Meeting ended",
+const labels = {
+  tab: "Tab playback",
+  desktop: "Desktop output",
+  microphone: "Microphone",
+  window: "Window",
 };
-
-function notesText(state: MeetingState) {
-  if (!state.notes) return state.transcript;
-  const { summary, decisions, actions } = state.notes;
-  return [
-    "Summary",
-    summary,
-    ...(decisions.length
-      ? ["Decisions", ...decisions.map((item) => "- " + item)]
-      : []),
-    ...(actions.length
-      ? ["Action items", ...actions.map((item) => "- " + item)]
-      : []),
-    "Transcript",
-    state.transcript,
-  ].join("\n\n");
-}
-
-export function MeetingPage({ panel }: { panel: boolean }) {
+type Config = Awaited<ReturnType<typeof defaults>>;
+export function MeetingPage({
+  panel,
+  onAsk,
+  initialId,
+  initialAt,
+}: {
+  panel: boolean;
+  onAsk?: Ask;
+  initialId?: string | undefined;
+  initialAt?: number | undefined;
+}) {
+  const [config, setConfig] = useState<Config>();
   const [state, setState] = useState<MeetingState>();
-  const [ready, setReady] = useState(false);
-  const [working, setWorking] = useState("");
-  const [notice, setNotice] = useState("");
+  const [history, setHistory] = useState<MeetingRecord[]>([]);
+  const [selected, setSelected] = useState(initialId ?? "");
+  const [focus, setFocus] = useState(0);
+  const [library, showLibrary] = useState(false);
+  const [editor, edit] = useState<"Rename" | "Groups">();
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [dirty, setDirty] = useState(false);
-  const visibleTranscript = [state?.transcript, state?.draft]
-    .filter(Boolean)
-    .join("\n");
-
-  useEffect(() => {
-    let active = true;
-    function refresh() {
-      void readMeeting().then(
-        (current) => {
-          if (active) {
-            setState(current);
-            setReady(true);
-            if (current) setDirty(false);
-          }
-        },
-        () => {
-          if (active) setError("Couldn’t read the current meeting.");
-        },
-      );
-    }
-    refresh();
-    void meetingAction("view").catch(() => {});
-    void meetingIssue()
-      .then((issue) => {
-        if (active && issue) setError(issue);
-      })
-      .catch(() => {});
-    const stop = watchMeeting(refresh);
-    return () => {
-      active = false;
-      stop();
-    };
-  }, []);
-
-  function run(label: string, action: () => Promise<unknown>, success = "") {
+  const [notice, setNotice] = useState("");
+  const [item, setItem] = useState<MeetingRecord>();
+  const [parts, setParts] = useState<Passage[]>([]);
+  const last = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function failed(e: unknown) {
+    setError(e instanceof Error ? e.message : "Meeting action failed.");
+  }
+  const run: Run = (action, success = "") => {
+    setBusy(true);
     setError("");
     setNotice("");
-    setWorking(label);
     void action()
-      .then(
-        () => {
-          setNotice(success);
-        },
-        (reason: unknown) => {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : "Couldn’t finish this action.",
-          );
-        },
-      )
+      .then(() => {
+        setNotice(success);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => {
+          setNotice("");
+        }, 2400);
+      }, failed)
       .finally(() => {
-        setWorking("");
+        setBusy(false);
       });
+  };
+  useEffect(() => {
+    let active = true,
+      version = 0;
+    const aliveNow = () => active;
+    async function refresh() {
+      const pass = ++version;
+      const current = await readMeeting();
+      if (active && pass === version) setState(current);
+    }
+    const watch = watchAiProviderProfile(() => {
+      void defaults()
+        .then((prefs) => {
+          if (!active) return;
+          setConfig(prefs);
+          setSelected("");
+          setHistory([]);
+          showLibrary(false);
+          void meetingAction("view").catch(failed);
+        })
+        .catch(failed);
+    });
+    const unwatch = watchMeeting(() => {
+      void refresh().catch(failed);
+    });
+    void (async () => {
+      await meetingAction("view");
+      const [prefs, issue] = await Promise.all([defaults(), meetingIssue()]);
+      if (!aliveNow()) return;
+      setConfig(prefs);
+      if (issue) setError(issue);
+      await refresh();
+    })().catch(failed);
+    return () => {
+      active = false;
+      watch();
+      unwatch();
+      clearTimeout(timer.current);
+    };
+  }, []);
+  const profile = config?.profile ?? "";
+  const current = state?.profile === profile ? state : undefined;
+  const active = current && current.phase !== "complete" ? current : undefined;
+  const id = library ? "" : selected || current?.id || "";
+  const record = item?.id === id && item.profile === profile ? item : undefined;
+  useEffect(() => {
+    if (!profile) return;
+    let alive = true,
+      rev = 0,
+      cache: Passage[] = [],
+      reset = false;
+    edit(undefined);
+    setItem(undefined);
+    setParts([]);
+    last.current = 0;
+    async function load(changed = "") {
+      if (id && changed && changed !== id && changed !== "reset:" + id) return;
+      const token = ++rev;
+      if (!id) {
+        const list = await listMeetings(profile);
+        if (alive && token === rev) setHistory(list);
+        return;
+      }
+      if (changed.startsWith("reset:")) reset = true;
+      const next = await getRecord(id, profile);
+      const seq = reset ? 0 : last.current;
+      const more = next.count > seq ? await passages(id, profile, seq) : [];
+      if (!alive || token !== rev) return;
+      if (reset || more.length) {
+        cache = [...(reset ? [] : cache), ...more];
+        last.current = Math.max(next.count, more.at(-1)?.seq ?? 0);
+        reset = false;
+        setParts([...cache].sort((a, b) => a.at - b.at || a.seq - b.seq));
+      }
+      setItem(next);
+    }
+    function refresh(change?: string) {
+      void load(change).catch((e: unknown) => {
+        if (alive) {
+          failed(e);
+          setSelected("");
+          showLibrary(true);
+        }
+      });
+    }
+    const off = observeLibrary(refresh);
+    refresh();
+    return () => {
+      alive = false;
+      off();
+    };
+  }, [id, profile]);
+  const ask: Ask =
+    onAsk ??
+    ((link, prompt) => {
+      run(() => askMeeting(link, prompt));
+    });
+  function open(next = "", seq = 0) {
+    setSelected(next);
+    setFocus(seq);
+    showLibrary(false);
+    setError("");
   }
-
+  const draft = id === current?.id ? (current.draft ?? "") : "";
+  const hasSpeech = !!draft || parts.some((p) => p.kind === "speech");
+  const transcript = () =>
+    [...parts.filter((p) => p.kind === "speech").map((p) => p.text), draft]
+      .filter(Boolean)
+      .join("\n");
+  const jump =
+    initialAt !== undefined && id === initialId
+      ? (
+          parts.find(
+            (p) => Math.floor(p.at / 1000) === Math.floor(initialAt / 1000),
+          ) ?? parts.findLast((p) => p.at < initialAt)
+        )?.seq
+      : undefined;
   return (
-    <main
-      className="workspace"
-      style={{ margin: "auto", padding: "24px 16px", maxWidth: "54rem" }}
-    >
-      <header className="workspace-toolbar" style={{ flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0 }}>
-          <span className="mod-label">
-            <ModIcon name="meeting-notes" size={24} />
-            Meeting notes
-          </span>
+    <main className="meetings">
+      <header className="row">
+        <h1>
+          <ModIcon name="meeting-notes" size={24} />
+          Meetings
         </h1>
+        {id && (
+          <button
+            title="Library"
+            aria-label="Library"
+            onClick={() => {
+              showLibrary(true);
+            }}
+          >
+            <Library size={16} />
+            <span>Library</span>
+          </button>
+        )}
+        {active && id !== active.id && (
+          <button
+            className="live"
+            onClick={() => {
+              open();
+            }}
+          >
+            ● Live
+          </button>
+        )}
+        {!active && (current || selected || library) && (
+          <button
+            title="New meeting"
+            aria-label="New meeting"
+            onClick={() => {
+              run(async () => {
+                if (current) await meetingAction("new", { id: current.id });
+                open();
+              });
+            }}
+          >
+            <Plus size={16} />
+            <span>New meeting</span>
+          </button>
+        )}
         <button
-          type="button"
+          className="quiet"
+          aria-label={panel ? "Open in a tab" : "Open in sidebar"}
+          title={panel ? "Open in a tab" : "Open in sidebar"}
           onClick={() => {
-            run("", panel ? openMeetingPage : openMeetingSidebar);
+            run(() => (panel ? openMeetingPage(id) : openMeetingSidebar(id)));
           }}
         >
-          {panel ? "Open in a tab" : "Open in sidebar"}
+          {panel ? <ExternalLink size={16} /> : <PanelRight size={16} />}
+          <span>{panel ? "Open in a tab" : "Open in sidebar"}</span>
         </button>
       </header>
-      {ready && !state && (
-        <section>
-          <h2>Start a meeting</h2>
-          <p className="muted">
-            On a browser call, right-click and choose Transcribe audio from this
-            tab. On Kubuntu, start desktop audio to hear the default output
-            device, including native meeting apps.
-          </p>
-          <p id="audio-share-note">
-            During capture, the desktop helper sends the selected playback audio
-            to OpenAI.
-          </p>
-          <MeetingPreferencesPanel onDirty={setDirty} />
-          <div className="settings-actions">
-            <button
-              type="button"
-              disabled={!!working || dirty}
-              aria-describedby="audio-share-note"
-              onClick={() => {
-                run("Starting desktop audio", () => meetingAction("desktop"));
-              }}
-            >
-              Start desktop audio
-            </button>
-            <button
-              type="button"
-              disabled={!!working}
-              onClick={() => {
-                run(
-                  "Checking setup",
-                  () => meetingAction("status"),
-                  "The helper found a key.",
-                );
-              }}
-            >
-              Check OpenAI setup
-            </button>
-          </div>
-        </section>
+      {(error || notice) && (
+        <div className="feedback row">
+          <span className="grow" role={error ? "alert" : "status"}>
+            {error || notice}
+          </span>
+          <button
+            aria-label="Dismiss"
+            onClick={() => {
+              setError("");
+              setNotice("");
+            }}
+          >
+            ×
+          </button>
+        </div>
       )}
-      {state && (
-        <>
-          <p role="status">
-            {phaseText[state.phase]} ·{" "}
-            {state.source === "tab" ? "Tab playback" : "Desktop output"} ·{" "}
-            {state.mode === "realtime" ? "Realtime" : "Chunks"}
+      {state &&
+        state.profile !== profile &&
+        config &&
+        state.phase !== "complete" && (
+          <p role="alert">
+            A Meeting is recording in another profile.{" "}
+            <button
+              className="danger"
+              onClick={() => {
+                run(() => meetingAction("stop", { id: state.id }));
+              }}
+            >
+              Stop recording
+            </button>
           </p>
-          {state.timedOut && <p role="status">Meeting time limit reached.</p>}
-          <div className="settings-actions">
-            {state.phase !== "complete" ? (
+        )}
+      {config && active && (
+        <CaptureControls
+          panel={panel}
+          state={active}
+          config={config}
+          busy={busy}
+          run={run}
+        />
+      )}
+      {config && !id && (
+        <div className="split">
+          {(!state || state.phase === "complete") && (
+            <Setup
+              key={profile}
+              started={() => {
+                open();
+              }}
+              config={config}
+              panel={panel}
+              run={run}
+              busy={busy}
+            />
+          )}
+          <History items={history} run={run} open={open} />
+        </div>
+      )}
+      {record && (
+        <>
+          <div>
+            <div className="row metadata">
+              <h2 className="grow">{record.title}</h2>
               <button
-                type="button"
-                disabled={state.phase === "finishing" || !!working}
+                className="quiet"
+                aria-label="Rename"
+                title="Rename"
                 onClick={() => {
-                  run("Stopping recording", () => meetingAction("stop"));
+                  edit("Rename");
+                  setValue(record.title);
                 }}
               >
-                Stop recording
+                <Pencil size={15} />
+                <span>Rename</span>
               </button>
-            ) : (
-              <>
+              <button
+                className="quiet"
+                aria-label="Groups"
+                title="Groups"
+                onClick={() => {
+                  edit("Groups");
+                  setValue(record.groups.join(", "));
+                }}
+              >
+                <Folder size={15} />
+                <span>Groups</span>
+              </button>
+              {record.ended && (
                 <button
-                  type="button"
-                  disabled={!state.transcript || !!working}
+                  className="quiet"
+                  aria-label={record.archived ? "Restore" : "Archive"}
+                  title={record.archived ? "Restore" : "Archive"}
                   onClick={() => {
-                    run("Generating notes", () => meetingAction("summarize"));
+                    run(() =>
+                      editRecord(id, record.profile, {
+                        archived: !record.archived,
+                      }),
+                    );
                   }}
                 >
-                  {state.notes ? "Regenerate notes" : "Generate notes"}
+                  {record.archived ? (
+                    <ArchiveRestore size={15} />
+                  ) : (
+                    <Archive size={15} />
+                  )}
+                  <span>{record.archived ? "Restore" : "Archive"}</span>
+                </button>
+              )}
+            </div>
+            {editor && (
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(async () => {
+                    await editRecord(
+                      id,
+                      profile,
+                      editor === "Rename"
+                        ? { title: value.trim() }
+                        : {
+                            groups: [
+                              ...new Set(
+                                value
+                                  .split(",")
+                                  .map((v) => v.trim())
+                                  .filter(Boolean),
+                              ),
+                            ],
+                          },
+                    );
+                    edit(undefined);
+                  });
+                }}
+              >
+                <label className="grow">
+                  {editor === "Rename"
+                    ? "Meeting title"
+                    : "Groups, separated by commas"}
+                  <input
+                    autoFocus
+                    maxLength={240}
+                    value={value}
+                    onChange={(e) => {
+                      setValue(e.currentTarget.value);
+                    }}
+                  />
+                </label>
+                <button
+                  disabled={busy || (editor === "Rename" && !value.trim())}
+                >
+                  Save
                 </button>
                 <button
                   type="button"
-                  disabled={!!working}
                   onClick={() => {
-                    run("Clearing meeting", () => meetingAction("clear"));
+                    edit(undefined);
                   }}
                 >
-                  Clear meeting
+                  Cancel
                 </button>
-              </>
+              </form>
             )}
-            {state.phase === "recording" && state.mode === "chunks" && (
-              <button
-                type="button"
-                disabled={!!working}
-                onClick={() => {
-                  run("Sending chunk", () => meetingAction("flush"));
-                }}
-              >
-                Send chunk now
-              </button>
-            )}
-            {visibleTranscript && (
-              <button
-                type="button"
-                onClick={() => {
-                  run(
-                    "Copying transcript",
-                    () => copyMeetingSummary(visibleTranscript),
-                    "Copied.",
-                  );
-                }}
-              >
-                Copy transcript
-              </button>
-            )}
-            {state.notes && (
-              <button
-                type="button"
-                onClick={() => {
-                  run(
-                    "Copying meeting",
-                    () => copyMeetingSummary(notesText(state)),
-                    "Copied.",
-                  );
-                }}
-              >
-                Copy notes and transcript
-              </button>
-            )}
+            <small>
+              {record.ended ? "Meeting ended" : "Transcribing"} ·{" "}
+              {labels[record.source]} ·{" "}
+              {record.mode === "realtime" ? "Realtime" : "Chunks"}
+            </small>
+            <small>
+              {" "}
+              {record.ended
+                ? " · " + timestamp(record.ended - record.started)
+                : ""}{" "}
+              {record.groups.length ? " · " + record.groups.join(" · ") : ""}
+            </small>
           </div>
-          {state.notes && (
-            <section aria-label="Generated notes">
-              <h2>Summary</h2>
-              <p>{state.notes.summary}</p>
-              {state.notes.decisions.length > 0 && (
+          {current?.id === id && current.timedOut && (
+            <p role="status">Meeting time limit reached.</p>
+          )}
+          {(record.failure || active?.failure) && (
+            <p role="alert">{record.failure || active?.failure}</p>
+          )}
+          <Timeline
+            key={id + "." + String(jump ?? focus)}
+            item={record}
+            parts={parts}
+            run={run}
+            draft={draft}
+            ask={ask}
+            focus={jump ?? focus}
+          />
+          <div className="row">
+            <button
+              disabled={!hasSpeech}
+              onClick={() => {
+                run(() => copyMeetingSummary(transcript()), "Copied.");
+              }}
+            >
+              Copy transcript
+            </button>
+            {record.ended && (
+              <button
+                disabled={!hasSpeech || busy}
+                onClick={() => {
+                  run(() => generateNotes(record, parts));
+                }}
+              >
+                {record.notes ? "Regenerate notes" : "Generate notes"}
+              </button>
+            )}
+            <details>
+              <summary>Export</summary>
+              <div className="row">
+                <button
+                  onClick={() => {
+                    run(
+                      () => copyMeetingSummary(fullText(record, parts)),
+                      "Copied.",
+                    );
+                  }}
+                >
+                  Copy notes and transcript
+                </button>
+                <button
+                  onClick={() => {
+                    run(
+                      () =>
+                        copyMeetingSummary(
+                          parts
+                            .filter((p) => p.kind === "bookmark")
+                            .map((p) => timestamp(p.at) + " " + p.text)
+                            .join("\n"),
+                        ),
+                      "Copied.",
+                    );
+                  }}
+                >
+                  Copy bookmarks
+                </button>
+                {(["txt", "md", "zip"] as const).map((format) => (
+                  <button
+                    key={format}
+                    onClick={() => {
+                      run(() => exportMeeting(record, parts, format));
+                    }}
+                  >
+                    {format === "txt"
+                      ? "Text"
+                      : format === "md"
+                        ? "Markdown"
+                        : "ZIP with visuals"}
+                  </button>
+                ))}
+              </div>
+            </details>
+          </div>
+          {record.notes && (
+            <section className="column card" aria-label="Generated notes">
+              <h3>Summary</h3>
+              <p>{record.notes.summary}</p>
+              {record.notes.decisions.length > 0 && (
                 <>
                   <h3>Decisions</h3>
                   <ul>
-                    {state.notes.decisions.map((item, index) => (
-                      <li key={index}>{item}</li>
+                    {record.notes.decisions.map((d, i) => (
+                      <li key={i}>{d}</li>
                     ))}
                   </ul>
                 </>
               )}
-              {state.notes.actions.length > 0 && (
+              {record.notes.actions.length > 0 && (
                 <>
                   <h3>Action items</h3>
                   <ul>
-                    {state.notes.actions.map((item, index) => (
-                      <li key={index}>{item}</li>
+                    {record.notes.actions.map((d, i) => (
+                      <li key={i}>{d}</li>
                     ))}
                   </ul>
                 </>
               )}
             </section>
           )}
-          <section aria-label="Transcript">
-            <h2>Transcript</h2>
-            {visibleTranscript ? (
-              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                {visibleTranscript}
-              </p>
-            ) : (
-              <p className="muted">
-                {state.phase === "complete"
-                  ? "No speech was transcribed."
-                  : "Waiting for the first audio segment…"}
-              </p>
-            )}
-          </section>
         </>
-      )}
-      {(working || notice) && (
-        <p role="status">{working ? working + "…" : notice}</p>
-      )}
-      {(error || state?.failure) && (
-        <p role="alert">{error || state?.failure}</p>
       )}
     </main>
   );

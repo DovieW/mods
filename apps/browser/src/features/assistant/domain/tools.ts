@@ -71,7 +71,9 @@ export function createTools(authorize?: (name: string) => Promise<boolean>) {
 }
 
 export const programReadable = (entry: Pick<Tool, "name" | "access">) =>
-  entry.access === "read" && entry.name !== "page_screenshot";
+  entry.access === "read" &&
+  entry.name !== "page_screenshot" &&
+  !entry.name.startsWith("meeting_");
 export type Tools = ReturnType<typeof createTools>;
 
 export const reference = z.string().min(1).max(64);

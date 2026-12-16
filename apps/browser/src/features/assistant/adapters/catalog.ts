@@ -1,3 +1,5 @@
+import { addMeetingTools, meetingInstructions } from "./meetings";
+import type { MeetingLink } from "../../../contracts/meeting";
 import { allowed, controls } from "./controls";
 import { addLibraryTools } from "./library-tools";
 import { createTools } from "../domain/tools";
@@ -21,6 +23,7 @@ export function catalog(
   },
   previous?: chrome.tabs.Tab,
   ask?: Parameters<typeof addPageTools>[5],
+  meeting?: MeetingLink,
 ) {
   const scope = createScope(
     mode,
@@ -33,6 +36,7 @@ export function catalog(
     allowed(name, mode, await controls()),
   );
   addLibraryTools(tools);
+  addMeetingTools(tools, meeting);
   addBrowserTools(tools, scope, windowId);
   const pageState = addPageTools(
     tools,
@@ -45,6 +49,7 @@ export function catalog(
   addModTools(tools, scope, windowId);
   return {
     ...tools,
+    meetingInstructions: meetingInstructions(meeting),
     mode,
     hasCurrent: scope.hasCurrent,
     hasPrevious: scope.hasPrevious,

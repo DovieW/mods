@@ -9,9 +9,7 @@ export function MeetingSettings() {
     setError("");
     void action().catch((reason: unknown) => {
       setError(
-        reason instanceof Error
-          ? reason.message
-          : "Couldn’t open Meeting notes.",
+        reason instanceof Error ? reason.message : "Couldn’t open Meetings.",
       );
     });
   }
@@ -20,7 +18,7 @@ export function MeetingSettings() {
       <OptionalSetting
         id="meeting-tab-capture"
         label="Show Transcribe audio from this tab in the right-click menu"
-        description="Transcribe the tab’s playback in Meeting notes. During capture, the desktop helper sends audio to OpenAI and Chrome keeps the transcript for this session."
+        description="Transcribe the tab’s playback in Meetings. Your selected provider transcribes the audio. Meetings stay on this device until deleted."
         read={meetingTabMenu.enabled}
         write={meetingTabMenu.set}
       />
@@ -31,7 +29,7 @@ export function MeetingSettings() {
             open(openMeetingPage);
           }}
         >
-          Open Meeting notes
+          Open Meetings
         </button>
         <button
           type="button"

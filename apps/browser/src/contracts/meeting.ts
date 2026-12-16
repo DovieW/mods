@@ -2,7 +2,7 @@ import * as z from "zod/mini";
 
 export const meetingKey = "mods.meeting.current";
 export const meetingPreferencesKey = "mods.meeting.preferences";
-export const maxMeetingTranscript = 180_000;
+const maxMeetingTranscript = 180_000;
 export const chunkModel = "gpt-transcribe";
 export const realtimeModel = "gpt-live-transcribe";
 
@@ -40,9 +40,22 @@ export const meetingNotes = z.object({
 
 export const meetingState = z.object({
   id: z.uuid(),
-  source: z.literal(["tab", "desktop"]),
-  phase: z.literal(["starting", "recording", "finishing", "complete"]),
+  source: z.literal(["tab", "desktop", "window", "microphone"]),
+  phase: z.literal([
+    "starting",
+    "recording",
+    "paused",
+    "finishing",
+    "complete",
+  ]),
   started: z.number(),
+  profile: z.optional(z.string()),
+  engine: z.optional(z.literal(["browser", "native"])),
+  mic: z.optional(z.string()),
+  loopback: z.optional(z.boolean()),
+  muted: z.optional(z.boolean()),
+  clip: z.optional(z.number()),
+  revision: z.optional(z.number()),
   transcript: z.string().check(z.maxLength(maxMeetingTranscript)),
   draft: z.optional(z.string().check(z.maxLength(16_000))),
   mode: z.optional(z.literal(["chunks", "realtime"])),
@@ -54,3 +67,46 @@ export const meetingState = z.object({
   ),
 });
 export type MeetingState = z.infer<typeof meetingState>;
+
+export const captureOptions = z.object({
+  source: z.literal(["tab", "desktop", "window", "microphone"]),
+  engine: z.literal(["browser", "native"]),
+  mic: z.string().check(z.maxLength(256)),
+  streamId: z.optional(z.string().check(z.maxLength(2048))),
+  target: z.optional(z.int()),
+  loopback: z.optional(z.boolean()),
+});
+export type CaptureOptions = z.infer<typeof captureOptions>;
+export type MeetingRecord = Pick<
+  MeetingState,
+  "id" | "source" | "started" | "mode" | "notes" | "engine" | "failure"
+> & {
+  profile: string;
+  title: string;
+  groups: string[];
+  archived: boolean;
+  count: number;
+  ended?: number;
+};
+export type Passage = {
+  meeting: string;
+  seq: number;
+  at: number;
+  kind: "speech" | "note" | "bookmark" | "gap" | "image" | "clip";
+  text: string;
+  file?: string;
+  size?: number;
+};
+export type MeetingLink = {
+  id: string;
+  title: string;
+  profile: string;
+  file?: string;
+  at?: number;
+};
+export function timestamp(ms: number) {
+  const s = Math.floor(Math.max(0, ms) / 1000);
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
+    .map((n) => String(n).padStart(2, "0"))
+    .join(":");
+}

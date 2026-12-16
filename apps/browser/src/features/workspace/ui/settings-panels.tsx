@@ -196,7 +196,7 @@ const panels: Partial<
   "Media controls": () => <YoutubeAutoplaySettings />,
   "Video saving": () => <VideoSaveSettings />,
   "Voice note transcripts": () => <VoiceNoteSettings />,
-  "Meeting notes": () => <MeetingSettings />,
+  Meetings: () => <MeetingSettings />,
   Rules: ({ control, source }) => (
     <RulePreview
       control={control}

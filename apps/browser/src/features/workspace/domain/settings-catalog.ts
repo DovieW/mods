@@ -226,7 +226,7 @@ const settingsCatalog = {
     ],
     keywords: "voice messages audio to text speech transcription whatsapp",
   },
-  "Meeting notes": {
+  Meetings: {
     icon: "meeting-notes",
     section: "Audio & video",
     heading: "meeting-notes-settings",
@@ -237,7 +237,8 @@ const settingsCatalog = {
         "record tab audio minutes meeting summary tasks",
       ],
     ],
-    keywords: "recorder minutes transcript calls meeting summary",
+    keywords:
+      "recorder minutes transcript calls meeting notes summary microphone screen capture history archive",
   },
   "RDP download helper": {
     icon: "rdp",
@@ -1034,6 +1035,7 @@ export function optionsRoute(hash: string): {
     target = "Remote Send";
   if (target === "Desktop Mods" && control === "desktop-explanations")
     target = "Page rules";
+  if (target === "Meeting notes") target = "Meetings";
   if (target === "Site access") target = "Permissions";
   if (target === "Permissions" && control === "page-markdown-access")
     target = "Page Markdown";
@@ -1090,8 +1092,8 @@ export const settingsHelp = {
     "Save eligible direct video files or HLS streams from the page's video menu. Availability depends on the source and stream format.",
   "Voice note transcripts":
     "Transcribes voice notes in the open WhatsApp Web or Google Messages conversation. Each site has separate settings. New incoming notes can be transcribed automatically when enabled; saved transcripts stay on this device.",
-  "Meeting notes":
-    "Record and transcribe meeting audio through the side panel and desktop helper. Use the recording controls to choose sources, stop recording, and generate summaries.",
+  Meetings:
+    "Follow live transcripts, save screenshots and clips, search past calls and ask Assistant about a Meeting.",
   "RDP download helper":
     "Can download an RDP file after the configured portal flow reaches its desktop page. Automatic downloads and foreground-only behavior are configurable.",
   Performance:

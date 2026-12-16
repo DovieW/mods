@@ -18,9 +18,15 @@ export function createOffscreenClient(
         if (await exists()) return;
         await chrome.offscreen.createDocument({
           url: "offscreen.html",
-          reasons: ["CLIPBOARD", "BLOBS", "IFRAME_SCRIPTING", "USER_MEDIA"],
+          reasons: [
+            "CLIPBOARD",
+            "BLOBS",
+            "IFRAME_SCRIPTING",
+            "USER_MEDIA",
+            "DISPLAY_MEDIA",
+          ],
           justification:
-            "Copy text and screenshots, create local export files, and play or transcribe explicitly captured tab audio.",
+            "Copy text and screenshots, create local export files, and record selected Meeting visuals and transcribe explicitly selected audio.",
         });
       })().finally(() => {
         opening = undefined;

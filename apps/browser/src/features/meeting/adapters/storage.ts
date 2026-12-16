@@ -1,3 +1,4 @@
+import { readAiProviderProfile } from "../../ai-provider/public-settings";
 import {
   editorProfile,
   readSettings,
@@ -57,4 +58,8 @@ export function watchMeetingPreferences(refresh: () => void) {
   return () => {
     chrome.storage.local.onChanged.removeListener(changed);
   };
+}
+
+export async function meetingProfile() {
+  return (await readAiProviderProfile()).id;
 }

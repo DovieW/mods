@@ -79,7 +79,7 @@ export const featureSettings: Partial<
     whatsapp: await voiceEnabled("whatsapp"),
     googleMessages: await voiceEnabled("messages"),
   }),
-  "Meeting notes": async () => {
+  Meetings: async () => {
     const [prefs, meeting] = await Promise.all([
       readMeetingPreferences(),
       readMeeting(),

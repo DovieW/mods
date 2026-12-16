@@ -8,5 +8,5 @@ export const meetingTabMenu = optionalContextMenu(
     contexts: ["page"],
     documentUrlPatterns: ["https://*/*", "http://*/*"],
   },
-  ["tabCapture", "nativeMessaging"],
+  ["tabCapture"],
 );

@@ -1,3 +1,10 @@
+import { lazy, Suspense } from "react";
+import { watchMeetingRequest } from "../../meeting/public";
+import type { MeetingLink } from "../../../contracts/meeting";
+import { liveQuestion } from "../adapters/meetings";
+const MeetingPage = lazy(async () => ({
+  default: (await import("../../meeting/public-ui")).MeetingPage,
+}));
 import { ScreenshotAccess, useScreenshotRetry } from "./screenshot-access";
 import { useControls } from "./use-controls";
 import { allowed, controls } from "../adapters/controls";
@@ -90,10 +97,14 @@ const starters = [
 type Store = Awaited<ReturnType<typeof chatStore>>;
 
 function Assistant({
+  meeting,
+  onJump,
   windowId,
   draft,
   setDraft,
 }: {
+  meeting?: MeetingLink | undefined;
+  onJump?: ((at: number) => void) | undefined;
   windowId: number;
   draft: string;
   setDraft: (value: string) => void;
@@ -156,7 +167,7 @@ function Assistant({
       const pass = ++generation;
       try {
         const next = await readAiProviderProfile();
-        const index = await chatStore(next);
+        const index = await chatStore(next, meeting?.id);
         const [preferences, history, allowed] = await Promise.all([
           index.preferences(),
           index.list(),
@@ -368,6 +379,7 @@ function Assistant({
     )
       return;
     void perform(async (signal) => {
+      const linked = await liveQuestion(input, meeting);
       const startingTab = await activeTab(windowId);
       const previous =
         !resume && mode === "all"
@@ -437,7 +449,7 @@ function Assistant({
         setHosts([]);
         const local = isLocalChat(currentChat.id);
         setWarning(
-          local && !profile.settings.localChats
+          local && !linked && !profile.settings.localChats
             ? (fallbackWarning ? fallbackWarning + " " : "") +
                 "Using local chat. Recent messages sync through Chrome."
             : "",
@@ -459,7 +471,7 @@ function Assistant({
         if (
           local &&
           !resume &&
-          !(await store.saveTranscript(currentChat, currentMessages))
+          !(await store.saveTranscript(currentChat, currentMessages, !!linked))
         ) {
           setWarning(
             "Chrome Sync is full or unavailable. This chat is saved on this device.",
@@ -481,6 +493,7 @@ function Assistant({
           restored,
           previous,
           screenshotRetry.ask,
+          linked,
         );
         let pending = "";
         let frame: number | undefined;
@@ -574,7 +587,7 @@ function Assistant({
         ? historyMessages(page.data.reverse())
         : await store.readTranscript(chat.id);
       setWarning(
-        local && !profile.settings.localChats
+        local && !meeting && !profile.settings.localChats
           ? "Using local chat. Recent messages sync through Chrome."
           : "",
       );
@@ -783,7 +796,8 @@ function Assistant({
                     {tool.group} ·{" "}
                     {tool.access === "review"
                       ? "Needs approval"
-                      : tool.access === "read"
+                      : tool.access === "read" &&
+                          !tool.name.startsWith("meeting_")
                         ? "Programmatic"
                         : "Direct"}
                   </span>
@@ -798,9 +812,18 @@ function Assistant({
       >
         {!messages.length && (
           <section className="assistant-empty">
-            <h2>What are you working on?</h2>
+            <h2>
+              {meeting ? "Ask about this Meeting" : "What are you working on?"}
+            </h2>
             <div>
-              {starters.map((starter) => (
+              {(meeting
+                ? [
+                    "What did I miss?",
+                    "Summarize the decisions",
+                    "List my action items",
+                  ]
+                : starters
+              ).map((starter) => (
                 <button
                   key={starter}
                   disabled={running}
@@ -816,10 +839,13 @@ function Assistant({
           </section>
         )}
         {messages.map((message, index) => (
-          <ChatMessage key={index} message={message} />
+          <ChatMessage onJump={onJump} key={index} message={message} />
         ))}
         {stream && (
-          <ChatMessage message={{ role: "assistant", text: stream }} />
+          <ChatMessage
+            onJump={onJump}
+            message={{ role: "assistant", text: stream }}
+          />
         )}
         {reasoning.length > 0 && (
           <details className="assistant-reasoning">
@@ -1010,10 +1036,12 @@ function Assistant({
           </summary>
           <DictationModel />
           <p>
-            {profile?.settings.localChats ||
-            (selected && isLocalChat(selected.id))
-              ? "Recent messages sync through Chrome. Prompts and requested tool results are sent to "
-              : "Chats and tool results are saved by "}
+            {meeting
+              ? "Meeting chat stays out of Chrome Sync. Requested content goes to "
+              : profile?.settings.localChats ||
+                  (selected && isLocalChat(selected.id))
+                ? "Recent messages sync through Chrome. Prompts and requested tool results are sent to "
+                : "Chats and tool results are saved by "}
             {profile
               ? new URL(assistantBase(profile.settings)).hostname
               : "the configured provider"}
@@ -1108,7 +1136,37 @@ function Sidebar({ windowId }: { windowId: number }) {
   const [method, setMethod] = useState("api");
   const [assistantProfile, setAssistantProfile] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const draftKey = assistantProfile + "." + method;
+  const [meeting, setMeeting] = useState<MeetingLink>();
+  const [jump, setJump] = useState<MeetingLink>();
+  const binding = meeting?.profile === assistantProfile ? meeting : undefined;
+  const onJump = binding
+    ? (at: number) => {
+        setJump({ ...binding, at });
+        setView("meeting");
+      }
+    : undefined;
+  const draftKey =
+    assistantProfile + "." + method + (binding ? "." + binding.id : "");
+  function attach(link: MeetingLink, prompt: string) {
+    if (link.profile !== assistantProfile) return;
+    const key = assistantProfile + "." + method + "." + link.id;
+    setMeeting(link);
+    setView("assistant");
+    setDrafts((all) => ({
+      ...all,
+      [key]: [all[key], prompt].filter(Boolean).join("\n\n"),
+    }));
+  }
+  useEffect(() => {
+    if (!assistantProfile) return;
+    return watchMeetingRequest(windowId, attach, (id) => {
+      setJump({ id, profile: assistantProfile, title: "" });
+      setView("meeting");
+    });
+  }, [windowId, assistantProfile, method]);
+  useEffect(() => {
+    if (meeting && meeting.profile !== assistantProfile) setMeeting(undefined);
+  }, [assistantProfile, meeting]);
   const draft = drafts[draftKey] ?? "";
   function setDraft(value: string) {
     setDrafts((all) => ({ ...all, [draftKey]: value }));
@@ -1116,6 +1174,8 @@ function Sidebar({ windowId }: { windowId: number }) {
   useEffect(() => {
     if (!assistantProfile) return;
     return watchRepair(windowId, (prompt) => {
+      setMeeting(undefined);
+      const draftKey = assistantProfile + "." + method;
       setView("assistant");
       setDrafts((all) => {
         const previous = all[draftKey] ?? "";
@@ -1157,7 +1217,7 @@ function Sidebar({ windowId }: { windowId: number }) {
           [
             ["assistant", "Assistant"],
             ["webmcp", "WebMCP"],
-            ["meeting", "Meeting notes"],
+            ["meeting", "Meetings"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1166,6 +1226,7 @@ function Sidebar({ windowId }: { windowId: number }) {
             aria-pressed={view === id}
             onClick={() => {
               setView(id);
+              setJump(undefined);
             }}
           >
             {label}
@@ -1200,24 +1261,68 @@ function Sidebar({ windowId }: { windowId: number }) {
           </button>
         )}
       </nav>
+      {view === "assistant" && binding && (
+        <div className="meeting-link">
+          <span>
+            {binding.title}
+            {binding.file ? " · Capture" : ""}
+            <small>{binding.id}</small>
+          </span>
+          <button
+            onClick={() => {
+              setJump(binding);
+              setView("meeting");
+            }}
+          >
+            View Meeting
+          </button>
+          <button
+            aria-label="Detach Meeting"
+            onClick={() => {
+              setMeeting(undefined);
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
       {view === "assistant" ? (
         method === "codex" && assistantProfile ? (
           <CodexPanel
             draft={draft}
             setDraft={setDraft}
-            key={assistantProfile}
+            key={draftKey}
+            meeting={binding}
+            onJump={onJump}
             profile={assistantProfile}
             windowId={windowId}
           />
         ) : (
-          <Assistant windowId={windowId} draft={draft} setDraft={setDraft} />
+          <Assistant
+            key={draftKey}
+            meeting={binding}
+            onJump={onJump}
+            windowId={windowId}
+            draft={draft}
+            setDraft={setDraft}
+          />
         )
-      ) : (
+      ) : view === "webmcp" ? (
         <iframe
           className="mods-side-view"
-          src={view === "webmcp" ? "webmcp-panel.html" : "meeting.html?panel=1"}
-          title={view === "webmcp" ? "WebMCP tools" : "Meeting notes"}
+          src="webmcp-panel.html"
+          title="WebMCP tools"
         />
+      ) : (
+        <Suspense fallback={<p>Opening Meetings…</p>}>
+          <MeetingPage
+            key={jump?.id ?? "current"}
+            panel
+            onAsk={attach}
+            initialId={jump?.id}
+            initialAt={jump?.at}
+          />
+        </Suspense>
       )}
     </>
   );

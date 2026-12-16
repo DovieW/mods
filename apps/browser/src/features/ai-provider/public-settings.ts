@@ -1,2 +1,6 @@
-export { readAiProviderProfile } from "./adapters/settings";
+export {
+  readAiProviderProfile,
+  watchAiProviderProfile,
+} from "./adapters/settings";
 export { aiProviderOrigin, assistantBase } from "./domain/settings";
+export { providerCredential } from "./adapters/credential";

@@ -20,7 +20,7 @@ const owners: Partial<Record<SettingsPage, RegExp>> = {
   "Playback Speed": /^mods\.playbackSpeed\.(v1|rules)/,
   "Video saving": /^mods\.videoMenu/,
   "Voice note transcripts": /^mods\.voiceNotes\.enabled/,
-  "Meeting notes": /^mods\.meeting\.(menu|preferences)/,
+  Meetings: /^mods\.meeting\.(menu|preferences|mic|engine)/,
   "RDP download helper": /^mods\.rdp\.preferences/,
   Performance:
     /^mods\.(performance\.(trackTabs|duration)|pauseRestoredTabs|pageObserver\.page-performance|tabLoad\.v1)/,

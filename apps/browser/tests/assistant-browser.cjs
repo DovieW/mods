@@ -1093,7 +1093,10 @@ async function fixture() {
           const button = ${selector};
           if (!button) return null;
           button.scrollIntoView({ block: "nearest" });
-          return button.getBoundingClientRect().toJSON();
+          // A closing menu can still intercept the next click.
+          const rect = button.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+          return hit && button.contains(hit) ? rect.toJSON() : null;
         })()`),
         "Missing " + label,
       );
@@ -1956,7 +1959,7 @@ async function fixture() {
     await click("Browser scope");
     await click("All tabs");
     await screenshot("codex-chat", 360);
-    await click("Codex settings");
+    await activate("Codex settings");
     await screenshot("codex-settings", 420);
     await click("Codex execution access");
     await click("Codex · Workspace write");

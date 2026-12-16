@@ -26,7 +26,8 @@ export type Activity = {
 
 // Adapted from shadcn AI Elements Message, Message Scroller, Prompt Input,
 // Tool, and Confirmation for the extension's Redact runtime and theme.
-function formatted(value: string) {
+type Jump = ((at: number) => void) | undefined;
+function formatted(value: string, onJump: Jump) {
   return value
     .split(/(```[\s\S]*?(?:```|$))/)
     .filter(Boolean)
@@ -39,9 +40,24 @@ function formatted(value: string) {
         <div key={index} className="assistant-prose">
           {chunk
             .trim()
-            .split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)
+            .split(/(\*\*[^*\n]+\*\*|`[^`\n]+`|\[\d{2,3}:[0-5]\d:[0-5]\d\])/g)
             .map((word, part) =>
-              word.startsWith("**") && word.endsWith("**") ? (
+              onJump && /^\[\d{2,3}:[0-5]\d:[0-5]\d\]$/.test(word) ? (
+                <button
+                  className="meeting-time"
+                  key={part}
+                  onClick={() => {
+                    onJump(
+                      word
+                        .slice(1, -1)
+                        .split(":")
+                        .reduce((t, v) => t * 60 + Number(v), 0) * 1000,
+                    );
+                  }}
+                >
+                  {word}
+                </button>
+              ) : word.startsWith("**") && word.endsWith("**") ? (
                 <strong key={part}>{word.slice(2, -2)}</strong>
               ) : word.startsWith("`") && word.endsWith("`") ? (
                 <code key={part}>{word.slice(1, -1)}</code>
@@ -54,7 +70,13 @@ function formatted(value: string) {
     );
 }
 
-export function ChatMessage({ message }: { message: Message }) {
+export function ChatMessage({
+  message,
+  onJump,
+}: {
+  message: Message;
+  onJump?: Jump;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <article
@@ -65,7 +87,7 @@ export function ChatMessage({ message }: { message: Message }) {
       {message.role === "user" ? (
         <div className="assistant-prose">{message.text}</div>
       ) : (
-        formatted(message.text)
+        formatted(message.text, onJump)
       )}
       {message.role === "assistant" && (
         <button

@@ -263,7 +263,7 @@ const { stopWorker } = require("./browser-worker.cjs");
     );
     await toggle("Video saving", "Show Save video in the right-click menu");
     await toggle(
-      "Meeting notes",
+      "Meetings",
       "Show Transcribe audio from this tab in the right-click menu",
     );
     await context.route("https://www.bhphotovideo.com/**", (route) =>
@@ -712,13 +712,17 @@ const { stopWorker } = require("./browser-worker.cjs");
     await menu("mods-transcribe-tab");
     const meeting = await captured;
     await meeting
-      .getByRole("heading", { name: "Meeting notes", exact: true })
+      .getByRole("heading", { name: "Meetings", exact: true })
       .waitFor();
     const transcript = meeting.getByText(
       "The team agreed to ship the fixture on Friday.",
       { exact: true },
     );
     await transcript.waitFor();
+    await meeting
+      .locator("summary")
+      .filter({ hasText: "Audio controls" })
+      .click();
     await meeting.getByRole("button", { name: "Send chunk now" }).click();
     await until(
       async () =>
@@ -746,10 +750,9 @@ const { stopWorker } = require("./browser-worker.cjs");
       .getByText("Prepare the fixture.", { exact: true })
       .waitFor();
     await capture(meeting, "meeting-notes.png");
-    await meeting.getByRole("button", { name: "Clear meeting" }).click();
-    await parallelView
-      .getByRole("button", { name: "Start desktop audio" })
-      .click();
+    await meeting.getByRole("button", { name: "New meeting" }).click();
+    await parallelView.getByLabel("Audio source").selectOption("loopback");
+    await parallelView.getByRole("button", { name: "Start meeting" }).click();
     await meeting
       .getByText("The team agreed to ship the fixture from a desktop app.", {
         exact: true,
@@ -770,7 +773,8 @@ const { stopWorker } = require("./browser-worker.cjs");
       (await calls()).filter(({ action }) => action === "stop").length,
       2,
     );
-    await meeting.getByRole("button", { name: "Clear meeting" }).click();
+    await meeting.getByRole("button", { name: "New meeting" }).click();
+    await meeting.getByText("Transcription settings", { exact: true }).click();
     await meeting
       .getByRole("combobox", { name: "Transcription mode", exact: true })
       .click();
@@ -782,9 +786,8 @@ const { stopWorker } = require("./browser-worker.cjs");
       .click();
     await meeting.getByText("Transcription settings saved.").waitFor();
     await capture(meeting, "meeting-realtime-settings.png");
-    await parallelView
-      .getByRole("button", { name: "Start desktop audio" })
-      .click();
+    await parallelView.getByLabel("Audio source").selectOption("loopback");
+    await parallelView.getByRole("button", { name: "Start meeting" }).click();
     await meeting
       .getByText("A live draft from desktop output.", { exact: true })
       .waitFor();
@@ -818,7 +821,7 @@ const { stopWorker } = require("./browser-worker.cjs");
         ).some(({ documentUrl }) =>
           documentUrl?.endsWith("/assistant.html?view=meeting"),
         ),
-      "Chrome didn’t open the Meeting notes sidebar.",
+      "Chrome didn’t open the Meetings sidebar.",
     );
     // Stop the real worker while a page is queued and wake it by ending a live load.
     await source.bringToFront();
