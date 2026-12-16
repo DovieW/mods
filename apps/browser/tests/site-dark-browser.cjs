@@ -165,6 +165,121 @@ const amazon =
     await page.waitForFunction(() =>
       document.documentElement.hasAttribute("data-darkreader-mode"),
     );
+    // Notice preferences must not control repeat-visit protection.
+    const protectedHost = async (expected, full = false) => {
+      await assert.doesNotReject(async () => {
+        for (let attempt = 0; attempt < 100; attempt++) {
+          const registered = await worker.evaluate(async (full) => {
+            const scripts =
+              await chrome.scripting.getRegisteredContentScripts();
+            return scripts.some(
+              (s) =>
+                s.runAt === "document_start" &&
+                (!full || s.matches.includes("https://test0.example/*")) &&
+                s.js?.includes("dark-start.js") &&
+                s.matches.includes("https://accounts.google.com/*"),
+            );
+          }, full);
+          if (registered === expected) return;
+          await page.waitForTimeout(40);
+        }
+        assert.fail("Unexpected dark-start registration");
+      });
+    };
+    await protectedHost(true);
+    // A well-used host must still work past the old 512-entry notice limit.
+    await worker.evaluate(async () => {
+      const key = "mods.autoDark.learned";
+      const sites = (await chrome.storage.local.get(key))[key];
+      if (!sites.includes("accounts.google.com"))
+        throw Error("Missing first visit");
+      await chrome.storage.local.set({
+        [key]: [
+          "accounts.google.com",
+          ...Array.from(
+            { length: 10000 - sites.length },
+            (_, i) => "test" + i + ".example",
+          ),
+          ...sites.filter((s) => s !== "accounts.google.com"),
+        ],
+      });
+    });
+
+    await protectedHost(true, true);
+    assert.equal(
+      await worker.evaluate(
+        async () =>
+          (await chrome.storage.local.get("mods.autoDark.notified"))[
+            "mods.autoDark.notified"
+          ],
+      ),
+      undefined,
+    );
+    await page.route("https://accounts.google.com/revisit*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body:
+          "<!doctype html><style>html,body{background:" +
+          (route.request().url().endsWith("night") ? "#111" : "white") +
+          ';min-height:100vh}</style><body>Revisit<script>window.early=getComputedStyle(document.documentElement,"::before").backgroundColor</script>',
+      }),
+    );
+    for (const night of [false, true]) {
+      await page.goto(
+        "https://accounts.google.com/revisit" + (night ? "night" : ""),
+      );
+      assert.equal(
+        await page.evaluate(() => window.early),
+        "rgba(13, 17, 23, 0.93)",
+      );
+      await page.waitForFunction(
+        () =>
+          getComputedStyle(document.documentElement, "::before").content ===
+          "none",
+      );
+      assert.equal(
+        await page.evaluate(() =>
+          document.documentElement.hasAttribute("data-darkreader-mode"),
+        ),
+        !night,
+      );
+    }
+    await page.goto("https://extra.example/");
+    await page.waitForFunction(() =>
+      document.documentElement.hasAttribute("data-darkreader-mode"),
+    );
+    for (let i = 0; i < 100; i++) {
+      if (
+        await worker.evaluate(async () =>
+          (await chrome.storage.local.get("mods.autoDark.learned"))[
+            "mods.autoDark.learned"
+          ].includes("extra.example"),
+        )
+      )
+        break;
+      await page.waitForTimeout(40);
+    }
+    const learned = await worker.evaluate(
+      async () =>
+        (await chrome.storage.local.get("mods.autoDark.learned"))[
+          "mods.autoDark.learned"
+        ],
+    );
+    assert.equal(
+      learned.filter((site) => site === "accounts.google.com").length,
+      1,
+    );
+    assert.equal(learned.length, 10000);
+    assert(!learned.includes("test0.example"));
+    assert(learned.includes("extra.example"));
+    await worker.evaluate(() =>
+      chrome.storage.local.set({
+        "mods.autoDark.excluded": ["accounts.google.com"],
+      }),
+    );
+    await protectedHost(false);
+    await page.goto("https://accounts.google.com/revisit");
+    assert.equal(await page.evaluate(() => window.early), "rgba(0, 0, 0, 0)");
     console.log(
       "PASS Amazon and Gmail site styles, dynamic rows, focus, images, palette changes, exclusions and general fallback",
     );

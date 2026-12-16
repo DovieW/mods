@@ -2,6 +2,7 @@ export { registerDarkReader } from "./adapters/menu";
 export {
   toggleSiteDark,
   automaticDarkMatches,
+  registerDarkStart,
   automaticDarkSettingChanged,
   registerAutomaticDarkReader,
 } from "./adapters/automatic-worker";

@@ -1,3 +1,5 @@
+import { preferences, resolveTheme, pattern } from "../domain/theme";
+import { readSettings } from "../../../platform/storage/settings-profiles";
 import { darkScript } from "../domain/sites";
 import {
   editorProfile,
@@ -5,6 +7,7 @@ import {
 } from "../../../platform/storage/settings-profiles";
 import {
   pagePolicy,
+  appearanceKey,
   forcedKey,
   forcedSites,
   autoDarkKey,
@@ -95,7 +98,34 @@ export const toggleSiteDark: CommandHandler = async (
   pending = run.catch(() => {});
   await run;
 };
+const learnedKey = "mods.autoDark.learned";
 const notifiedKey = "mods.autoDark.notified";
+
+const historyLimit = 10_000;
+let history: { learned: Set<string>; notified: Set<string> } | undefined;
+function rememberSite(sites: Set<string>, host: string) {
+  sites.delete(host);
+  sites.add(host);
+  if (sites.size > historyLimit) {
+    const oldest = sites.values().next().value;
+    if (oldest !== undefined) sites.delete(oldest);
+  }
+}
+
+// History is device-local, separate from the profile's editable rule lists.
+// Keep one entry per hostname. Repeated visits require no storage write.
+function historySites(value: unknown): Set<string> {
+  const sites = new Set<string>();
+  if (Array.isArray(value))
+    for (const host of value.slice(-historyLimit) as unknown[])
+      if (
+        typeof host === "string" &&
+        !host.includes("*") &&
+        pattern(host) === host
+      )
+        sites.add(host);
+  return sites;
+}
 
 export function registerAutomaticDarkReader() {
   chrome.permissions.onRemoved.addListener(({ origins }) => {
@@ -164,15 +194,10 @@ export function registerAutomaticDarkReader() {
     const target = { tabId: id, documentIds: [documentId] };
     const grant = { origins: [`${address.protocol}//${site}/*`] };
 
-    async function allowed() {
-      return (
-        (await pagePolicy(hostname)).allowed &&
-        (await chrome.permissions.contains(grant))
-      );
-    }
-
     async function act() {
-      if (!(await allowed())) return false;
+      const policy = await pagePolicy(hostname);
+      if (!policy.allowed || !(await chrome.permissions.contains(grant)))
+        return false;
       if (type === "mods.auto-dark.allowed") return true;
       if (type === "mods.auto-dark.apply") {
         await chrome.scripting.executeScript({
@@ -190,16 +215,34 @@ export function registerAutomaticDarkReader() {
         });
         return true;
       }
-      const notified = readExcludedSites(
-        (await chrome.storage.local.get(notifiedKey))[notifiedKey],
-      );
-      if (notified.includes(hostname)) return false;
-      await chrome.storage.local.set({
-        [notifiedKey]: [site, ...notified].slice(0, 512),
-      });
-      return true;
+      if (!history) {
+        const saved = await chrome.storage.local.get([learnedKey, notifiedKey]);
+        history = {
+          notified: historySites(saved[notifiedKey]),
+          learned: historySites(saved[learnedKey] ?? saved[notifiedKey]),
+        };
+      }
+      const { notified, learned } = history;
+      const remember = policy.theme.mode === 1 && !learned.has(hostname);
+      const show = policy.notice && !notified.has(hostname);
+      // Refresh recency in memory. Persist the order on the next insertion,
+      // avoiding a storage write and registration update on every page.
+      if (policy.theme.mode === 1) rememberSite(learned, hostname);
+      if (policy.notice) rememberSite(notified, hostname);
+      if (remember || show) {
+        try {
+          await chrome.storage.local.set({
+            ...(remember ? { [learnedKey]: [...learned] } : {}),
+            ...(show ? { [notifiedKey]: [...notified] } : {}),
+          });
+        } catch {
+          history = undefined;
+          return false;
+        }
+      }
+      return show;
     }
-    // Only writes to the notice and exclusion lists need serialization.
+    // Serialize history and exclusion writes from concurrent tabs.
     const update =
       type === "mods.auto-dark.notice" || type === "mods.auto-dark.exclude"
         ? pending.then(act)
@@ -218,23 +261,7 @@ export async function automaticDarkMatches() {
     const sites = await forcedSites();
     if (!sites.length) return [];
     const grants = (await chrome.permissions.getAll()).origins ?? [];
-    return sites.flatMap((site) =>
-      ["http", "https"].flatMap((protocol) => {
-        const matches = grants.some((grant) => {
-          if (grant === "<all_urls>") return true;
-          const [scheme, host] = grant.split("://");
-          if (scheme !== protocol && scheme !== "*") return false;
-          const pattern = host?.split("/")[0];
-          return (
-            pattern === "*" ||
-            pattern === site ||
-            (pattern?.startsWith("*.") &&
-              (site === pattern.slice(2) || site.endsWith(pattern.slice(1))))
-          );
-        });
-        return matches ? [protocol + "://" + site + "/*"] : [];
-      }),
-    );
+    return grantedMatches(sites, grants);
   }
   const origins = (await chrome.permissions.getAll()).origins ?? [];
   return origins.flatMap((origin) =>
@@ -246,8 +273,85 @@ export async function automaticDarkMatches() {
   );
 }
 
+function grantedMatches(sites: string[], grants: string[]) {
+  return sites.flatMap((site) =>
+    ["http", "https"].flatMap((protocol) => {
+      const matches = grants.some((grant) => {
+        if (grant === "<all_urls>") return true;
+        const [scheme, host] = grant.split("://");
+        if (scheme !== protocol && scheme !== "*") return false;
+        const pattern = host?.split("/")[0];
+        return (
+          pattern === "*" ||
+          pattern === site ||
+          (pattern?.startsWith("*.") &&
+            (site === pattern.slice(2) || site.endsWith(pattern.slice(1))))
+        );
+      });
+      return matches ? [protocol + "://" + site + "/*"] : [];
+    }),
+  );
+}
+
+export async function registerDarkStart() {
+  const id = "browser-mods-dark-start";
+  const [settings, saved, permissions, [existing]] = await Promise.all([
+    readSettings("local", [
+      autoDarkKey,
+      appearanceKey,
+      forcedKey,
+      autoDarkExcludedKey,
+    ]),
+    chrome.storage.local.get([learnedKey, notifiedKey]),
+    chrome.permissions.getAll(),
+    chrome.scripting.getRegisteredContentScripts({ ids: [id] }),
+  ]);
+  const automatic = settings[autoDarkKey] === true;
+  const forced = new Set(readExcludedSites(settings[forcedKey]));
+  const excluded = new Set(readExcludedSites(settings[autoDarkExcludedKey]));
+  const prefs = preferences(settings[appearanceKey]);
+  const sites = new Set(forced);
+  if (automatic) {
+    for (const site of historySites(saved[learnedKey] ?? saved[notifiedKey]))
+      sites.add(site);
+    for (const rule of prefs.rules)
+      if (rule.action === "always") sites.add(rule.site.replace(/^\*\./, ""));
+  }
+  const allowed = [...sites].filter((site) => {
+    if (!pattern(site)) return false;
+    const policy = resolveTheme(
+      prefs,
+      site,
+      automatic,
+      forced.has(site),
+      excluded.has(site),
+    );
+    return policy.allowed && policy.theme.mode === 1;
+  });
+  const matches = grantedMatches(allowed, permissions.origins ?? []).sort();
+  const script = {
+    id,
+    matches,
+    js: ["dark-start.js"],
+    runAt: "document_start" as const,
+  };
+  if (!matches.length) {
+    if (existing)
+      await chrome.scripting.unregisterContentScripts({ ids: [id] });
+  } else if (!existing) await chrome.scripting.registerContentScripts([script]);
+  else if (JSON.stringify(existing.matches) !== JSON.stringify(matches))
+    await chrome.scripting.updateContentScripts([script]);
+}
+
 export function automaticDarkSettingChanged(
   changes: Record<string, chrome.storage.StorageChange>,
 ) {
-  return autoDarkKey in changes || forcedKey in changes;
+  if (learnedKey in changes || notifiedKey in changes) history = undefined;
+  return [
+    autoDarkKey,
+    forcedKey,
+    autoDarkExcludedKey,
+    appearanceKey,
+    learnedKey,
+  ].some((key) => key in changes);
 }

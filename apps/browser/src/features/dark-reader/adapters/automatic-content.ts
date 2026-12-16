@@ -16,5 +16,8 @@ export async function probeAutomaticDarkReader(triedNative: boolean) {
     force ||
     inspectPageBrightness(Boolean(siteStyle(location.hostname))) === "bright"
   )
-    await chrome.runtime.sendMessage({ type: "mods.auto-dark.apply" });
+    return (
+      (await chrome.runtime.sendMessage({ type: "mods.auto-dark.apply" })) ===
+      true
+    );
 }

@@ -21,6 +21,7 @@ import { assistedThemeControl } from "./assistant";
 import { AiHelperError } from "../../../platform/chrome/ai-helper";
 import {
   automaticDarkMatches,
+  registerDarkStart,
   automaticDarkSettingChanged,
 } from "../../dark-reader/public";
 
@@ -67,15 +68,17 @@ export function registerNativeDark(
       await chrome.scripting.unregisterContentScripts({ ids: [scriptId] });
     else if (matches.length && !existing)
       await chrome.scripting.registerContentScripts([
-        { id: scriptId, matches, js: [file], runAt: "document_idle" },
+        { id: scriptId, matches, js: [file], runAt: "document_end" },
       ]);
     else if (
       existing &&
-      JSON.stringify(existing.matches) !== JSON.stringify(matches)
+      (existing.runAt !== "document_end" ||
+        JSON.stringify(existing.matches) !== JSON.stringify(matches))
     )
       await chrome.scripting.updateContentScripts([
-        { id: scriptId, matches, js: [file] },
+        { id: scriptId, matches, js: [file], runAt: "document_end" },
       ]);
+    await registerDarkStart();
   }
 
   const queue = registerOptionalPageLifecycle({

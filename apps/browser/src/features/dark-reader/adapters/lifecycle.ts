@@ -1,3 +1,4 @@
+import { revealPage } from "./first-paint";
 import { repairKey } from "../domain/repairs";
 import { siteStyle } from "../domain/sites";
 import type { Theme } from "../domain/theme";
@@ -95,7 +96,7 @@ export async function applyDarkTheme(
       return;
     }
     render(policy.theme, policy.css);
-    if (!policy.notice) return;
+    revealPage();
     const show: unknown = await chrome.runtime.sendMessage({
       type: "mods.auto-dark.notice",
     });
@@ -122,5 +123,7 @@ export async function applyDarkTheme(
       );
   } catch {
     stop();
+  } finally {
+    revealPage();
   }
 }
