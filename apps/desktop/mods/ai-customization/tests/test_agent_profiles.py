@@ -233,7 +233,7 @@ class Profiles(unittest.TestCase):
             ap.save(changes, home / "history")
             models = ap.load(path)["providers"]["github-copilot"]["models"]
             self.assertEqual(
-                models["gpt-6.2-sol"]["limit"], {"output": 128000, "input": 240000}
+                models["gpt-6.2-sol"]["limit"], {"output": 128000, "input": 240000, "context": 368000}
             )
             self.assertEqual(models["claude-haiku-5.5"]["limit"]["input"], 88000)
             self.assertEqual(models["gpt-5.6-luna"]["limit"]["input"], 176000)
