@@ -457,10 +457,12 @@
     },
     {
       "id": "connectivity",
-      "name": "Instant Connect",
+      "name": "Instant Menu",
       "category": "Network",
-      "description": "Connect to a saved Wi-Fi profile or paired audio device.",
+      "description": "Manage connections, displays, audio and presentation settings on Kubuntu.",
       "keywords": [
+        "instant connect",
+        "displays",
         "wifi",
         "bluetooth",
         "earbuds",
@@ -470,7 +472,7 @@
       "actions": [
         {
           "id": "connectivity open",
-          "name": "Open Connections",
+          "name": "Open Instant Menu",
           "inputs": [],
           "outputs": [
             "window"

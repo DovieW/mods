@@ -2,3 +2,26 @@ Desktop Mods
 ============
 
 Run the installed mods command to open Desktop Mods. Use mods doctor --json to check local integrations.
+
+### Instant Menu on Kubuntu
+
+Open Instant Menu from the catalog or the existing Instant Connect launcher.
+The connectivity action and auto-close preference are preserved. Select a section
+to jump there, click its heading to collapse it, or use Customize to drag or
+hide sections. Refresh rescans devices. Brightness uses individual PowerDevil
+outputs. Hardware key mappings remain in system provisioning.
+
+For one laptop panel and one external screen, choose a mode and confirm within
+15 seconds. Extend recalls the last confirmed direction per monitor. Restore
+uses the preceding layout. More complex setups open KDE Display Configuration.
+Move window targets the window active before launch. Pin window targets the
+frontmost normal window on the external screen.
+
+Start presentation extends above, then after confirmation uses the front
+external window, a three-hour notification inhibitor, a power inhibitor and
+CopyQ's temporary history. End presentation releases those overrides and
+restores prior desktop membership and unchanged layout. Reopen the menu after
+interruption and use End presentation to finish cleanup. Independent timers
+remain separate. The existing session integrations require KDE Plasma 6,
+KScreen with native mirroring, system PyQt6, dbus-python and PyGObject.
+Audio uses pactl. Optional commands may be missing on other Linux systems.
