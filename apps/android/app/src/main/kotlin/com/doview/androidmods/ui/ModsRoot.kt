@@ -190,7 +190,7 @@ fun ModsRoot(screen: String?, obsidianQuery: String = "", navigate: (String?) ->
         "remote-send-history" -> "History"
         "clipboard-retention" -> "Clipboard retention"
         "image-tools-ocr" -> "OCR model"
-        "obsidian-sync" -> "Vault sync status"
+        "obsidian-sync" -> "Vault sync"
         "recovery-history" -> "Recovery history"
         "dictation-logging" -> "Logging"
         "dictation-image-sources" -> "Image button"

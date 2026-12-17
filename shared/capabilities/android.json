@@ -106,9 +106,12 @@
     {
       "id": "obsidian",
       "category": "Productivity",
-      "description": "Find notes and review vault synchronization.",
+      "description": "Find notes, clone GitHub vaults and sync edits.",
       "keywords": [
         "vault",
+        "github",
+        "clone",
+        "ssh",
         "sync",
         "notes"
       ]

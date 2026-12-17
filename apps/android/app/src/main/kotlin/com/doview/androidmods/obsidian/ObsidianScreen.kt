@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
@@ -179,7 +180,7 @@ internal fun ObsidianScreen(
             item { Text("Enable Obsidian in Android Mods to work with your vaults.") }
             return@LazyColumn
         }
-        syncStatus?.let { open -> item { TextButton(onClick = open) { Text("Vault sync status") } } }
+        syncStatus?.let { open -> item { FilledTonalButton(onClick = open) { Text("Clone or sync a vault") } } }
         if (saved != null) {
             item {
                 val note = checkNotNull(saved)
@@ -215,7 +216,7 @@ internal fun ObsidianScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { picker.launch(null) }, enabled = !saving) { Text("Connect vault folder") }
+                TextButton(onClick = { picker.launch(null) }, enabled = !saving) { Text("Connect existing folder") }
                 if (vaults.isNotEmpty()) TextButton(onClick = { showVaults = !showVaults }, enabled = !saving) {
                     Text(if (showVaults) "Hide vaults" else "Vaults (" + vaults.size + ")")
                 }

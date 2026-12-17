@@ -13,7 +13,7 @@ val androidCapabilities = mapOf(
     ModId.TAILSCALE to Capability("Connectivity", "Schedule VPN reconnection and time exit-node use.", setOf("recovery", "exit node", "vpn", "defer", "pause", "reconnect", "timer")),
     ModId.RECOVERY to Capability("System", "Restore supported services with explicit access.", setOf("shizuku", "termux", "diagnostics", "permissions", "reboot")),
     ModId.PHONE_CONTROL to Capability("Devices", "Review and manage supervised remote sessions.", setOf("trust", "support", "access", "permissions")),
-    ModId.OBSIDIAN to Capability("Productivity", "Find notes and review vault synchronization.", setOf("vault", "sync", "notes")),
+    ModId.OBSIDIAN to Capability("Productivity", "Find notes, clone GitHub vaults and sync edits.", setOf("vault", "github", "clone", "ssh", "sync", "notes")),
     ModId.BUS_REMINDER to Capability("Travel", "Get a reminder before your stop.", setOf("travel", "location", "alert", "transit")),
     ModId.KEYBOARD to Capability("Input", "Set up English typing, dictation, clipboard and image keys.", setOf("typing", "keyboard", "ime", "qwerty", "paste", "haptics", "number row")),
     ModId.CLIPBOARD to Capability("Clipboard", "Manage history, retention and image text recognition.", setOf("copy", "paste", "screenshots", "ocr", "image", "model", "privacy")),
