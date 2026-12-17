@@ -144,3 +144,48 @@ class Profiles(unittest.TestCase):
             self.assertIn("ctrl+q", keys["prompt.queue"])
             self.assertIn("alt+s", keys["prompt.stash.pop"])
             self.assertTrue(manifest["shortcutGuide"]["History"]["opencode"])
+
+    def test_context_budget_uses_catalog_headroom(self):
+        from types import SimpleNamespace
+
+        sample = '{"models":[{"slug":"example","context_window":272000,"max_context_window":872000,"effective_context_window_percent":95}]}'
+        with patch("subprocess.run", return_value=SimpleNamespace(stdout=sample)):
+            self.assertEqual(
+                ap.codex_limits()["example"],
+                dict(
+                    default=272000,
+                    override_max=872000,
+                    usable_default=258400,
+                    effective_percent=95,
+                    auto_compact_default=244800,
+                ),
+            )
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_reconcile_leaves_local_models_alone(self):
+        data = ap.load(Path(__file__).resolve().parents[1] / "examples/personal.json")
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            for name, (files, _) in ap.locations(home).items():
+                path = files[""]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(
+                    'model = "user-choice"\n'
+                    if name == "codex"
+                    else '{"model":"user-choice"}'
+                )
+            _, changes = ap.inspect(data, "wsl-personal", home)
+            ap.save(changes, home / "history")
+            report, delta = ap.inspect(data, "wsl-personal", home)
+            self.assertFalse(delta)
+            for row in report.values():
+                self.assertEqual(row["settings"]["main"]["model"], "user-choice")
+            self.assertEqual(
+                report["copilot"]["settings"]["main"]["effortLevel"], "medium"
+            )
+            self.assertEqual(
+                report["codex"]["settings"]["main"]["tui"]["keymap"]["global"][
+                    "toggle_fast_mode"
+                ],
+                "alt-shift-f",
+            )

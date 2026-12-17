@@ -66,3 +66,23 @@ Session instructions, tool descriptions and conversation history consume
 space. Other clients can select different windows. Both commands support
 `--json`. The limits command contacts the local OpenCode server and may
 start it on demand.
+
+### Codex baseline
+
+The example profile leaves model selection to each client. Changing the model,
+Fast mode or context tier locally survives reconciliation. The medium reasoning
+preference maps to Codex and Copilot CLI. OpenCode attaches variants to a
+model, so choose one with Ctrl+X V or cycle with Alt+. where supported.
+
+Ctrl+T opens the Codex transcript or OpenCode timeline. In OpenCode, Ctrl+X O
+opens recent sessions, Ctrl+O copies a message, Alt+Up opens the queue and
+Ctrl+Shift+Tab selects the preceding tab. F3 searches the transcript where
+the desktop passes the key through. The Codex Fast toggle remains Alt+Shift+F.
+Keep desktop dictation bindings separate from terminal shortcuts.
+
+The text view of `mods ai-custom limits` also reports Codex's model catalog.
+Use `limits --codex --json` for Codex alone. The original `limits --json`
+returns OpenCode's Copilot catalog. Codex's default, usable budget, automatic
+compaction threshold and configuration ceiling have different meanings.
+The calculations follow [Codex ModelInfo](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/protocol/src/openai_models.rs#L594-L621).
+These are catalog values. Use /context in Copilot CLI for the active session.

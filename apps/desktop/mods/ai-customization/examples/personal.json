@@ -11,19 +11,56 @@
       },
       "codex": {
         "tui/resume_cwd": "session",
-        "tui/keymap/global/toggle_fast_mode": "alt-shift-f"
+        "tui/keymap/global/toggle_fast_mode": "alt-shift-f",
+        "features/default_mode_request_user_input": false,
+        "tui/collapse_turn_details": true,
+        "tui/status_line": [
+          "model-with-reasoning",
+          "current-dir",
+          "thread-name",
+          "project-name",
+          "git-branch",
+          "branch-changes",
+          "run-state",
+          "permissions",
+          "approval-mode",
+          "context-remaining",
+          "context-used",
+          "weekly-limit",
+          "codex-version",
+          "context-window-size",
+          "used-tokens",
+          "total-input-tokens",
+          "total-output-tokens",
+          "thread-credits",
+          "estimated-thread-cost",
+          "thread-id",
+          "daybreak",
+          "thread-title",
+          "task-progress"
+        ],
+        "tui/status_line_use_colors": true
       },
       "opencode": {
         "cli.session/scrollbar": true,
         "cli.session/verbosity": "low",
-        "cli.tabs/mode": "off"
+        "cli.tabs/mode": "off",
+        "cli.session/grouping": "auto",
+        "cli.prompt/paste": "compact",
+        "cli.session/image_preview": true,
+        "cli.prompt/image_preview": true
       },
       "copilot": {
         "footer/showAgent": true,
         "footer/showBranch": true,
         "footer/showContextWindow": true,
         "footer/showModelEffort": true,
-        "footer/showQuota": true
+        "footer/showQuota": true,
+        "compactPaste": true,
+        "footer/showCodeChanges": true,
+        "footer/showSandbox": true,
+        "footer/showYolo": true,
+        "renderMarkdown": true
       },
       "instructions": {
         "workflow": "Identify the host and project before acting. Prefer structured CLI output. Preserve unrelated edits and active terminals. Keep private state outside source control."
@@ -84,13 +121,20 @@
         "cli.keybinds/prompt.queue": "ctrl+q,<leader>return",
         "cli.keybinds/prompt.editor": "ctrl+g,<leader>e",
         "cli.keybinds/session.first": "home,alt+home",
-        "cli.keybinds/session.timeline": "alt+t,<leader>g",
+        "cli.keybinds/session.timeline": "ctrl+t,alt+t,<leader>g",
         "cli.keybinds/prompt.stash": "ctrl+s",
         "cli.keybinds/prompt.stash.pop": "alt+s",
         "cli.keybinds/prompt.stash.list": "alt+l",
         "cli.keybinds/input.undo": "f7,ctrl+-,super+z",
         "cli.keybinds/input.redo": "shift+f7,ctrl+.,super+shift+z",
-        "cli.keybinds/session.verbosity.cycle": "alt+o"
+        "cli.keybinds/session.verbosity.cycle": "alt+r,alt+o",
+        "cli.keybinds/variant.cycle": "alt+.",
+        "cli.keybinds/variant.list": "<leader>v",
+        "cli.keybinds/session.find": "f3,<leader>f,super+f",
+        "cli.keybinds/session.queued_prompts": "alt+up,<leader>q",
+        "cli.keybinds/session.tab.previous": "ctrl+shift+tab",
+        "cli.keybinds/messages.copy": "ctrl+o,<leader>y",
+        "cli.keybinds/open.menu": "<leader>o"
       },
       "copilot": {
         "timelineExpansion": "groups"
@@ -99,13 +143,13 @@
   },
   "shortcutGuide": {
     "Timeline": {
-      "codex": "Alt+T or Ctrl+T",
-      "opencode": "Alt+T or Ctrl+X G",
+      "codex": "Ctrl+T or Alt+T",
+      "opencode": "Ctrl+T or Alt+T",
       "copilot": "Ctrl+O cycles detail"
     },
     "More detail": {
       "codex": "Alt+R raw output",
-      "opencode": "Alt+O verbosity",
+      "opencode": "Alt+R cycles detail",
       "copilot": "Ctrl+X R raw view"
     },
     "Steer busy turn": {
@@ -114,13 +158,13 @@
       "copilot": "Enter"
     },
     "Queue next turn": {
-      "codex": "Ctrl+Q or Tab",
+      "codex": "Tab or Ctrl+Q",
       "opencode": "Ctrl+Q or Ctrl+X Enter",
       "copilot": "Ctrl+Q or Ctrl+Enter*"
     },
     "Pending messages": {
       "codex": "Alt+Up edits queued",
-      "opencode": "Ctrl+X Q manages queue",
+      "opencode": "Alt+Up manages queue",
       "copilot": "Up takes back unread steer"
     },
     "External editor": {
@@ -134,7 +178,7 @@
       "copilot": "Ctrl+J"
     },
     "Draft undo": {
-      "codex": "F7",
+      "codex": "F7 or Alt+Z (Win Ctrl+Z)",
       "opencode": "F7",
       "copilot": "No confirmed binding"
     },
@@ -162,6 +206,51 @@
       "codex": "Esc twice when idle",
       "opencode": "Ctrl+X U undo, Ctrl+X R redo",
       "copilot": "/rewind or idle Esc twice"
+    },
+    "Fast mode": {
+      "codex": "Alt+Shift+F",
+      "opencode": "No direct toggle",
+      "copilot": "No direct toggle"
+    },
+    "Effort": {
+      "codex": "Alt+, down / Alt+. up",
+      "opencode": "Alt+. cycle / Ctrl+X V list",
+      "copilot": "/model then Left/Right"
+    },
+    "Find transcript": {
+      "codex": "F3",
+      "opencode": "F3 or Ctrl+X F",
+      "copilot": "No confirmed binding"
+    },
+    "Copy response": {
+      "codex": "Ctrl+O",
+      "opencode": "Ctrl+O or Ctrl+X Y",
+      "copilot": "/copy"
+    },
+    "Recent sessions": {
+      "codex": "/resume",
+      "opencode": "Ctrl+X O",
+      "copilot": "/resume"
+    },
+    "Launch in shell": {
+      "codex": "c",
+      "opencode": "oc",
+      "copilot": "cop"
+    },
+    "Resume in shell": {
+      "codex": "cr",
+      "opencode": "ocr",
+      "copilot": "copr"
+    },
+    "Latest in folder": {
+      "codex": "crl",
+      "opencode": "ocrl",
+      "copilot": "coprl"
+    },
+    "Search sessions": {
+      "codex": "crf",
+      "opencode": "ocrf",
+      "copilot": "coprf"
     }
   }
 }

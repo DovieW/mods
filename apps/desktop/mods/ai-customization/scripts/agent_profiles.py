@@ -21,7 +21,7 @@ SECRET = re.compile(
 )
 MAPPING = {
     "model": {"codex": "model", "copilot": "model", "opencode": "model"},
-    "reasoning": {"codex": "model_reasoning_effort"},
+    "reasoning": {"codex": "model_reasoning_effort", "copilot": "effortLevel"},
     "theme": {"copilot": "theme", "opencode": "cli.theme/name"},
     "show_reasoning": {"copilot": "showReasoning", "opencode": "cli.session/thinking"},
     "service_tier": {"codex": "service_tier"},
@@ -504,6 +504,56 @@ def targets(action):
     return result
 
 
+def codex_limits():
+    """Return catalog values, not a claim about a session override or API ceiling."""
+    run = subprocess.run(
+        [shutil.which("codex") or "codex", "debug", "models"],
+        capture_output=True,
+        encoding="utf-8",
+        check=True,
+        timeout=20,
+    )
+    result = {}
+    for row in json.loads(run.stdout)["models"]:
+        default = row.get("context_window") or row.get("max_context_window")
+        percent = row.get("effective_context_window_percent", 95)
+        if type(default) is not int or type(percent) is not int:
+            continue
+        result[row["slug"]] = {
+            "default": default,
+            "override_max": row.get("max_context_window"),
+            "usable_default": default * percent // 100,
+            "effective_percent": percent,
+            "auto_compact_default": min(
+                default * 9 // 10, row.get("auto_compact_token_limit") or default
+            ),
+        }
+    return result
+
+
+def print_codex_limits(rows):
+    print("Codex · catalog defaults before local overrides")
+    print(
+        f"{'Model':<32} {'Default':>11} {'Usable':>11} {'Compact':>11} {'Max config':>11}"
+    )
+    for model, row in sorted(rows.items()):
+        print(
+            f"{model:<32}",
+            *(
+                f"{row[k]:>11,}" if row[k] is not None else f"{'—':>11}"
+                for k in (
+                    "default",
+                    "usable_default",
+                    "auto_compact_default",
+                    "override_max",
+                )
+            ),
+        )
+    print(
+        "Copilot CLI · use /model to inspect available tiers and /context for session usage."
+    )
+
+
 def copilot_limits():
     """Expose only catalog IDs and numeric limits, never provider settings."""
     import time
@@ -649,11 +699,14 @@ def main(argv=None):
     for option in ("json", "check", "reviewed", "dry-run"):
         parser.add_argument("--" + option, action="store_true")
     parser.add_argument("--all", action="store_true")
+    parser.add_argument("--codex", action="store_true", help="Only report Codex limits")
     parser.add_argument("--adopt", nargs=3, metavar=("PROFILE", "TOOL", "NATIVE_KEY"))
     args = parser.parse_args(argv)
     action = args.action
     home = Path.home()
     history = history_dir()
+    if args.codex and action != "limits":
+        parser.error("--codex requires limits")
     if not action:
         if sys.stdin.isatty() and not args.json:
             return menu(argv)
@@ -707,7 +760,17 @@ def main(argv=None):
         if not args.json:
             print_guide(result)
             return 0
+    elif action == "limits" and args.codex:
+        result = codex_limits()
+        if not args.json:
+            print_codex_limits(result)
+            return 0
     elif action == "limits":
+        if not args.json:
+            try:
+                print_codex_limits(codex_limits())
+            except (ValueError, OSError, subprocess.SubprocessError, KeyError):
+                print("Codex catalog unavailable", file=sys.stderr)
         result = copilot_limits()
         if not args.json:
             print("OpenCode · GitHub Copilot · advertised token limits")
