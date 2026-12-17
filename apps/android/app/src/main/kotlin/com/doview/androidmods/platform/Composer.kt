@@ -390,7 +390,11 @@ internal class Composer(private val service: AccessibilityService) {
             if (field != null) {
                 if (knownComposer) {
                     val button = composerSendButton(field, pkg)
-                    if (button?.refresh() == true && button.isVisibleToUser && button.isEnabled && draftStillPresent()) {
+                    // Messages can replace the Send control as the transport changes.
+                    if (button?.refresh() == true && button.isVisibleToUser && button.isEnabled &&
+                        (!googleMessagesComposer || composerSendButton(field, pkg) == button) &&
+                        draftStillPresent()
+                    ) {
                         return if (clickVerifiedSendButton(button)) SendResult(SendState.REQUESTED, "App Send button invoked")
                         else if (isConversationEditor(target, field)) SendResult(SendState.REQUESTED, "App Send button reported a rejected click")
                         else noSend("App Send button rejected the click")
