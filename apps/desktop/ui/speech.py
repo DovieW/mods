@@ -55,7 +55,7 @@ def session(account, kind):
     }[kind]
     key = vault.read(account)
     req = Request(
-        url, method=method, headers={header: prefix + key, "Accept": "application/json"}
+        url, method=method, headers={header: prefix + key, "Accept": "application/json", "User-Agent": providers.USER_AGENT}
     )
     with build_opener(providers.NoRedirect).open(req, timeout=10) as response:
         value = json.loads(response.read(16384))[field]

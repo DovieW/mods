@@ -10,9 +10,12 @@ import sys
 from urllib.parse import urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 
-from catalog import DESKTOP, EXE, SHARED
+from catalog import DESKTOP, EXE, SHARED, VERSION
 import vault
 
+# Identify this client on discovery and inference alike. Some providers
+# reject urllib's generic default before checking the account.
+USER_AGENT = f"Desktop-Mods/{VERSION}"
 CATALOG = json.loads(
     (SHARED / "capabilities/providers.json").read_text(encoding="utf8")
 )
@@ -168,7 +171,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 def fetch(url, provider, data=None, *, keyless=False):
     body = json.dumps(data).encode() if data is not None else None
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "User-Agent": USER_AGENT}
     if keyless:
         pass
     elif vault.location(provider).is_file():

@@ -566,9 +566,10 @@ class Providers(QDialog):
         self.keys.setEnabled(True)
         if isinstance(result, int):
             self.status.setText(
-                "Key rejected. Check the credential."
-                if result in (401, 403)
-                else "Cannot list models. Check the service address or add models manually under Edit."
+                {
+                    401: "Authentication failed (401). Check the saved API key.",
+                    403: "Model list access denied (403). Check provider permissions or network restrictions.",
+                }.get(result, "Cannot list models. Check the service address or add models manually under Edit.")
             )
         elif result[0] == self.keys.currentData():
             key, edit, names = result

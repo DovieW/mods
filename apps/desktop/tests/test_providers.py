@@ -57,12 +57,29 @@ def test_custom_endpoints_have_separate_key_chains():
     assert local["provider"] != other["provider"]
 
 
+def test_groq_discovery_identifies_desktop_mods(monkeypatch):
+    monkeypatch.setattr(providers.vault, "read", lambda key: "fixture")
+    with patch.object(providers.vault, "location") as path, patch.object(providers, "build_opener") as opener:
+        path.return_value.is_file.return_value = True
+        send = opener.return_value.open
+        send.return_value.__enter__.return_value.read.return_value = b'{"data":[{"id":"whisper-large-v3-turbo"}]}'
+        assert providers.discover({"provider": "groq", "endpoint": "https://api.groq.com/openai/v1/chat/completions"}) == ["whisper-large-v3-turbo"]
+        request = send.call_args.args[0]
+        assert request.full_url == "https://api.groq.com/openai/v1/models"
+        assert request.get_header("User-agent").startswith("Desktop-Mods/")
+        assert request.get_header("Authorization") == "Bearer fixture"
+
+
 def test_providers_open_without_credentials(qtbot, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     window = providers.ProviderWindow(State(tmp_path / "test"))
     qtbot.addWidget(window)
     window.show()
     assert window.keys.count() >= 5
+    window.checked(403)
+    assert "403" in window.status.text() and "key" not in window.status.text().lower()
+    window.checked(401)
+    assert "401" in window.status.text() and "key" in window.status.text().lower()
     qtbot.waitUntil(lambda: bool(window.pins))
     assert not hasattr(window,"scope")
 

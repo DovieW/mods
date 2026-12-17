@@ -10,10 +10,9 @@ import sys
 
 # Installed Python runs in isolated mode. Import only installed application modules.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from catalog import COMPONENTS, ACTIONS, AI, HOST, MODS, SCRIPTS, SYSTEM, describe, search
+from catalog import COMPONENTS, ACTIONS, AI, HOST, MODS, SCRIPTS, SYSTEM, VERSION, describe, search
 from state import State
 
-VERSION = os.getenv("MODS_VERSION", "0.3.0")
 BUILTINS = {
     "list": "List mods and availability", "search": "Search by name, keyword, setting or action",
     "info": "Inspect a mod by ID", "enable": "Enable a mod", "disable": "Disable a mod",

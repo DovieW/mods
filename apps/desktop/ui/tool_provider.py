@@ -255,6 +255,7 @@ def send(provider, suffix, body, endpoint=None, *, keyless=False):
         endpoint or BASE[provider] + suffix,
         data=payload,
         headers={
+            "User-Agent": providers.USER_AGENT,
             "Accept": "text/event-stream" if streaming else "application/json",
             "Content-Type": content_type,
             **({} if keyless else {"Authorization": "Bearer " + vault.read(provider)}),
