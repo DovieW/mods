@@ -108,19 +108,28 @@
     },
     "shortcuts": {
       "codex": {
-        "tui/keymap/composer/queue": [
-          "tab",
-          "ctrl-q"
-        ],
+        "tui/keymap/composer/queue": "tab",
         "tui/keymap/global/open_transcript": [
           "ctrl-t",
           "alt-t"
+        ],
+        "tui/keymap/chat/increase_reasoning_effort": [
+          "shift-up",
+          "alt-."
+        ],
+        "tui/keymap/chat/decrease_reasoning_effort": [
+          "shift-down",
+          "alt-,"
+        ],
+        "tui/keymap/chat/edit_queued_message": [
+          "shift-left",
+          "alt-up"
         ]
       },
       "opencode": {
-        "cli.keybinds/prompt.queue": "ctrl+q,<leader>return",
+        "cli.keybinds/prompt.queue": "tab,<leader>return",
         "cli.keybinds/prompt.editor": "ctrl+g,<leader>e",
-        "cli.keybinds/session.first": "home,alt+home",
+        "cli.keybinds/session.first": "alt+home",
         "cli.keybinds/session.timeline": "ctrl+t,alt+t,<leader>g",
         "cli.keybinds/prompt.stash": "ctrl+s",
         "cli.keybinds/prompt.stash.pop": "alt+s",
@@ -128,13 +137,34 @@
         "cli.keybinds/input.undo": "f7,ctrl+-,super+z",
         "cli.keybinds/input.redo": "shift+f7,ctrl+.,super+shift+z",
         "cli.keybinds/session.verbosity.cycle": "alt+r,alt+o",
-        "cli.keybinds/variant.cycle": "alt+.",
-        "cli.keybinds/variant.list": "<leader>v",
+        "cli.keybinds/variant.cycle": "shift+up,alt+.",
+        "cli.keybinds/variant.list": "shift+down,<leader>v",
         "cli.keybinds/session.find": "f3,<leader>f,super+f",
-        "cli.keybinds/session.queued_prompts": "alt+up,<leader>q",
+        "cli.keybinds/session.queued_prompts": "shift+left,alt+up,<leader>q",
         "cli.keybinds/session.tab.previous": "ctrl+shift+tab",
         "cli.keybinds/messages.copy": "ctrl+o,<leader>y",
-        "cli.keybinds/open.menu": "<leader>o"
+        "cli.keybinds/open.menu": "<leader>o",
+        "cli.keybinds/session.tab.history.forward": "<leader>i",
+        "cli.keybinds/input.select.up": "ctrl+shift+up",
+        "cli.keybinds/input.select.down": "ctrl+shift+down",
+        "cli.keybinds/input.select.left": "super+shift+left",
+        "cli.keybinds/session.background": "<leader>j",
+        "cli.keybinds/command.palette.show": "<leader>p,ctrl+shift+p",
+        "cli.keybinds/input.move.left": "left,ctrl+b",
+        "cli.keybinds/input.move.right": "right,ctrl+f",
+        "cli.keybinds/input.move.up": "up,ctrl+p",
+        "cli.keybinds/input.move.down": "down,ctrl+n",
+        "cli.keybinds/input.line.home": "ctrl+a,home",
+        "cli.keybinds/input.line.end": "ctrl+e,end",
+        "cli.keybinds/session.last": "alt+end",
+        "cli.keybinds/input.word.backward": "alt+b,alt+left,ctrl+left",
+        "cli.keybinds/input.word.forward": "alt+f,alt+right,ctrl+right",
+        "cli.keybinds/input.delete.to.line.start": "ctrl+u",
+        "cli.keybinds/input.delete.to.line.end": "ctrl+k",
+        "cli.keybinds/input.delete.word.backward": "ctrl+w,ctrl+backspace,alt+backspace,ctrl+alt+h",
+        "cli.keybinds/input.delete.word.forward": "alt+d,alt+delete,ctrl+delete",
+        "cli.keybinds/input.backspace": "backspace,shift+backspace,ctrl+h",
+        "cli.keybinds/input.delete": "delete,shift+delete,ctrl+d"
       },
       "copilot": {
         "timelineExpansion": "groups"
@@ -158,14 +188,9 @@
       "copilot": "Enter"
     },
     "Queue next turn": {
-      "codex": "Tab or Ctrl+Q",
-      "opencode": "Ctrl+Q or Ctrl+X Enter",
+      "codex": "Tab",
+      "opencode": "Tab or Ctrl+X Enter",
       "copilot": "Ctrl+Q or Ctrl+Enter*"
-    },
-    "Pending messages": {
-      "codex": "Alt+Up edits queued",
-      "opencode": "Alt+Up manages queue",
-      "copilot": "Up takes back unread steer"
     },
     "External editor": {
       "codex": "Ctrl+G",
@@ -213,8 +238,8 @@
       "copilot": "No direct toggle"
     },
     "Effort": {
-      "codex": "Alt+, down / Alt+. up",
-      "opencode": "Alt+. cycle / Ctrl+X V list",
+      "codex": "Shift+Up / Shift+Down",
+      "opencode": "Shift+Up cycle, Shift+Down list",
       "copilot": "/model then Left/Right"
     },
     "Find transcript": {
@@ -251,6 +276,46 @@
       "codex": "crf",
       "opencode": "ocrf",
       "copilot": "coprf"
+    },
+    "Edit queued turn": {
+      "codex": "Shift+Left edits queued",
+      "opencode": "Shift+Left opens queue",
+      "copilot": "Up takes back unread steer"
+    },
+    "Line start/end": {
+      "codex": "Ctrl+A / Ctrl+E",
+      "opencode": "Ctrl+A / Ctrl+E",
+      "copilot": "Fixed by client"
+    },
+    "Char left/right": {
+      "codex": "Ctrl+B / Ctrl+F",
+      "opencode": "Ctrl+B / Ctrl+F",
+      "copilot": "Fixed by client"
+    },
+    "Line up/down": {
+      "codex": "Ctrl+P / Ctrl+N",
+      "opencode": "Ctrl+P / Ctrl+N",
+      "copilot": "Fixed by client"
+    },
+    "Word left/right": {
+      "codex": "Alt+B / Alt+F",
+      "opencode": "Alt+B / Alt+F",
+      "copilot": "Fixed by client"
+    },
+    "Delete char": {
+      "codex": "Ctrl+H / Ctrl+D",
+      "opencode": "Ctrl+H / Ctrl+D",
+      "copilot": "Fixed by client"
+    },
+    "Delete word": {
+      "codex": "Ctrl+W / Alt+D",
+      "opencode": "Ctrl+W / Alt+D",
+      "copilot": "Fixed by client"
+    },
+    "Cut to start/end": {
+      "codex": "Ctrl+U / Ctrl+K",
+      "opencode": "Ctrl+U / Ctrl+K",
+      "copilot": "Fixed by client"
     }
   }
 }

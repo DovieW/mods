@@ -72,7 +72,7 @@ start it on demand.
 The example profile leaves model selection to each client. Changing the model,
 Fast mode or context tier locally survives reconciliation. The medium reasoning
 preference maps to Codex and Copilot CLI. OpenCode attaches variants to a
-model, so choose one with Ctrl+X V or cycle with Alt+. where supported.
+model, so choose one with Shift+Down or cycle with Shift+Up where supported.
 
 Ctrl+T opens the Codex transcript or OpenCode timeline. In OpenCode, Ctrl+X O
 opens recent sessions, Ctrl+O copies a message, Alt+Up opens the queue and
@@ -86,3 +86,22 @@ returns OpenCode's Copilot catalog. Codex's default, usable budget, automatic
 compaction threshold and configuration ceiling have different meanings.
 The calculations follow [Codex ModelInfo](https://github.com/openai/codex/blob/rust-v0.178.0/codex-rs/protocol/src/openai_models.rs#L594-L621).
 These are catalog values. Use /context in Copilot CLI for the active session.
+
+
+### Composer controls
+
+Use Shift+Up and Shift+Down to raise and lower reasoning effort in Codex.
+OpenCode exposes a forward cycle and a picker. Shift+Up cycles through variants
+and can wrap. Shift+Down opens the picker. Its vertical text selection moves
+to Ctrl+Shift+Up/Down. Tab queues a follow-up while the agent is working.
+Shift+Left edits queued text in Codex. In OpenCode it opens the queue, where
+Ctrl+U takes the selected prompt back for editing and Enter steers immediately.
+Copilot CLI keeps its built-in bindings.
+
+In OpenCode use Ctrl+A/E for line boundaries, Ctrl+B/F for characters,
+Alt+B/F for words and Ctrl+P/N to move between lines. Ctrl+H/D delete
+characters, Ctrl+W or Alt+Backspace deletes a preceding word, Alt+D deletes
+forward, and Ctrl+U/K delete toward the start or end of the line. OpenCode
+has no configurable Emacs yank action. Ctrl+X P opens the command palette
+and Ctrl+X J backgrounds a blocking tool. A terminal or workspace manager
+can intercept these keys before the application receives them.

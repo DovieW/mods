@@ -141,7 +141,36 @@ class Profiles(unittest.TestCase):
             ap.save(changes, home / "history")
             keys = ap.load(path)["keybinds"]
             self.assertEqual(keys["app.exit"], "ctrl+d")
-            self.assertIn("ctrl+q", keys["prompt.queue"])
+            self.assertEqual(keys["prompt.queue"].split(",")[0], "tab")
+            self.assertNotIn("ctrl+q", keys["prompt.queue"])
+            self.assertIn("shift+up", keys["variant.cycle"])
+            self.assertIn("shift+down", keys["variant.list"])
+            for key, action in {
+                "ctrl+a": "input.line.home",
+                "ctrl+e": "input.line.end",
+                "ctrl+p": "input.move.up",
+                "ctrl+n": "input.move.down",
+                "ctrl+b": "input.move.left",
+                "ctrl+f": "input.move.right",
+                "ctrl+w": "input.delete.word.backward",
+                "ctrl+k": "input.delete.to.line.end",
+                "shift+left": "session.queued_prompts",
+                "tab": "prompt.queue",
+            }.items():
+                self.assertEqual(
+                    [name for name, value in keys.items() if key in value.split(",")],
+                    [action],
+                )
+            report, delta = ap.inspect(manifest, "personal", home)
+            self.assertFalse(delta)
+            mapping = report["codex"]["settings"]["main"]["tui"]["keymap"]
+            self.assertEqual(mapping["composer"]["queue"], "tab")
+            self.assertEqual(
+                mapping["chat"]["increase_reasoning_effort"][0], "shift-up"
+            )
+            self.assertEqual(
+                mapping["chat"]["decrease_reasoning_effort"][0], "shift-down"
+            )
             self.assertIn("alt+s", keys["prompt.stash.pop"])
             self.assertTrue(manifest["shortcutGuide"]["History"]["opencode"])
 
