@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 pub fn access_headers(base: &str) -> Result<reqwest::header::HeaderMap> {
     let mut headers = reqwest::header::HeaderMap::new();
-    if base == super::trust::WORK_ORIGIN {
+    if base == super::trust::work_origin()? {
         let data =
             crate::broker::relay_access().context("provision the work access credential first")?;
         for (name, key) in [

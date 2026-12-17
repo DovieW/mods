@@ -112,14 +112,15 @@ jobs:
       - run: cargo test --locked --manifest-path ../browser/native/shortcut-helper/Cargo.toml
       - run: cargo test --locked
       - run: cargo build --locked --release
-      - run: python packaging/build.py --output dist/installed --archive dist/packages
+      - run: python packaging/build.py --output dist/installed
       - run: python tests/screenshot_package.py dist/installed
       - if: runner.os == 'Linux'
         run: python tests/install_linux.py dist/installed
+      - run: python packaging/components.py dist/installed dist/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: desktop-${{ matrix.os }}
+          name: desktop-components-${{ matrix.os }}
           path: apps/desktop/dist/packages/
           compression-level: 0
           if-no-files-found: error

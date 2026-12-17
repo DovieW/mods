@@ -7,7 +7,35 @@ use sha2::Sha256;
 use std::{collections::BTreeMap, path::Path};
 use uuid::Uuid;
 
-pub const WORK_ORIGIN: &str = "https://relay.example.invalid";
+// A package may supply only the reviewed origin. Never derive a credential
+// destination from a pairing, environment variable or arbitrary sidecar.
+const ORIGIN_PIN: &str = "9c3088a6b03e33dac268ab0ed3940ad9d26bdfc20d4d32b2f5f76511b71babd2";
+
+fn pinned_origin(data: &str, pin: &str) -> Result<String> {
+    use sha2::Digest;
+    ensure!(
+        hex::encode(Sha256::digest(data)) == pin,
+        "invalid managed origin"
+    );
+    config::endpoint(data.trim())
+}
+
+pub fn work_origin() -> Result<&'static str> {
+    static ORIGIN: std::sync::OnceLock<Result<String>> = std::sync::OnceLock::new();
+    let origin = ORIGIN.get_or_init(|| {
+        let path = std::env::current_exe()?.with_file_name("managed-origin");
+        match std::fs::read_to_string(path) {
+            Ok(data) => pinned_origin(&data, ORIGIN_PIN),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Ok("https://relay.example.invalid".into())
+            }
+            Err(e) => Err(e.into()),
+        }
+    });
+    origin
+        .as_deref()
+        .map_err(|_| anyhow::anyhow!("invalid managed origin"))
+}
 const LEGACY: &[&str] = &["clipboard", "file", "paste"];
 const CAPABILITIES: &[&str] = &["clipboard", "file", "paste", "preferences"];
 
@@ -130,7 +158,10 @@ impl Route {
 // Change only the signed address advertised to the sender. The receiver always
 // obtains the grant through its own authenticated gateway.
 fn phone_origin(configured: Option<&str>, value: &str) -> Result<String> {
-    ensure!(configured == Some(WORK_ORIGIN), "expected a work receiver");
+    ensure!(
+        configured == Some(work_origin()?),
+        "expected a work receiver"
+    );
     let origin = config::endpoint(value)?;
     let parsed = url::Url::parse(&origin)?;
     let host = parsed.host_str().unwrap_or_default();
@@ -198,7 +229,7 @@ pub fn invite(
         let url = if let Some(origin) = &phone {
             origin.clone()
         } else if work {
-            WORK_ORIGIN.into()
+            work_origin()?.into()
         } else if kind == "direct" {
             cfg.direct_url.clone().context("missing direct URL")?
         } else {
@@ -293,19 +324,31 @@ pub fn retry_revocations(root: &Path, cfg: &mut config::Config) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn managed_origin_rejects_substitution() {
+        use sha2::Digest;
+        let example = "https://relay.example.org";
+        let pin = hex::encode(Sha256::digest(example));
+        assert_eq!(pinned_origin(example, &pin).unwrap(), example);
+        assert!(pinned_origin("https://other.example.org", &pin).is_err());
+    }
+
+    #[test]
     fn work_receiver_advertises_only_a_personal_tailnet_origin() {
         let url = "https://relay.example.ts.net:10000";
-        assert_eq!(phone_origin(Some(WORK_ORIGIN), url).unwrap(), url);
+        assert_eq!(
+            phone_origin(Some(work_origin().unwrap()), url).unwrap(),
+            url
+        );
         assert!(phone_origin(Some(url), url).is_err());
         for invalid in [
-            WORK_ORIGIN,
+            work_origin().unwrap(),
             "https://relay.ts.net",
             "https://relay.example.ts.net.invalid",
             "http://relay.example.ts.net",
             "https://relay.example.ts.net/path",
             "https://user@relay.example.ts.net",
         ] {
-            assert!(phone_origin(Some(WORK_ORIGIN), invalid).is_err());
+            assert!(phone_origin(Some(work_origin().unwrap()), invalid).is_err());
         }
     }
 

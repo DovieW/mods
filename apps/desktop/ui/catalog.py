@@ -6,7 +6,7 @@ from pathlib import Path
 import shutil
 import sys
 
-VERSION = os.getenv("MODS_VERSION", "0.3.1")
+VERSION = os.getenv("MODS_VERSION", "0.3.2")
 DESKTOP = Path(__file__).resolve().parents[1]
 SHARED = DESKTOP / "shared" if (DESKTOP / "shared").exists() else DESKTOP.parents[1] / "shared"
 SYSTEM = "windows" if os.name == "nt" else "linux" if sys.platform.startswith("linux") else sys.platform
