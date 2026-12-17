@@ -187,6 +187,13 @@ def locations(home):
     }
 
 
+def split_setting(key):
+    # Only a dot in the first path component can select another file.
+    # Dots inside a model ID or a nested binding name are literal.
+    prefix, sep, rest = key.partition(".")
+    return ("", "", key) if "/" in prefix else (prefix, sep, rest)
+
+
 def edit(obj, key, value):
     parts = key.split("/")
     if any(SECRET.search(p) or not p for p in parts) or safe(value) != value:
@@ -240,7 +247,7 @@ def inspect(data, host, home, presets=(), project=None):
                 unsupported.append(key)
         native.update(values.get(tool, {}))
         for name in native:
-            group, sep, _ = name.partition(".")
+            group, sep, _ = split_setting(name)
             if sep and group not in paths:
                 raise ValueError(f"Unknown settings file for {tool}: {group}")
         if safe(native) != native:
@@ -265,7 +272,7 @@ def inspect(data, host, home, presets=(), project=None):
             result["settings"][prefix or "main"] = safe(doc.unwrap() if toml else doc)
             changed = False
             for key, value in native.items():
-                group, sep, leaf = key.partition(".")
+                group, sep, leaf = split_setting(key)
                 if (group if sep else "") != prefix:
                     continue
                 old = edit(doc, leaf if sep else key, value)
@@ -531,23 +538,41 @@ def codex_limits():
     return result
 
 
+def codex_user_limits(rows, path):
+    """Apply the user file to catalog budgets. Project and runtime overrides are separate."""
+    import tomlkit
+
+    doc = tomlkit.parse((read(path) or b"").decode("utf-8-sig")).unwrap()
+    window = doc.get("model_context_window")
+    trigger = doc.get("model_auto_compact_token_limit")
+    if not window and not trigger:
+        return rows
+    for row in rows.values():
+        limit = min(window, row["override_max"] or window) if window else row["default"]
+        row["configured"] = limit
+        row["usable_configured"] = limit * row["effective_percent"] // 100
+        row["compact_configured"] = min(limit * 9 // 10, trigger or limit)
+    return rows
+
+
 def print_codex_limits(rows):
-    print("Codex · catalog defaults before local overrides")
     print(
-        f"{'Model':<32} {'Default':>11} {'Usable':>11} {'Compact':>11} {'Max config':>11}"
+        "Codex · user settings and catalog defaults, excluding session and project overrides"
+    )
+    print(
+        f"{'Model':<30} {'Default':>10} {'Configured':>11} {'Usable':>10} {'Compact':>10} {'Max config':>11}"
     )
     for model, row in sorted(rows.items()):
+        fields = [
+            row["default"],
+            row.get("configured", row["default"]),
+            row.get("usable_configured", row["usable_default"]),
+            row.get("compact_configured", row["auto_compact_default"]),
+            row["override_max"],
+        ]
         print(
-            f"{model:<32}",
-            *(
-                f"{row[k]:>11,}" if row[k] is not None else f"{'—':>11}"
-                for k in (
-                    "default",
-                    "usable_default",
-                    "auto_compact_default",
-                    "override_max",
-                )
-            ),
+            f"{model:<30}",
+            *(f"{v:>10,}" if v is not None else f"{'—':>10}" for v in fields),
         )
     print(
         "Copilot CLI · use /model to inspect available tiers and /context for session usage."
@@ -726,7 +751,7 @@ def main(argv=None):
         if name not in data["profiles"] or tool not in TOOLS:
             parser.error("Select a known profile and agent")
         report, _ = inspect(data, args.host, home, args.profile)
-        group, sep, leaf = key.partition(".")
+        group, sep, leaf = split_setting(key)
         value = report[tool]["settings"][group if sep else "main"]
         for field in (leaf if sep else key).split("/"):
             value = value[field]
@@ -761,14 +786,16 @@ def main(argv=None):
             print_guide(result)
             return 0
     elif action == "limits" and args.codex:
-        result = codex_limits()
+        result = codex_user_limits(codex_limits(), locations(home)["codex"][0][""])
         if not args.json:
             print_codex_limits(result)
             return 0
     elif action == "limits":
         if not args.json:
             try:
-                print_codex_limits(codex_limits())
+                print_codex_limits(
+                    codex_user_limits(codex_limits(), locations(home)["codex"][0][""])
+                )
             except (ValueError, OSError, subprocess.SubprocessError, KeyError):
                 print("Codex catalog unavailable", file=sys.stderr)
         result = copilot_limits()

@@ -218,3 +218,34 @@ class Profiles(unittest.TestCase):
                 ],
                 "alt-shift-f",
             )
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_local_context_windows_preserve_provider_details(self):
+        data = ap.load(Path(__file__).resolve().parents[1] / "examples/personal.json")
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".config/opencode/opencode.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                '{"providers":{"github-copilot":{"models":{"gpt-6.2-sol":{"limit":{"output":128000}}}}}}'
+            )
+            _, changes = ap.inspect(data, "personal", home)
+            ap.save(changes, home / "history")
+            models = ap.load(path)["providers"]["github-copilot"]["models"]
+            self.assertEqual(
+                models["gpt-6.2-sol"]["limit"], {"output": 128000, "input": 240000}
+            )
+            self.assertEqual(models["claude-haiku-5.5"]["limit"]["input"], 88000)
+            self.assertEqual(models["gpt-5.6-luna"]["limit"]["input"], 176000)
+            self.assertNotIn("model", ap.load(path))
+            self.assertFalse(ap.inspect(data, "personal", home)[1])
+            self.assertEqual(
+                ap.load(home / ".copilot/settings.json")["contextTier"], "default"
+            )
+            row = {"default": 500000, "effective_percent": 95, "override_max": 872000}
+            result = ap.codex_user_limits({"model": row}, home / ".codex/config.toml")[
+                "model"
+            ]
+            self.assertEqual(result["configured"], 240000)
+            self.assertEqual(result["usable_configured"], 228000)
+            self.assertEqual(result["compact_configured"], 216000)

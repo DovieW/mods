@@ -83,7 +83,8 @@
       "extends": [
         "common",
         "unattended",
-        "shortcuts"
+        "shortcuts",
+        "short-context"
       ]
     },
     "host/kubuntu-desktop": {
@@ -168,6 +169,30 @@
       },
       "copilot": {
         "timelineExpansion": "groups"
+      }
+    },
+    "short-context": {
+      "codex": {
+        "model_context_window": 240000
+      },
+      "copilot": {
+        "contextTier": "default",
+        "planContextTier": "default"
+      },
+      "opencode": {
+        "compaction/auto": true,
+        "compaction/buffer": "15%",
+        "providers/github-copilot/models/claude-haiku-5.5/limit/input": 88000,
+        "providers/github-copilot/models/gpt-5.6-luna/limit/input": 176000,
+        "providers/github-copilot/models/gpt-5.6-sol/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6-astra/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6-luna/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6-sol/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6.1-sol/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6.1-terra/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6.2-astra/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6.2-sol/limit/input": 240000,
+        "providers/github-copilot/models/gpt-6.3-astra/limit/input": 240000
       }
     }
   },

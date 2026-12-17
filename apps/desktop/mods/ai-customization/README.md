@@ -105,3 +105,20 @@ forward, and Ctrl+U/K delete toward the start or end of the line. OpenCode
 has no configurable Emacs yank action. Ctrl+X P opens the command palette
 and Ctrl+X J backgrounds a blocking tool. A terminal or workspace manager
 can intercept these keys before the application receives them.
+
+### Keeping requests in the shorter context tier
+
+The example includes a short-context layer. It leaves model choice local,
+sets Codex's context window to 240,000 and selects the default Copilot CLI
+tier for normal and plan sessions. OpenCode uses per-model input limits
+for tiered GitHub Copilot models and a 15% compaction buffer. An advertised
+context column can remain larger than the input budget used for compaction.
+Review [Copilot pricing](https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing)
+when the catalog changes. New model names require an explicit review.
+
+These settings reduce exposure to long-context rates. Compaction cannot
+guarantee a spending ceiling. Large prompts, tool responses, restored sessions
+and configuration overrides can cross a threshold before compaction happens.
+OpenCode's summary request can itself include the full history. See its
+[compaction rules](https://opencode.ai/docs/compaction/). The Codex limits view
+shows the user file alongside catalog values. Actual sessions may override it.
