@@ -113,3 +113,27 @@ class InstantMenu(unittest.TestCase):
             apply.assert_not_called()
             copyq.assert_called_once_with("status")
             self.assertIsNone(display.read("presentation"))
+
+
+class DisplayControls(unittest.TestCase):
+    def test_extended_controls_offscreen(self):
+        import os
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        try:
+            from PyQt6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
+            from instant_menu import Menu
+        except ImportError as error:
+            raise unittest.SkipTest(str(error)) from error
+        app = QApplication.instance() or QApplication([])
+        menu = Menu.__new__(Menu)
+        menu.active = "test"
+        menu.generation = 1
+        menu.submit = lambda task, done, error: done({"front": {"pinned": False}})
+        widget = QWidget()
+        menu.displays(QVBoxLayout(widget), fixture())
+        widget.show()
+        app.processEvents()
+        labels = [b.text() for b in widget.findChildren(QPushButton)]
+        widget.close()
+        self.assertTrue({"Above", "Pin window", "Move window", "Mirror"} <= set(labels))

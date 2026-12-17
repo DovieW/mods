@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSlider,
+    QStyle,
     QVBoxLayout,
     QWidget,
 )
@@ -126,7 +127,6 @@ class Menu:
         for name in SECTIONS:
             top.addWidget(button(name, partial(self.jump, name)))
         top.addStretch()
-        self.scroll = None
         top.addWidget(button("Refresh", self.reload))
         top.addWidget(button("Customize", self.customize))
         scroll = self.scroll = QScrollArea()
@@ -348,10 +348,14 @@ class Menu:
         if not extended:
             return
         directions = row(box)
-        for name, arrow in zip(display.DIRECTIONS, "←↑↓→"):
-            directions.addWidget(
-                button(arrow + " " + name, partial(self.change, name), name == pos)
+        for name, arrow in zip(display.DIRECTIONS, ("Left", "Up", "Down", "Right")):
+            control = button(name, partial(self.change, name), name == pos)
+            control.setIcon(
+                control.style().standardIcon(
+                    getattr(QStyle.StandardPixmap, "SP_Arrow" + arrow)
+                )
             )
+            directions.addWidget(control)
         controls = row(box)
         controls.addWidget(
             button(
