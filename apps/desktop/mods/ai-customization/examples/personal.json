@@ -1,5 +1,7 @@
 {
-  "base": ["personal"],
+  "base": [
+    "personal"
+  ],
   "profiles": {
     "common": {
       "settings": {
@@ -28,14 +30,138 @@
       }
     },
     "unattended": {
-      "codex": {"approval_policy": "never", "default_permissions": ":danger-full-access", "sandbox_mode": null},
-      "opencode": {"cli.session/permissions": "autoaccept"},
-      "copilot": {"defaultPermissionMode": "allow-all"}
+      "codex": {
+        "approval_policy": "never",
+        "default_permissions": ":danger-full-access",
+        "sandbox_mode": null
+      },
+      "opencode": {
+        "cli.session/permissions": "autoaccept"
+      },
+      "copilot": {
+        "defaultPermissionMode": "allow-all"
+      }
     },
-    "personal": {"extends": ["common", "unattended"]},
-    "host/kubuntu-desktop": {"instructions": {"host": "Use the personal Kubuntu desktop profile for machine changes."}},
-    "host/kubuntu-laptop": {"instructions": {"host": "Use the personal Kubuntu laptop profile for machine changes."}},
-    "host/wsl-personal": {"instructions": {"host": "This is personal WSL. Keep Linux and Windows paths distinct."}},
-    "review": {"settings": {"reasoning": "high"}}
+    "personal": {
+      "extends": [
+        "common",
+        "unattended",
+        "shortcuts"
+      ]
+    },
+    "host/kubuntu-desktop": {
+      "instructions": {
+        "host": "Use the personal Kubuntu desktop profile for machine changes."
+      }
+    },
+    "host/kubuntu-laptop": {
+      "instructions": {
+        "host": "Use the personal Kubuntu laptop profile for machine changes."
+      }
+    },
+    "host/wsl-personal": {
+      "instructions": {
+        "host": "This is personal WSL. Keep Linux and Windows paths distinct."
+      }
+    },
+    "review": {
+      "settings": {
+        "reasoning": "high"
+      }
+    },
+    "shortcuts": {
+      "codex": {
+        "tui/keymap/composer/queue": [
+          "tab",
+          "ctrl-q"
+        ],
+        "tui/keymap/global/open_transcript": [
+          "ctrl-t",
+          "alt-t"
+        ]
+      },
+      "opencode": {
+        "cli.keybinds/prompt.queue": "ctrl+q,<leader>return",
+        "cli.keybinds/prompt.editor": "ctrl+g,<leader>e",
+        "cli.keybinds/session.first": "home,alt+home",
+        "cli.keybinds/session.timeline": "alt+t,<leader>g",
+        "cli.keybinds/prompt.stash": "ctrl+s",
+        "cli.keybinds/prompt.stash.pop": "alt+s",
+        "cli.keybinds/prompt.stash.list": "alt+l",
+        "cli.keybinds/input.undo": "f7,ctrl+-,super+z",
+        "cli.keybinds/input.redo": "shift+f7,ctrl+.,super+shift+z",
+        "cli.keybinds/session.verbosity.cycle": "alt+o"
+      },
+      "copilot": {
+        "timelineExpansion": "groups"
+      }
+    }
+  },
+  "shortcutGuide": {
+    "Timeline": {
+      "codex": "Alt+T or Ctrl+T",
+      "opencode": "Alt+T or Ctrl+X G",
+      "copilot": "Ctrl+O cycles detail"
+    },
+    "More detail": {
+      "codex": "Alt+R raw output",
+      "opencode": "Alt+O verbosity",
+      "copilot": "Ctrl+X R raw view"
+    },
+    "Steer busy turn": {
+      "codex": "Enter",
+      "opencode": "Enter",
+      "copilot": "Enter"
+    },
+    "Queue next turn": {
+      "codex": "Ctrl+Q or Tab",
+      "opencode": "Ctrl+Q or Ctrl+X Enter",
+      "copilot": "Ctrl+Q or Ctrl+Enter*"
+    },
+    "Pending messages": {
+      "codex": "Alt+Up edits queued",
+      "opencode": "Ctrl+X Q manages queue",
+      "copilot": "Up takes back unread steer"
+    },
+    "External editor": {
+      "codex": "Ctrl+G",
+      "opencode": "Ctrl+G or Ctrl+X E",
+      "copilot": "Ctrl+G"
+    },
+    "Newline": {
+      "codex": "Ctrl+J",
+      "opencode": "Ctrl+J",
+      "copilot": "Ctrl+J"
+    },
+    "Draft undo": {
+      "codex": "F7",
+      "opencode": "F7",
+      "copilot": "No confirmed binding"
+    },
+    "Draft redo": {
+      "codex": "Shift+F7",
+      "opencode": "Shift+F7",
+      "copilot": "No confirmed binding"
+    },
+    "Set draft aside": {
+      "codex": "Ctrl+C once when idle",
+      "opencode": "Ctrl+S to stash",
+      "copilot": "Ctrl+S to stash"
+    },
+    "Restore draft": {
+      "codex": "Up in same composer",
+      "opencode": "Alt+S pops, Alt+L lists",
+      "copilot": "Ctrl+S on blank prompt"
+    },
+    "History": {
+      "codex": "Up/Down or Ctrl+R",
+      "opencode": "Up/Down",
+      "copilot": "Up/Down or Ctrl+R"
+    },
+    "Revisit turn": {
+      "codex": "Esc twice when idle",
+      "opencode": "Ctrl+X U undo, Ctrl+X R redo",
+      "copilot": "/rewind or idle Esc twice"
+    }
   }
 }

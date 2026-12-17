@@ -47,3 +47,22 @@ Merge reviewed settings into ~/.config/mods/agents.json and use the menu to
 review differences before applying. Existing provider selections stay local.
 Keep personal skills in the private configuration repository and publish
 reviewed skill directories under ~/.agents/skills.
+
+### Shortcuts and context
+
+Use `mods ai-custom keys` to read the active manifest's shortcut guide and
+`mods ai-custom status` to check for drift. The guide describes the supplied
+profile. Update shortcutGuide when changing bindings. Copilot's built-in keys
+are fixed. The example retains OpenCode's Ctrl+Enter newline, moves its first
+message action to Home or Alt+Home and gives Ctrl+G to the prompt editor.
+In Codex, clear an idle draft once with Ctrl+C and recover it with Up in the
+same composer. In Copilot use Ctrl+S for one plain draft. Ctrl+C during a
+Copilot turn can interrupt it and discard the queue. In OpenCode use Ctrl+S
+to stash, Alt+S to recover and Alt+L to choose from the stash.
+
+Use `mods ai-custom limits` for OpenCode's current GitHub Copilot model
+catalog. Each row shows advertised context, input and output token limits.
+Session instructions, tool descriptions and conversation history consume
+space. Other clients can select different windows. Both commands support
+`--json`. The limits command contacts the local OpenCode server and may
+start it on demand.

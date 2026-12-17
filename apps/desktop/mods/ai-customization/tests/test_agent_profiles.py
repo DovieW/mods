@@ -110,3 +110,37 @@ class Profiles(unittest.TestCase):
                 self.assertIn(
                     "host/" + host, report["codex"]["sources"]["instructions.host"]
                 )
+
+    def test_limits_filter_and_retry(self):
+        from types import SimpleNamespace
+
+        sample = '{"data":[{"providerID":"other"},{"id":"example","providerID":"github-copilot","settings":{"secret":"private"},"limit":{"context":400000,"other":3}}]}'
+        with (
+            patch("time.sleep"),
+            patch(
+                "subprocess.run",
+                side_effect=[
+                    SimpleNamespace(stdout='{"data":[]}'),
+                    SimpleNamespace(stdout=sample),
+                ],
+            ),
+        ):
+            self.assertEqual(ap.copilot_limits(), {"example": {"context": 400000}})
+
+    @patch.dict(os.environ, {}, clear=True)
+    def test_shortcuts_preserve_native_keys(self):
+        manifest = ap.load(
+            Path(__file__).resolve().parents[1] / "examples/personal.json"
+        )
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            path = home / ".config/opencode/cli.json"
+            path.parent.mkdir(parents=True)
+            path.write_text('{"keybinds":{"app.exit":"ctrl+d"}}')
+            _, changes = ap.inspect(manifest, "personal", home)
+            ap.save(changes, home / "history")
+            keys = ap.load(path)["keybinds"]
+            self.assertEqual(keys["app.exit"], "ctrl+d")
+            self.assertIn("ctrl+q", keys["prompt.queue"])
+            self.assertIn("alt+s", keys["prompt.stash.pop"])
+            self.assertTrue(manifest["shortcutGuide"]["History"]["opencode"])

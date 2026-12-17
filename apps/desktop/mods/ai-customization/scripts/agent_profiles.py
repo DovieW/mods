@@ -504,9 +504,62 @@ def targets(action):
     return result
 
 
+def copilot_limits():
+    """Expose only catalog IDs and numeric limits, never provider settings."""
+    import time
+
+    for attempt in range(4):
+        if attempt:
+            time.sleep(1)
+        run = subprocess.run(
+            ["opencode", "api", "model.list"],
+            capture_output=True,
+            encoding="utf-8",
+            check=True,
+            timeout=15,
+        )
+        rows = {}
+        for model in json.loads(run.stdout)["data"]:
+            if model.get("providerID") != "github-copilot":
+                continue
+            limits = model.get("limit", {})
+            rows[model["id"]] = {
+                k: limits.get(k)
+                for k in ("context", "input", "output")
+                if type(limits.get(k)) is int
+            }
+        if rows:
+            return rows
+    raise ValueError("No GitHub Copilot models available in the OpenCode catalog")
+
+
+def print_guide(rows):
+    columns = ("Action", "Codex", "OpenCode", "Copilot")
+    table = [
+        columns,
+        *[(k, *(v.get(tool, "—") for tool in TOOLS)) for k, v in rows.items()],
+    ]
+    widths = [max(map(len, col)) for col in zip(*table)]
+    if shutil.get_terminal_size().columns < sum(widths) + 6:
+        for row in table[1:]:
+            print(row[0])
+            for label, value in zip(columns[1:], row[1:]):
+                print(f"  {label:<10} {value}")
+    else:
+        for row in table:
+            print("  ".join(v.ljust(n) for v, n in zip(row, widths)).rstrip())
+    print(
+        "\n* Copilot uses Ctrl+Enter with enhanced terminal keys. OpenCode uses it for a newline."
+    )
+    print("Ctrl+X then a key is a sequence. Rewinding a turn can also change files.")
+    print("Copilot keeps one plain draft and can restore it when the turn ends.")
+
+
 def menu(argv):
     items = [
         "compare",
+        "keys",
+        "limits",
         "profiles",
         "edit",
         "preview",
@@ -583,7 +636,7 @@ def main(argv=None):
     parser.add_argument(
         "action",
         nargs="?",
-        choices="compare profiles status preview apply sync skills instructions context settings agents commands mcp plugins hooks permissions models projects doctor history rollback open".split(),
+        choices="keys limits compare profiles status preview apply sync skills instructions context settings agents commands mcp plugins hooks permissions models projects doctor history rollback open".split(),
     )
     parser.add_argument(
         "--host",
@@ -645,7 +698,30 @@ def main(argv=None):
         w.resize(1050, 740)
         w.show()
         return app.exec()
-    if action == "profiles":
+    if action == "keys":
+        result = data.get("shortcutGuide")
+        if not result:
+            raise ValueError(
+                "No shortcutGuide in this profile. See examples/personal.json."
+            )
+        if not args.json:
+            print_guide(result)
+            return 0
+    elif action == "limits":
+        result = copilot_limits()
+        if not args.json:
+            print("OpenCode · GitHub Copilot · advertised token limits")
+            print(f"{'Model':<32} {'Context':>11} {'Input':>11} {'Output':>11}")
+            for model, limits in sorted(result.items()):
+                print(
+                    f"{model:<32}",
+                    *(
+                        f"{limits[k]:>11,}" if k in limits else f"{'—':>11}"
+                        for k in ("context", "input", "output")
+                    ),
+                )
+            return 0
+    elif action == "profiles":
         result = safe(data)
     elif action == "history":
         result = sorted(x.parent.name for x in history.glob("*/files.json"))
