@@ -336,10 +336,35 @@ def profile_file():
     )
 
 
-def load(path):
+def read_manifest(path):
     if not path.exists():
         return {"base": ["shared"], "profiles": {"shared": {}}}
     return json.loads(path.read_text(encoding="utf8"))
+
+
+def compose(local):
+    """Resolve the bundled base without making it part of the editable draft."""
+    if "inherits" not in local:
+        return local
+    if local["inherits"] != "personal":
+        raise ValueError("Unknown bundled profile")
+    base = json.loads(
+        Path(__file__).with_name("personal.json").read_text(encoding="utf8")
+    )
+    profiles = local["profiles"]
+    overlap = profiles.keys() & base["profiles"].keys()
+    if overlap:
+        raise ValueError(f"Use a distinct override profile for {sorted(overlap)}")
+    return {
+        **base,
+        **local,
+        "base": [*base["base"], *local.get("base", [])],
+        "profiles": {**base["profiles"], **profiles},
+    }
+
+
+def load(path):
+    return compose(read_manifest(path))
 
 
 def panel():
@@ -367,7 +392,7 @@ def panel():
     grid.setEditTriggers(QTableWidget.NoEditTriggers)
     layout.addWidget(grid)
     editor = QPlainTextEdit()
-    editor.setPlainText(json.dumps(load(path), indent=2, ensure_ascii=False))
+    editor.setPlainText(json.dumps(read_manifest(path), indent=2, ensure_ascii=False))
     layout.addWidget(editor)
     buttons = QHBoxLayout()
     layout.addLayout(buttons)
@@ -376,7 +401,7 @@ def panel():
     def refresh(save_draft=False):
         nonlocal original
         try:
-            data = json.loads(editor.toPlainText())
+            data = compose(json.loads(editor.toPlainText()))
             report, changes = inspect(data, host, Path.home())
             rows = {}
             for column, tool in enumerate(TOOLS, 1):
@@ -743,13 +768,14 @@ def main(argv=None):
         print(json.dumps(answers, indent=None if args.json else 2))
         return int(any("error" in x for x in answers.values()))
     original = read(args.file)
-    data = load(args.file)
+    draft = read_manifest(args.file)
+    data = compose(draft)
     if args.adopt:
         if args.project or args.host != os.environ.get("MODS_AI_HOST", "local"):
             parser.error("Adopt from the active host without project overrides")
         name, tool, key = args.adopt
-        if name not in data["profiles"] or tool not in TOOLS:
-            parser.error("Select a known profile and agent")
+        if name not in draft["profiles"] or tool not in TOOLS:
+            parser.error("Select an editable local profile and agent")
         report, _ = inspect(data, args.host, home, args.profile)
         group, sep, leaf = split_setting(key)
         value = report[tool]["settings"][group if sep else "main"]
@@ -757,11 +783,12 @@ def main(argv=None):
             value = value[field]
         if "[private]" in str(value) or not isinstance(value, (bool, int, str, float)):
             parser.error("Adopt only non-secret scalar values")
-        data["profiles"][name].setdefault(tool, {})[key] = value
+        draft["profiles"][name].setdefault(tool, {})[key] = value
+        data = compose(draft)
         inspect(data, args.host, home, args.profile)
         if args.reviewed and not args.dry_run and not args.check:
             save(
-                [(args.file, original, (json.dumps(data, indent=2) + "\n").encode())],
+                [(args.file, original, (json.dumps(draft, indent=2) + "\n").encode())],
                 history,
             )
         print(json.dumps({name: {tool: {key: value}}}))
@@ -780,7 +807,7 @@ def main(argv=None):
         result = data.get("shortcutGuide")
         if not result:
             raise ValueError(
-                "No shortcutGuide in this profile. See examples/personal.json."
+                "No shortcutGuide in this profile. See scripts/personal.json."
             )
         if not args.json:
             print_guide(result)

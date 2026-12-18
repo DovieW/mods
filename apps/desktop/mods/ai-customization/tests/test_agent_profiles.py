@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import sys
@@ -10,6 +11,59 @@ import agent_profiles as ap
 
 
 class Profiles(unittest.TestCase):
+    def test_bundled_overrides(self):
+        local = {
+            "inherits": "personal",
+            "base": ["custom"],
+            "profiles": {
+                "custom": {"settings": {"reasoning": "low"}},
+                "host/test": {"settings": {"reasoning": "high"}},
+            },
+        }
+        data = ap.compose(local)
+        self.assertTrue(data["shortcutGuide"])
+        values, trace = ap.resolve(data, "test", "codex")
+        self.assertEqual(trace["settings.reasoning"], ["common", "custom", "host/test"])
+        self.assertEqual(values["settings"]["reasoning"], "high")
+        self.assertNotIn("model", values["settings"])
+        self.assertNotIn("common", local["profiles"])
+        self.assertNotIn("shortcutGuide", local)
+        with self.assertRaises(ValueError):
+            ap.compose({**local, "profiles": {"common": {}}})
+        with self.assertRaises(ValueError):
+            ap.compose({**local, "inherits": "other"})
+
+    def test_adopt_keeps_override_small(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(Path, "home", return_value=Path(tmp)),
+            patch.dict(os.environ, {}, clear=True),
+            patch("builtins.print"),
+        ):
+            path = Path(tmp) / "agents.json"
+            local = {
+                "inherits": "personal",
+                "base": ["custom"],
+                "profiles": {"custom": {}},
+            }
+            path.write_text(json.dumps(local))
+            _, changes = ap.inspect(ap.load(path), "local", Path(tmp))
+            ap.save(changes, Path(tmp) / "setup")
+            ap.main(
+                [
+                    "status",
+                    "--file",
+                    str(path),
+                    "--reviewed",
+                    "--adopt",
+                    "custom",
+                    "codex",
+                    "approval_policy",
+                ]
+            )
+            local["profiles"]["custom"] = {"codex": {"approval_policy": "never"}}
+            self.assertEqual(json.loads(path.read_text()), local)
+
     def test_inherit(self):
         data = {
             "base": ["shared"],
@@ -87,7 +141,7 @@ class Profiles(unittest.TestCase):
     @patch.dict(os.environ, {}, clear=True)
     def test_personal_sources(self):
         manifest = ap.load(
-            Path(__file__).resolve().parents[1] / "examples/personal.json"
+            Path(__file__).resolve().parents[1] / "scripts/personal.json"
         )
         for host in ("kubuntu-desktop", "kubuntu-laptop", "wsl-personal"):
             with self.subTest(host=host), TemporaryDirectory() as tmp:
@@ -130,7 +184,7 @@ class Profiles(unittest.TestCase):
     @patch.dict(os.environ, {}, clear=True)
     def test_shortcuts_preserve_native_keys(self):
         manifest = ap.load(
-            Path(__file__).resolve().parents[1] / "examples/personal.json"
+            Path(__file__).resolve().parents[1] / "scripts/personal.json"
         )
         with TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -192,7 +246,7 @@ class Profiles(unittest.TestCase):
 
     @patch.dict(os.environ, {}, clear=True)
     def test_reconcile_leaves_local_models_alone(self):
-        data = ap.load(Path(__file__).resolve().parents[1] / "examples/personal.json")
+        data = ap.load(Path(__file__).resolve().parents[1] / "scripts/personal.json")
         with TemporaryDirectory() as tmp:
             home = Path(tmp)
             for name, (files, _) in ap.locations(home).items():
@@ -221,7 +275,7 @@ class Profiles(unittest.TestCase):
 
     @patch.dict(os.environ, {}, clear=True)
     def test_local_context_windows_preserve_provider_details(self):
-        data = ap.load(Path(__file__).resolve().parents[1] / "examples/personal.json")
+        data = ap.load(Path(__file__).resolve().parents[1] / "scripts/personal.json")
         with TemporaryDirectory() as tmp:
             home = Path(tmp)
             path = home / ".config/opencode/opencode.json"
@@ -233,7 +287,8 @@ class Profiles(unittest.TestCase):
             ap.save(changes, home / "history")
             models = ap.load(path)["providers"]["github-copilot"]["models"]
             self.assertEqual(
-                models["gpt-6.2-sol"]["limit"], {"output": 128000, "input": 240000, "context": 368000}
+                models["gpt-6.2-sol"]["limit"],
+                {"output": 128000, "input": 240000, "context": 368000},
             )
             self.assertEqual(models["claude-haiku-5.5"]["limit"]["input"], 88000)
             self.assertEqual(models["gpt-5.6-luna"]["limit"]["input"], 176000)

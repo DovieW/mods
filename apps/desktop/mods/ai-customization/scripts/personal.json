@@ -48,7 +48,14 @@
         "cli.session/grouping": "auto",
         "cli.prompt/paste": "compact",
         "cli.session/image_preview": true,
-        "cli.prompt/image_preview": true
+        "cli.prompt/image_preview": true,
+        "cli.animations": true,
+        "cli.session/submit_scroll": "keep",
+        "cli.session/new_location": "inherit",
+        "cli.tabs/scope": "global",
+        "cli.tabs/layout": "horizontal",
+        "cli.tabs/indicators": "numbers",
+        "cli.attention/notifications": true
       },
       "copilot": {
         "footer/showAgent": true,
@@ -60,10 +67,14 @@
         "footer/showCodeChanges": true,
         "footer/showSandbox": true,
         "footer/showYolo": true,
-        "renderMarkdown": true
+        "renderMarkdown": true,
+        "programmaticToolCalling": true,
+        "footer/showDirectory": true,
+        "defaultMode": "interactive"
       },
       "instructions": {
-        "workflow": "Identify the host and project before acting. Prefer structured CLI output. Preserve unrelated edits and active terminals. Keep private state outside source control."
+        "tools": "Identify the computer and project before acting. Prefer existing CLI tools with structured output. Keep credentials and private state outside source control.",
+        "sessions": "Use the current host's local sessions and tools. Preserve unrelated edits and active terminals."
       }
     },
     "unattended": {

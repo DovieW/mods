@@ -38,13 +38,22 @@ complete effective settings via a stable CLI.
 
 ### Personal Linux profiles
 
-The optional examples/personal.json profile grants all three agents unattended
+The opt-in scripts/personal.json profile grants all three agents unattended
 access. Review the unattended layer before use. Remove it from personal.extends
 to leave existing permissions alone. Set MODS_AI_HOST to kubuntu-desktop,
 kubuntu-laptop or wsl-personal. Preview with
-`mods ai-custom preview --file examples/personal.json` from this directory.
-Merge reviewed settings into ~/.config/mods/agents.json and use the menu to
-review differences before applying. Existing provider selections stay local.
+`mods ai-custom preview --file scripts/personal.json` from this directory.
+To follow the bundled defaults, put this in ~/.config/mods/agents.json and
+review differences before applying.
+
+```json
+{"inherits":"personal","base":["local"],"profiles":{"local":{}}}
+```
+
+The bundled base runs first. Use distinct names for local overrides.
+The editor and --adopt write only the local manifest. An absent manifest
+keeps the original empty defaults. Package personal.json next to
+agent_profiles.py and review both together before upgrading. Existing provider selections stay local.
 Keep personal skills in the private configuration repository and publish
 reviewed skill directories under ~/.agents/skills.
 
