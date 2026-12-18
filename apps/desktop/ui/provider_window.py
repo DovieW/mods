@@ -261,7 +261,8 @@ class Providers(QDialog):
         )
         box.addWidget(
             label(
-                "Allowed apps can make billable requests. Choose models in each app’s settings."
+                "Allowed apps can make billable requests. Kol access includes updates "
+                "at the same installation. ImageGen needs approval after each update."
             )
         )
         self.perms = {}
@@ -414,11 +415,14 @@ class Providers(QDialog):
                 else browser
             )
             granted = api.allowed(self.state, key, feature)
-            stale = (
-                granted
-                and feature in tool_identity.APPS
-                and self.pins.get(feature) != self.state.get(f"grant.{feature}.{key}")
+            saved = self.state.get(f"grant.{feature}.{key}") if granted else None
+            legacy = feature == "kol" and isinstance(saved, list) and any(
+                isinstance(entry, dict) and "sha256" in entry for entry in saved
             )
+            detected = self.pins.get(feature)
+            if legacy:
+                detected = self.pins.get("kol-builds", detected)
+            stale = granted and feature in tool_identity.APPS and detected != saved
             suffix = (
                 "Unsupported"
                 if not supported
@@ -426,6 +430,8 @@ class Providers(QDialog):
                 if not available
                 else "Renew access"
                 if stale
+                else "Build only · Uncheck and recheck to include updates"
+                if legacy
                 else ""
             )
             caption = {

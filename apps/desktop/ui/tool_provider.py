@@ -581,12 +581,24 @@ def dispatch(request, state, peer):
         raise Rejected("unconfirmed") from None
 
 
+def identify_client(state):
+    # Avoid hashing a large transcribe executable on every request once the
+    # user has switched all Kol approvals to installation grants.
+    legacy = any(
+        isinstance(entry, dict) and "sha256" in entry
+        for key in accounts.load(state)
+        if isinstance(grants := state.get(f"grant.kol.{key}"), list)
+        for entry in grants
+    )
+    return tool_identity.caller(include_build=legacy)
+
+
 def main(state):
     if sys.stdin.isatty() or sys.stdout.isatty():
         return 2
     version = 1
     try:
-        peer = tool_identity.caller()
+        peer = identify_client(state)
         packet = sys.stdin.buffer.read(LIMIT + 1)
         require(len(packet) <= LIMIT, "request_too_large")
         request = json.loads(packet)

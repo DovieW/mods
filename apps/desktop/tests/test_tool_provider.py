@@ -271,7 +271,7 @@ def test_fixed_transport_never_exposes_failures(monkeypatch, state):
     assert req.get_header("Authorization") == "Bearer fixture"
 
 
-def test_client_pin_changes_and_ui_revoke(state, tmp_path, monkeypatch, qtbot):
+def test_kol_update_keeps_installation_access_and_ui_revoke(state, tmp_path, monkeypatch, qtbot):
     exe = tmp_path / ("kol.exe" if os.name == "nt" else "kol")
     magic = b"MZ" if os.name == "nt" else b"\x7fELF"
     exe.write_bytes(magic + b"1")
@@ -288,12 +288,77 @@ def test_client_pin_changes_and_ui_revoke(state, tmp_path, monkeypatch, qtbot):
     window.perms["kol"].click()
     assert identity.admitted(state, app, "openai", pin)
     exe.write_bytes(magic + b"2")
-    assert not identity.admitted(state, app, "openai", identity.selected(exe)[1])
+    assert identity.admitted(state, app, "openai", identity.selected(exe)[1])
+    other = tmp_path / "other" / exe.name
+    other.parent.mkdir()
+    other.write_bytes(exe.read_bytes())
+    other.chmod(0o700)
+    assert not identity.admitted(state, app, "openai", identity.selected(other)[1])
+    assert not identity.admitted(state, app, "groq", pin)
     window.perms["kol"].click()
     assert not identity.admitted(state, app, "openai", pin)
     exe.write_bytes(b"#!/bin/sh")
     with pytest.raises(ValueError):
         identity.selected(exe)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux user package layout")
+def test_only_current_version_inherits_kol_slot(tmp_path, monkeypatch):
+    import pwd
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(pwd, "getpwuid", lambda uid: SimpleNamespace(pw_dir=str(tmp_path)))
+    local = tmp_path / ".local"
+    link = local / "bin" / "transcribe"
+    link.parent.mkdir(parents=True)
+    versions = []
+    for version in ("3.0.1", "3.0.2"):
+        exe = local / "opt" / f"kol-v{version}" / "usr/bin/transcribe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"\x7fELF" + version.encode())
+        exe.chmod(0o700)
+        versions.append(exe)
+    link.symlink_to(versions[0])
+    approved = identity.selected(link)
+    link.unlink()
+    link.symlink_to(versions[1])
+    assert identity.selected(versions[1]) == approved
+    assert identity.selected(versions[0]) != approved
+
+
+def test_kol_legacy_grant_stays_build_only(state, tmp_path, monkeypatch):
+    exe = tmp_path / ("kol.exe" if os.name == "nt" else "kol")
+    magic = b"MZ" if os.name == "nt" else b"\x7fELF"
+    exe.write_bytes(magic + b"1")
+    exe.chmod(0o700)
+    _, (installation, build) = identity.selected(exe, include_build=True)
+    assert "sha256" in build and "installation" in installation
+    monkeypatch.setattr(identity, "caller", lambda **kw: identity.selected(exe, **kw))
+    state.set("grant.kol.openai", [build])
+    state.set("grant.kol.groq", [installation])
+    peer = api.identify_client(state)
+    assert identity.admitted(state, "kol", "openai", peer[1])
+    assert identity.admitted(state, "kol", "groq", peer[1])
+    exe.write_bytes(magic + b"2")
+    peer = api.identify_client(state)
+    assert not identity.admitted(state, "kol", "openai", peer[1])
+    assert identity.admitted(state, "kol", "groq", peer[1])
+    assert state.get("grant.kol.openai") == [build]
+    state.set("grant.kol.openai", False)
+    assert api.identify_client(state) == ("kol", installation)
+    state.set("grant.kol.groq", False)
+    assert not identity.admitted(state, "kol", "groq", peer[1])
+
+
+def test_imagegen_stays_build_only(tmp_path):
+    exe = tmp_path / ("imagegen.exe" if os.name == "nt" else "imagegen")
+    magic = b"MZ" if os.name == "nt" else b"\x7fELF"
+    exe.write_bytes(magic + b"1")
+    exe.chmod(0o700)
+    app, original = identity.selected(exe, include_build=True)
+    assert app == "imagegen" and "sha256" in original
+    exe.write_bytes(magic + b"2")
+    assert identity.selected(exe)[1] != original
 
 
 def test_stream_requires_completion_and_escapes_preview(monkeypatch):
