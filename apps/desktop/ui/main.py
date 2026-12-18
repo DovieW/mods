@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from catalog import COMPONENTS, ACTIONS, AI, HOST, MODS, SCRIPTS, SYSTEM, VERSIO
 from state import State
 
 BUILTINS = {
+    "obsidian": "Inspect or sync a vault with the optional Obsidian Mods CLI",
     "list": "List mods and availability", "search": "Search by name, keyword, setting or action",
     "info": "Inspect a mod by ID", "enable": "Enable a mod", "disable": "Disable a mod",
     "favorite": "Add a favorite, or remove with --remove", "settings": "Open settings or a mod by ID",
@@ -247,6 +249,18 @@ def write(value, as_json=False):
         print(json.dumps(value, ensure_ascii=False, indent=2))
 
 
+def obsidian(argv):
+    # The selected vault is input data. Never load a CLI from the working tree.
+    cli = Path.home() / ".local/lib/obsidian-mods/cli.cjs"
+    if not cli.is_file():
+        raise Unavailable("Install the optional Obsidian Mods CLI in ~/.local/lib/obsidian-mods.")
+    search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
+    executable = shutil.which("node", path=search)
+    if not executable or not os.path.isabs(executable):
+        raise Unavailable("Install Node.js 24 or later to use Obsidian Mods.")
+    return execute([executable, cli, *argv])
+
+
 def main(argv):
     os.environ["MODS_PYTHON"] = sys.executable
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -268,6 +282,9 @@ def main(argv):
                 raise ValueError("Supply the WSL distribution name.")
             return execute(["wsl.exe", "--distribution", distro, "--exec", "mods",
                             *argv[:position], *argv[position + 2:]])
+        if args[:1] == ["obsidian"]:
+            index = argv.index("obsidian")
+            return obsidian([*argv[:index], *argv[index + 1:]])
         state = State()
         if argv == ["provider-bridge", "--stdio"]:
             from tool_provider import main as operation

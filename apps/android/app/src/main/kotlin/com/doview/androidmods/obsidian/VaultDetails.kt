@@ -153,7 +153,7 @@ internal fun VaultDetails(client: NativeVaults, vault: NativeVault, page: String
             }
             items(revisions) { rev ->
                 TextButton({ client.compare(vault, Change(file, report.files[file], rev.blob, rev.id)) }, enabled = idle) {
-                    Text("${date(rev.whenMs)} · ${rev.id.take(8)}")
+                    Text("${date(rev.whenMs)} · " + if (rev.id.startsWith("original-")) "Original before merge" else rev.id.take(8))
                 }
             }
             items(report.paths.filter { it.contains(query, true) }) { path ->
@@ -183,8 +183,14 @@ internal fun VaultDetails(client: NativeVaults, vault: NativeVault, page: String
         val rev = revisions.find { it.id == change.kind }
         var merged by remember(comparison) { mutableStateOf(comparison.local.orEmpty()) }
         fun close() { client.comparison.value = null }
+        val group = bundleName(change.path)
+        val attachment = change.path.startsWith(".obsidian-mods/attachments/")
         fun choose(value: Choice) {
-            choices[change.path] = Resolution(change, value, if (value == Choice.MERGE) merged else "")
+            if (group != null) {
+                report?.changes?.filter { it.kind == "Conflict" && bundleName(it.path) == group }?.forEach {
+                    choices[it.path] = Resolution(it, value)
+                }
+            } else choices[change.path] = Resolution(change, value, if (value == Choice.MERGE) merged else "")
             close()
         }
         AlertDialog(onDismissRequest = ::close, title = { Text(change.path) }, text = {
@@ -196,11 +202,13 @@ internal fun VaultDetails(client: NativeVaults, vault: NativeVault, page: String
                     Text(comparison.remote?.take(5000) ?: if (change.server == null) "Deleted" else "Binary or large file")
                     if (listOfNotNull(comparison.local, comparison.remote).any { it.length > 5000 }) Text("Preview limited to 5,000 characters.")
                     if (change.kind == "Conflict") {
+                        if (group != null) Text("Applies to every conflicting file in $group.")
                         TextButton({ choose(Choice.PHONE) }) { Text("Keep phone version") }
                         TextButton({ choose(Choice.SERVER) }) { Text("Keep GitHub version") }
-                        if (change.phone != null && change.server != null)
+                        if (group == null && !attachment && change.phone != null && change.server != null)
                             TextButton({ choose(Choice.BOTH) }) { Text("Keep both · save a phone copy") }
-                        if (comparison.local != null && comparison.remote != null) {
+                        if (group == null && !attachment && !change.path.endsWith(".mdenc", true) &&
+                            comparison.local != null && comparison.remote != null) {
                             OutlinedTextField(merged, { merged = it }, label = { Text("Edit merged text") }, maxLines = 8)
                             TextButton({ merged += "\n" + comparison.remote }) { Text("Append GitHub text") }
                             TextButton({ choose(Choice.MERGE) }) { Text("Use merged text") }

@@ -163,9 +163,19 @@ internal class NativeVaults(context: Context) {
                 folder.ensureEmpty()
                 save(item)
             }
-            val result = engine(item).sync(folder, ::active, choices, approved,
-                stage = { progress.value = "${item.name} · $it" })
-            save(item.copy(time = System.currentTimeMillis(), needsAttention = false, issue = "", pending = false))
+            val result = try {
+                engine(item).sync(folder, ::active, choices, approved, stage = {
+                    progress.value = "${item.name} · $it"
+                    if (it == "Checking GitHub") folder.report("syncing", item.time)
+                })
+            } catch (error: Exception) {
+                if (error !is CancellationException && app.config.value?.obsidianEnabled == true)
+                    folder.report(if (online(app)) "attention" else "offline", item.time)
+                throw error
+            }
+            val now = System.currentTimeMillis()
+            save(item.copy(time = now, needsAttention = false, issue = "", pending = false))
+            folder.report("synced", now)
             if (folder.plugin) "Obsidian Git detected. Check for competing automatic sync."
             else if (item.time == 0L) "Ready. Open ${item.name} as a vault in Obsidian." else result
         }

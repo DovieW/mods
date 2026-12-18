@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.webkit.MimeTypeMap
+import kotlinx.serialization.json.*
 import org.eclipse.jgit.ignore.IgnoreNode
 import org.eclipse.jgit.lib.Constants
 import org.eclipse.jgit.lib.ObjectId
@@ -18,6 +19,8 @@ internal class DocumentNotes(
 ) : NoteFolder {
     var plugin = false
         private set
+    private var managed: List<String>? = null
+    private var reporting = false
     private val root = DocumentsContract.getTreeDocumentId(tree)
     private val directories = mutableSetOf("")
     private val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID,
@@ -88,7 +91,7 @@ internal class DocumentNotes(
                 for (item in entries) {
                     active()
                     val path = item.path
-                    if (path == ".obsidian/plugins/obsidian-git") plugin = true
+                    if (privateVaultFile(path)) continue
                     val ignored = excluded || path == ".trash" || ignores.asReversed().firstNotNullOfOrNull { (dir, node) ->
                         node.checkIgnored("/" + path.removePrefix(dir), item.directory)
                     } == true
@@ -106,7 +109,35 @@ internal class DocumentNotes(
             scan("", false)
             writer.flush()
         }
+        plugin = db.androidGitEnabled(notes)
+        track(db, tracked)
         return notes
+    }
+
+    override fun track(db: Repository, files: Map<String, NoteBlob>) {
+        managed = trackedMedia(files.keys)
+        reporting = "$PLUGIN/manifest.json" in files &&
+            db.text(files[".gitignore"])?.lineSequence()?.any { it.trim() == "/$REPORT" } == true
+    }
+
+    // Publish local status only where the installed plugin and ignore rule both opt in.
+    // Never let a transient report failure turn a completed Git transaction into a retry.
+    fun report(state: String, lastSuccess: Long) {
+        if (!reporting || PLUGIN !in directories) return
+        active()
+        runCatching {
+            val entry = list(PLUGIN).singleOrNull { it.path == REPORT }
+            if (entry == null) create(REPORT, "application/json")
+            else if (entry.directory) return
+            val json = buildJsonObject {
+                put("version", 1)
+                put("time", System.currentTimeMillis())
+                put("state", state)
+                put("success", lastSuccess)
+                putJsonArray("managed") { managed.orEmpty().forEach { add(it) } }
+            }
+            checkNotNull(resolver.openOutputStream(uri(REPORT), "wt")).bufferedWriter().use { it.write(json.toString()) }
+        }
     }
 
     private fun create(path: String, type: String) {
@@ -120,6 +151,7 @@ internal class DocumentNotes(
 
     override fun applyChange(db: Repository, path: String, before: NoteBlob?, after: NoteBlob?) {
         checkNotePath(path)
+        require(!privateVaultFile(path))
         if (before != null) {
             val old = db.open(before.id)
             val current = ObjectInserter.Formatter().use { read(path, old.size, it) }

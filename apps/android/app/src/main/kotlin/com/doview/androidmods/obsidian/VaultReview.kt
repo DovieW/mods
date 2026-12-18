@@ -6,6 +6,7 @@ import org.eclipse.jgit.treewalk.TreeWalk
 import java.security.MessageDigest
 
 internal val suggestedIgnores = listOf("/.obsidian/workspace.json", "/.obsidian/workspace-mobile.json",
+    "/$PLUGIN/data.json", "/$PLUGIN/base.json", "/$PLUGIN/device/", "/$REPORT",
     "/.obsidian/plugins/obsidian-git/data.json", "/conflict-files-obsidian-git.md", "/.trash/")
 
 internal data class Change(val path: String, val phone: NoteBlob?, val server: NoteBlob?, val kind: String)
@@ -52,6 +53,10 @@ internal fun Repository.revisions(path: String): List<Revision> {
                 if (blob != null && blob.id != last) add(Revision(commit.name, commit.commitTime * 1000L, blob))
                 last = blob?.id
             }
+            for (ref in refDatabase.getRefsByPrefix(recoveryPath(path)).sortedByDescending { it.name }) {
+                val timestamp = ref.name.substringAfterLast('/').substringBefore('-').toLongOrNull() ?: continue
+                add(Revision("original-" + ref.name.substringAfterLast('/'), timestamp, NoteBlob(ref.objectId)))
+            }
         }
     }
 }
@@ -60,6 +65,20 @@ internal fun Repository.revisions(path: String): List<Revision> {
 internal fun Repository.preserve(blob: NoteBlob?) {
     if (blob == null) return
     val ref = updateRef("refs/mods/recovery/${blob.id.name}")
+    ref.setNewObjectId(blob.id)
+    check(ref.update() in setOf(RefUpdate.Result.NEW, RefUpdate.Result.NO_CHANGE))
+}
+
+private fun recoveryPath(path: String): String {
+    val key = MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).joinToString("") { "%02x".format(it) }
+    return "refs/mods/original/$key/"
+}
+
+internal fun Repository.saveOriginal(path: String, blob: NoteBlob?) {
+    if (blob == null) return
+    val prefix = recoveryPath(path)
+    if (refDatabase.getRefsByPrefix(prefix).any { it.objectId == blob.id }) return
+    val ref = updateRef(prefix + System.currentTimeMillis() + "-" + blob.id.name)
     ref.setNewObjectId(blob.id)
     check(ref.update() in setOf(RefUpdate.Result.NEW, RefUpdate.Result.NO_CHANGE))
 }

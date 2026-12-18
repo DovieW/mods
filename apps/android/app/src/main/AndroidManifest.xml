@@ -138,6 +138,15 @@
             android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <receiver android:name="com.doview.androidmods.bluetooth.HandoffBridgeReceiver" android:exported="false"/>
+        <activity android:name="com.doview.androidmods.obsidian.ObsidianSyncActivity"
+            android:exported="true" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="androidmods" android:host="obsidian" android:path="/sync"/>
+            </intent-filter>
+        </activity>
         <activity android:name="com.doview.androidmods.obsidian.ObsidianRequestActivity" android:exported="false"/>
         <activity android:name="com.doview.androidmods.obsidian.ObsidianShareActivity"
             android:label="@string/mods_share_obsidian" android:exported="true">

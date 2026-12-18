@@ -20,6 +20,7 @@ internal fun checkNotePath(path: String) {
 }
 
 internal interface NoteFolder {
+    fun track(db: Repository, files: Map<String, NoteBlob>) {}
     fun snapshot(db: Repository, tracked: Map<String, NoteBlob>): Map<String, NoteBlob>
     fun applyChange(db: Repository, path: String, before: NoteBlob?, after: NoteBlob?)
 }
@@ -60,6 +61,8 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                 while (walk.next()) {
                     val path = walk.pathString
                     checkNotePath(path)
+                    if (privateVaultFile(path))
+                        throw VaultProblem("Git tracks a device-only file. Review that path on a computer before sync.")
                     val mode = walk.getFileMode(0)
                     if (mode != FileMode.REGULAR_FILE && mode != FileMode.EXECUTABLE_FILE)
                         throw VaultProblem("Vaults with symbolic links or submodules cannot sync.")
@@ -121,6 +124,13 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
             if (previous != null && !RevWalk(repo).use { it.isMergedInto(it.parseCommit(previous), it.parseCommit(remoteId)) })
                 throw VaultProblem("Remote history changed. Clone into a new folder to compare safely.")
             val incoming = tree(repo, remoteId)
+            val managed = listOf(base, local, incoming).any { "$PLUGIN/manifest.json" in it }
+            val union = managed && repo.allowsUnion(base) && repo.allowsUnion(incoming)
+            val bundles = if (managed) bundleConflicts(base, local, incoming) else emptySet()
+            val decisions = mutableMapOf<String, Choice>()
+            val originals = mutableListOf<Change>()
+            var autoMerged = 0
+            var duplicates = 0
             val merged = incoming.toMutableMap()
             val transfers = mutableListOf<String>()
             val conflicts = mutableListOf<String>()
@@ -131,7 +141,9 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                 val here = local[path]
                 val there = incoming[path]
                 if (here?.id == there?.id) continue
+                val group = bundleName(path)?.takeIf { it in bundles }
                 val kind = when {
+                    group != null -> "Conflict"
                     here == base[path] -> if (there == null) "Delete on phone" else "Download"
                     previous == null || there != base[path] -> "Conflict"
                     here == null -> "Delete on GitHub"
@@ -143,8 +155,37 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                     "Download", "Delete on phone" -> transfers.add(path)
                     "Conflict" -> {
                         val resolution = resolutions[path]?.takeIf { it.change == change }
-                        if (resolution == null) { conflicts.add(path); continue }
-                        repo.preserve(here)
+                        if (resolution == null) {
+                            val before = base[path]
+                            if (managed && preview == null && group == null && before != null &&
+                                here != null && there != null && here.executable == there.executable &&
+                                listOf(before, here, there).all { repo.open(it.id).size <= 128 * 1024 }) {
+                                val a = repo.text(before)
+                                val b = repo.text(here)
+                                val c = repo.text(there)
+                                val chosen = if (a != null && b != null && c != null) mergeNote(path, a, b, c, union) else null
+                                if (chosen != null) {
+                                    originals.add(change)
+                                    val combined = repo.insertText(chosen.text).copy(executable = here.executable)
+                                    merged[path] = combined
+                                    if (combined != here) transfers.add(path)
+                                    if (combined != there) outgoing++
+                                    autoMerged++
+                                    if (chosen.repeated) duplicates++
+                                    continue
+                                }
+                            }
+                            conflicts.add(path)
+                            continue
+                        }
+                        if (group != null && (resolution.choice !in setOf(Choice.PHONE, Choice.SERVER) ||
+                                decisions.getOrPut(group) { resolution.choice } != resolution.choice))
+                            throw VaultProblem("Choose a complete plugin or theme version.")
+                        if (managed && (path.startsWith(".obsidian-mods/attachments/") &&
+                                resolution.choice !in setOf(Choice.PHONE, Choice.SERVER) ||
+                                path.endsWith(".mdenc", true) && resolution.choice == Choice.MERGE))
+                            throw VaultProblem("Choose a complete version of this file.")
+                        originals.add(change)
                         when (resolution.choice) {
                             Choice.SERVER -> transfers.add(path)
                             Choice.PHONE -> {
@@ -191,12 +232,25 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                     conflicts.take(5).joinToString() + if (conflicts.size > 5) " and more." else "")
             if (base.isNotEmpty() && incoming.isEmpty()) throw VaultProblem("Remote vault is empty. Review GitHub before syncing.")
             if (base.isNotEmpty() && local.isEmpty()) throw VaultProblem("Folder is empty. Stopped to prevent deleting the remote vault.")
+            if (managed) {
+                if (repo.competingWriter(local) || repo.competingWriter(merged))
+                    throw VaultProblem("Disable Obsidian Sync and any mobile Git plugin before syncing with Android Mods.")
+                transfers.forEach(::managedPath)
+                for ((path, blob) in merged) {
+                    if (blob != incoming[path]) repo.checkUpload(path, blob)
+                }
+            }
+            for (change in originals) {
+                repo.saveOriginal(change.path, change.phone)
+                repo.saveOriginal(change.path, change.server)
+            }
             val names = mutableMapOf<String, String>()
             for (path in merged.keys) {
                 var prefix = ""
                 for (part in path.split('/')) {
                     prefix += part
-                    val old = names.put(prefix.lowercase(), prefix)
+                    val normalized = java.text.Normalizer.normalize(prefix, java.text.Normalizer.Form.NFC).lowercase()
+                    val old = names.put(normalized, prefix)
                     if ((old != null && old != prefix) || (prefix != path && prefix in merged))
                         throw VaultProblem("Two Git paths collide on Android. Rename one before syncing.")
                     prefix += "/"
@@ -220,8 +274,11 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
             val ref = repo.updateRef(baseRef)
             ref.setNewObjectId(tip)
             check(ref.update() in setOf(RefUpdate.Result.NEW, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE))
+            folder.track(repo, merged)
             return if (outgoing + transfers.size == 0) "Up to date." else
-                "Synced · ${transfers.size} downloaded · $outgoing uploaded"
+                "Synced · ${transfers.size} downloaded · $outgoing uploaded" +
+                (if (autoMerged > 0) " · $autoMerged merged with originals in file history" else "") +
+                (if (duplicates > 0) " · check $duplicates possible duplicate edits" else "")
         }
     }
 }

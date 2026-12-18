@@ -37,3 +37,10 @@ interruption and use End presentation to finish cleanup. Independent timers
 remain separate. The existing session integrations require KDE Plasma 6,
 KScreen with native mirroring, system PyQt6, dbus-python and PyGObject.
 Audio uses pactl. Optional commands may be missing on other Linux systems.
+
+### Obsidian
+
+The optional Obsidian Mods command uses Node.js 24 or later and a separate
+bundle at `~/.local/lib/obsidian-mods/cli.cjs`. Use `mods obsidian --help`
+for supported commands and `mods obsidian doctor --vault PATH --json` to
+check a vault. This command runs on demand and starts no background services.
