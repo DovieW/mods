@@ -1,0 +1,121 @@
+.library {
+  max-width: 850px;
+  margin: auto;
+  padding: clamp(10px, 3vw, 32px);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.library :is(header, nav, footer, article, .filters, .find, .check) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.library header,
+.library footer {
+  justify-content: space-between;
+}
+.library h1 {
+  font-size: 1.35rem;
+  margin: 0;
+}
+.library button {
+  padding: 6px 9px;
+  min-width: 0;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.library button[aria-pressed="true"] {
+  color: #79c0ff;
+  background: #172536;
+  border-color: #315782;
+}
+.library .find {
+  position: sticky;
+  top: 0;
+  background: #0d1117;
+  padding: 12px 0;
+  z-index: 1;
+}
+.library .find svg {
+  position: absolute;
+  left: 12px;
+  color: #9198a1;
+}
+.library .find input {
+  width: 100%;
+  padding: 11px 10px 11px 38px;
+  font-size: 15px;
+}
+.library .filters {
+  margin-block: 10px;
+}
+.library .filters button {
+  max-width: 100%;
+  flex: 1;
+}
+.library summary {
+  cursor: pointer;
+  color: #79c0ff;
+}
+.library footer {
+  margin: 12px 0;
+  color: #adb8c4;
+  font-size: 13px;
+}
+.library article {
+  border-top: 1px solid #30363d;
+  padding: 9px 6px;
+  gap: 3px;
+}
+.library article[data-selected="true"] {
+  background: #151f2c;
+  box-shadow: inset 3px 0 #58a6ff;
+}
+.library article button {
+  background: transparent;
+  border: 0;
+}
+.library article button:hover {
+  background: #212b38;
+}
+.library .link {
+  flex: 1 1 46%;
+  align-items: start;
+  flex-direction: column;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.library small {
+  color: #adb8c4;
+  font-size: 12px;
+}
+.library article details {
+  font-size: 12px;
+  margin-left: 8px;
+}
+.library article details[open] {
+  flex-basis: 100%;
+}
+@media (max-width: 480px) {
+  .library button {
+    padding: 5px;
+  }
+  .library article details {
+    flex-basis: 100%;
+  }
+  .library nav button {
+    font-size: 12px;
+  }
+}
+.library button[data-slot="checkbox"] {
+  min-height: 16px;
+  height: 16px;
+  width: 16px;
+  padding: 0;
+}

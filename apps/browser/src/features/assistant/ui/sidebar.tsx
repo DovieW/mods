@@ -1126,7 +1126,9 @@ function Assistant({
 function Sidebar({ windowId }: { windowId: number }) {
   const initial = new URLSearchParams(location.search).get("view");
   const [view, setView] = useState(
-    initial === "webmcp" || initial === "meeting" ? initial : "assistant",
+    initial === "webmcp" || initial === "meeting" || initial === "history"
+      ? initial
+      : "assistant",
   );
   useEffect(
     () =>
@@ -1220,6 +1222,7 @@ function Sidebar({ windowId }: { windowId: number }) {
             ["assistant", "Assistant"],
             ["webmcp", "WebMCP"],
             ["meeting", "Meetings"],
+            ["history", "Chats"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1311,6 +1314,12 @@ function Sidebar({ windowId }: { windowId: number }) {
             setDraft={setDraft}
           />
         )
+      ) : view === "history" ? (
+        <iframe
+          className="mods-side-view"
+          src="chatgpt-history.html?panel"
+          title="ChatGPT History"
+        />
       ) : view === "webmcp" ? (
         <iframe
           className="mods-side-view"

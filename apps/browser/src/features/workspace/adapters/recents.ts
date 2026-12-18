@@ -38,6 +38,7 @@ const owners: Partial<Record<SettingsPage, RegExp>> = {
   "B&H search": /^mods\.bhSearch/,
   "WebMCP inspector": /^mods\.(webmcp\.muted|pageObserver\.webmcp)/,
   "Selection highlighting": /^mods\.selectionHighlight/,
+  "ChatGPT History": /^mods\.chatHistory\.enabled/,
   "ChatGPT tabs": /^mods\.chatgptActivity/,
   "Middle-click search": /^mods\.middleClickSearch/,
   "Unicode domain warning": /^mods\.domainWarning/,

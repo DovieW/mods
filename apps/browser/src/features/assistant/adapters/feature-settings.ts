@@ -157,6 +157,7 @@ export const featureSettings: Partial<
     const { settings, grants } = await loadHighlight();
     return { enabled: settings.enabled, siteGrantCount: grants.length };
   },
+  "ChatGPT History": () => Promise.resolve({ localOnly: true }),
   "ChatGPT tabs": () => activityOptions.read(),
   "Middle-click search": async () => {
     const { enabled } = await readSearchSettings();

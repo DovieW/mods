@@ -615,6 +615,19 @@ const settingsCatalog = {
     ],
     keywords: "mark occurrences selected text highlight matches",
   },
+  "ChatGPT History": {
+    icon: "chatgpt-history",
+    section: "AI & chat",
+    search: [
+      [
+        "chat-history",
+        "Search ChatGPT History",
+        "conversation projects local folders pins import",
+      ],
+    ],
+    keywords:
+      "chatgpt library titles project conversation pinned folder search",
+  },
   "ChatGPT tabs": {
     icon: "chatgpt-tabs",
     section: "AI & chat",
@@ -1129,6 +1142,8 @@ export const settingsHelp = {
     "Move the active tab to a browser window on an adjacent virtual desktop. Requires the desktop helper and a matching destination window.",
   "Selection highlighting":
     "Highlight occurrences of selected text on allowed websites. The feature can be turned off or scoped by site.",
+  "ChatGPT History":
+    "Find chats and projects by title. Organize local links with pins and folders.",
   "ChatGPT tabs":
     "Shows a responding indicator for ChatGPT conversations and clears it when generation ends or the observer is disabled.",
   "Middle-click search":

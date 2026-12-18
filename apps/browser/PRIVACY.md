@@ -1,12 +1,13 @@
 # Dovie’s Browser Mods privacy policy
 
-Effective date: December 16, 2026. This policy describes Browser Mods 0.24.2.
+Effective date: December 18, 2026. This policy describes Browser Mods 0.26.8.
 
 Approved dark mode repairs store hostname-specific color rules in your settings profile. Synced profiles include them in Chrome Sync. The repair action prepares an editable draft. Sending it shares the prompt and requested page information with your selected assistant.
 Simple Shortcuts provides keyboard shortcuts for managing browser tabs, groups, windows, navigation, clipboard copying, and media. It has no advertising, analytics, tracking SDKs, remote executable code, or developer-operated data servers. The developer does not receive your tab activity, page content, clipboard contents, or shortcut assignments from the extension.
 
 ## Data handled for extension features
 
+- **ChatGPT History** — When enabled, Browser Mods saves observed chat and project URLs, titles, previous names, visits, pins and folders locally per Mods profile. Accounts in one profile share this library. Chrome history import requires separate permission. Forget retains only an exclusion ID. Clearing pauses collection and erases the local index including exclusions. Exported backups contain private metadata and remain wherever you save them.
 - **Sort Tabs:** Preview sends eligible regular tab titles, hostnames, filtered paths, enabled group and window hints, numeric references, selected categories and supplied instructions and notes to OpenAI. Natural language search sends included metadata and the search prompt before exclusion. Prompt revisions send editable metadata, categories, assignments and the requested change. Local text and regex searches make no API requests. Optional prefixes request site access and change page titles visible to the site. Paths, titles and typed prompts may contain sensitive information. Avoid secrets in prompts. URL queries, fragments and page contents are excluded. Category history and named sets stay on this device. Session storage holds interrupted classification results and the latest undo snapshot including URLs and group metadata.
 
 - **History and library access** — History search in the palette runs locally when enabled and queries Chrome only while you search. Opening a result uses the original address. Assistant library tools require separate local opt-in, All tabs and the corresponding Chrome permission. The provider can receive visited page titles, URLs without query strings or fragments, visit counts and times, recently closed tabs, download filenames and progress, or extension names, versions and enabled status. These tools only read records. Chrome's history grant also permits writes. Browser Mods exposes no history modification tool. Custom instructions are saved locally and sent to the chosen provider. Disabling a tool does not revoke the shared Chrome permission or erase past messages.

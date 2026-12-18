@@ -119,6 +119,34 @@ function App({
     url: "",
     incognito: false,
   });
+  const chatQuery =
+    ready &&
+    !scope &&
+    current.id !== undefined &&
+    !current.incognito &&
+    /^gpt\s/i.test(query)
+      ? query
+      : undefined;
+  const [chatHits, setChatHits] = useState<{
+    q: string;
+    items: Awaited<ReturnType<WorkspacePort["chatLinks"]>>;
+  }>();
+  useEffect(() => {
+    if (!chatQuery) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void port
+        .chatLinks(chatQuery.slice(4))
+        .then((items) => {
+          if (live) setChatHits({ q: chatQuery, items });
+        })
+        .catch(fail);
+    }, 120);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [chatQuery, port]);
   const historyQuery =
     ready && !scope && !current.incognito && sources.includes("History")
       ? query.trim()
@@ -722,6 +750,18 @@ function App({
       .sort((a, b) => b.score - a.score)
       .map((row) => row.result);
   }
+  if (chatQuery)
+    results =
+      chatHits?.q === chatQuery
+        ? chatHits.items.map<Result>((item) => ({
+            id: "chat-link-" + item.id,
+            label: item.title,
+            icon: "chatgpt-history",
+            detail: "ChatGPT History · " + (item.detail || item.url),
+            group: "ChatGPT History",
+            run: () => port.openChat(source(), item),
+          }))
+        : [];
   results = results.slice(0, 100);
   async function activate(r: Result, placement?: BookmarkPlacement) {
     if (busy) return;

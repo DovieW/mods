@@ -1,3 +1,4 @@
+import { registerChatHistory } from "../features/chatgpt-history/public";
 import { registerKolRules } from "../platform/storage/kol-rules";
 import { registerHomeDictation } from "../features/home-dictation/public";
 import { registerPlaybackSpeed } from "../features/playback-speed/public";
@@ -79,6 +80,7 @@ export default defineBackground(() => {
   registerWebmcpPanel();
   registerSelectionHighlight();
   registerChatgptActivity();
+  registerChatHistory();
   registerWebsiteTime();
   registerTabActions(
     async () => !(await readPreferences()).disabled.includes("Tabs"),

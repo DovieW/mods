@@ -256,6 +256,23 @@ export function workspaceBrowser() {
           ),
         );
     },
+    async chatLinks(q: string) {
+      return (await import("../../chatgpt-history/public-options")).palette(q);
+    },
+    async openChat(
+      source: { id: number; url: string },
+      item: { id: string; url: string },
+    ) {
+      const tab = await chrome.tabs.get(source.id);
+      if (
+        !tab.active ||
+        tab.incognito ||
+        tab.url !== source.url ||
+        tab.windowId !== (await chrome.windows.getCurrent()).id
+      )
+        throw Error("The source tab changed.");
+      await (await import("../../chatgpt-history/public-options")).open(item);
+    },
     async currentTab() {
       const [t] = await chrome.tabs.query({
         active: true,

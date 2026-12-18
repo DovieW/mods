@@ -1,4 +1,4 @@
-type PanelView = "assistant" | "webmcp" | "meeting";
+type PanelView = "assistant" | "webmcp" | "meeting" | "history";
 
 export function openModsSidebar(
   api: Pick<typeof chrome, "sidePanel">,

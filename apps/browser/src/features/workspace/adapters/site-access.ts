@@ -22,6 +22,11 @@ const features = [
   ["Remote Send", homeSiteRequirements],
   ["ChatGPT Activity", activitySiteRequirements],
   [
+    "ChatGPT History",
+    async () =>
+      (await import("../../chatgpt-history/public-options")).historySites(),
+  ],
+  [
     "ChatGPT screenshot attachment",
     async () => ((await chatgptAttachmentEnabled()) ? [CHATGPT_ORIGINS] : []),
   ],

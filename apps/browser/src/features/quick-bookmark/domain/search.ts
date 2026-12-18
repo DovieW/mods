@@ -1,3 +1,4 @@
+import { words, oneEdit } from "../../../core/title-terms";
 import type { BookmarkScope } from "../../../contracts/quick-bookmark";
 
 export type BookmarkEntry = {
@@ -41,20 +42,6 @@ export function collectBookmarks(roots: chrome.bookmarks.BookmarkTreeNode[]) {
   };
   for (const root of roots) visit(root, "", false);
   return items;
-}
-
-const words = (text: string) => text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-function oneEdit(left: string, right: string) {
-  if (Math.abs(left.length - right.length) > 1) return false;
-  if (left.length > right.length) return oneEdit(right, left);
-  let changes = 0;
-  for (let i = 0, j = 0; i < left.length; i++, j++) {
-    if (left[i] === right[j]) continue;
-    if (++changes > 1) return false;
-    if (left.length !== right.length) i--;
-  }
-  return true;
 }
 
 function termRank(term: string, field: string, fuzzy: boolean) {
