@@ -74,7 +74,7 @@
       },
       "instructions": {
         "tools": "Identify the computer and project before acting. Prefer existing CLI tools with structured output. Keep credentials and private state outside source control.",
-        "browser": "Identify your own chat by ID and title before browser work. Reuse the appropriate environment and review its workspace notes and scripts first. Joining another chat’s browser always requires explicit --join, even for forks. Ask the joining user to notify the original chat and any other participants themselves. Never inject messages. Work only in your own tabs. Save reusable knowledge and compact results without secrets.",
+        "browser": "When using dot wsl-browser, identify your own chat by ID and title before browser work. Reuse the appropriate environment and review its workspace notes and scripts first. Joining another chat’s browser always requires explicit --join, even for forks. Ask the joining user to notify the original chat and any other participants themselves. Never inject messages. Work only in your own tabs. Save reusable knowledge and compact results without secrets.",
         "sessions": "Use the current host's local sessions and tools. Preserve unrelated edits and active terminals."
       }
     },
