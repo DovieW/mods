@@ -203,6 +203,30 @@
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service"/>
         </service>
+        <service android:name="com.doview.androidmods.notifications.NoticeListener"
+            android:label="Android Mods · Notification Manager" android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="conversations|alerting|silent"/>
+            <meta-data android:name="android.service.notification.disabled_filter_types" android:value="ongoing"/>
+        </service>
+        <service android:name="com.doview.androidmods.notifications.NoticeFocusTile"
+            android:label="Quiet focus" android:icon="@drawable/mods_icon_notifications"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true"/>
+        </service>
+        <receiver android:name="com.doview.androidmods.notifications.NoticeAlarm" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <activity android:name="com.doview.androidmods.notifications.CatchUpActivity"
+            android:label="Catch-up" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""/>
         <service android:name="dev.patrickgold.florisboard.dictate.overlay.ForegroundMediaAccess"
             android:label="@string/app_name" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="false">

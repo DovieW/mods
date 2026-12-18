@@ -246,6 +246,27 @@
         "focus",
         "notifications"
       ]
+    },
+    {
+      "id": "notification-manager",
+      "category": "Notifications",
+      "description": "Search alerts, manage interruptions and catch up with AI summaries.",
+      "keywords": [
+        "history",
+        "inbox",
+        "silence",
+        "snooze",
+        "quiet",
+        "focus",
+        "overrides",
+        "rules",
+        "apps",
+        "schedule",
+        "digest",
+        "catch up",
+        "notification channels",
+        "recap"
+      ]
     }
   ]
 }

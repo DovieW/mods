@@ -1,0 +1,355 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "c3c0bb78ece8ae26041c856836a22a3b",
+    "entities": [
+      {
+        "tableName": "SavedNotice",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `systemKey` TEXT NOT NULL, `posted` INTEGER NOT NULL, `app` TEXT NOT NULL, `appName` TEXT NOT NULL, `channel` TEXT NOT NULL, `channelName` TEXT NOT NULL, `sender` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, `action` TEXT NOT NULL, `reason` TEXT NOT NULL, `rule` TEXT, `outcome` TEXT NOT NULL, `timed` INTEGER NOT NULL, `digest` INTEGER NOT NULL, `removed` INTEGER NOT NULL, `snoozedUntil` INTEGER NOT NULL, `repeats` INTEGER NOT NULL, `localOnly` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "systemKey",
+            "columnName": "systemKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "posted",
+            "columnName": "posted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "app",
+            "columnName": "app",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appName",
+            "columnName": "appName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "channel",
+            "columnName": "channel",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "channelName",
+            "columnName": "channelName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sender",
+            "columnName": "sender",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "text",
+            "columnName": "text",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "action",
+            "columnName": "action",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rule",
+            "columnName": "rule",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "outcome",
+            "columnName": "outcome",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timed",
+            "columnName": "timed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "digest",
+            "columnName": "digest",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "removed",
+            "columnName": "removed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snoozedUntil",
+            "columnName": "snoozedUntil",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "repeats",
+            "columnName": "repeats",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "localOnly",
+            "columnName": "localOnly",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_SavedNotice_posted",
+            "unique": false,
+            "columnNames": [
+              "posted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_SavedNotice_posted` ON `${TABLE_NAME}` (`posted`)"
+          },
+          {
+            "name": "index_SavedNotice_app_posted",
+            "unique": false,
+            "columnNames": [
+              "app",
+              "posted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_SavedNotice_app_posted` ON `${TABLE_NAME}` (`app`, `posted`)"
+          },
+          {
+            "name": "index_SavedNotice_systemKey_posted",
+            "unique": false,
+            "columnNames": [
+              "systemKey",
+              "posted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_SavedNotice_systemKey_posted` ON `${TABLE_NAME}` (`systemKey`, `posted`)"
+          },
+          {
+            "name": "index_SavedNotice_rule_posted",
+            "unique": false,
+            "columnNames": [
+              "rule",
+              "posted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_SavedNotice_rule_posted` ON `${TABLE_NAME}` (`rule`, `posted`)"
+          },
+          {
+            "name": "index_SavedNotice_digest_app_posted",
+            "unique": false,
+            "columnNames": [
+              "digest",
+              "app",
+              "posted"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_SavedNotice_digest_app_posted` ON `${TABLE_NAME}` (`digest`, `app`, `posted`)"
+          },
+          {
+            "name": "index_SavedNotice_digest_timed",
+            "unique": false,
+            "columnNames": [
+              "digest",
+              "timed"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_SavedNotice_digest_timed` ON `${TABLE_NAME}` (`digest`, `timed`)"
+          }
+        ]
+      },
+      {
+        "tableName": "NoticeSearch",
+        "createSql": "CREATE VIRTUAL TABLE IF NOT EXISTS `${TABLE_NAME}` USING FTS4(`appName` TEXT NOT NULL, `app` TEXT NOT NULL, `channelName` TEXT NOT NULL, `sender` TEXT NOT NULL, `title` TEXT NOT NULL, `text` TEXT NOT NULL, tokenize=unicode61, content=`SavedNotice`)",
+        "fields": [
+          {
+            "fieldPath": "appName",
+            "columnName": "appName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "app",
+            "columnName": "app",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "channelName",
+            "columnName": "channelName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sender",
+            "columnName": "sender",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "text",
+            "columnName": "text",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": []
+        },
+        "ftsVersion": "FTS4",
+        "ftsOptions": {
+          "tokenizer": "unicode61",
+          "tokenizerArgs": [],
+          "contentTable": "SavedNotice",
+          "languageIdColumnName": "",
+          "matchInfo": "FTS4",
+          "notIndexedColumns": [],
+          "prefixSizes": [],
+          "preferredOrder": "ASC"
+        },
+        "contentSyncTriggers": [
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_NoticeSearch_BEFORE_UPDATE BEFORE UPDATE ON `SavedNotice` BEGIN DELETE FROM `NoticeSearch` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_NoticeSearch_BEFORE_DELETE BEFORE DELETE ON `SavedNotice` BEGIN DELETE FROM `NoticeSearch` WHERE `docid`=OLD.`rowid`; END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_NoticeSearch_AFTER_UPDATE AFTER UPDATE ON `SavedNotice` BEGIN INSERT INTO `NoticeSearch`(`docid`, `appName`, `app`, `channelName`, `sender`, `title`, `text`) VALUES (NEW.`rowid`, NEW.`appName`, NEW.`app`, NEW.`channelName`, NEW.`sender`, NEW.`title`, NEW.`text`); END",
+          "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_NoticeSearch_AFTER_INSERT AFTER INSERT ON `SavedNotice` BEGIN INSERT INTO `NoticeSearch`(`docid`, `appName`, `app`, `channelName`, `sender`, `title`, `text`) VALUES (NEW.`rowid`, NEW.`appName`, NEW.`app`, NEW.`channelName`, NEW.`sender`, NEW.`title`, NEW.`text`); END"
+        ]
+      },
+      {
+        "tableName": "CatchUp",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `created` INTEGER NOT NULL, `title` TEXT NOT NULL, `count` INTEGER NOT NULL, `summary` TEXT NOT NULL, `status` TEXT NOT NULL, `reviewed` INTEGER NOT NULL, `remindAt` INTEGER NOT NULL, `revision` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "created",
+            "columnName": "created",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "count",
+            "columnName": "count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "summary",
+            "columnName": "summary",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reviewed",
+            "columnName": "reviewed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "remindAt",
+            "columnName": "remindAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "revision",
+            "columnName": "revision",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_CatchUp_created",
+            "unique": false,
+            "columnNames": [
+              "created"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_CatchUp_created` ON `${TABLE_NAME}` (`created`)"
+          },
+          {
+            "name": "index_CatchUp_remindAt",
+            "unique": false,
+            "columnNames": [
+              "remindAt"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_CatchUp_remindAt` ON `${TABLE_NAME}` (`remindAt`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c3c0bb78ece8ae26041c856836a22a3b')"
+    ]
+  }
+}

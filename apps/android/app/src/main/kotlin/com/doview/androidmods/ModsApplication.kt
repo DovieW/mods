@@ -41,6 +41,7 @@ class ModsApplication : Application() {
     internal val recoveryHistory by lazy { RecoveryHistory(this) }
     internal val flashlight by lazy { FlashlightRuntime(this) }
     internal val headphones by lazy { HeadphoneRuntime(this) }
+    internal val notices by lazy { com.doview.androidmods.notifications.NotificationRuntime(this) }
     internal val smartDnd by lazy { com.doview.androidmods.device.SmartDnd(this) }
 
     internal fun flashlightDeadline(id: String) {
@@ -67,6 +68,9 @@ class ModsApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        appScope.launch(Dispatchers.IO) {
+            config.filterNotNull().map { it.notifications }.distinctUntilChanged().collect { notices.configure(it) }
+        }
         appScope.launch {
             config.filterNotNull().map { it.tailscale }.distinctUntilChanged().collect { tailTimers.refresh() }
         }

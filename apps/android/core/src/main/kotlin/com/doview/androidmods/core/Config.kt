@@ -27,6 +27,7 @@ enum class ModId(val id: String, val title: String) {
     HOME_WIFI_HANDOFF("home-wifi-handoff", "Home Wi-Fi Handoff"),
     LINK_OPENING("link-opening", "Link Opening"),
     SMART_DND("smart-dnd", "Smart DND"),
+    NOTIFICATION_MANAGER("notification-manager", "Notification Manager"),
 }
 
 @Serializable
@@ -303,6 +304,7 @@ data class ModsConfig(
     val homeWifiSsid: String = "",
     val linkRouting: LinkRouting = LinkRouting(),
     val smartDndEnabled: Boolean = false,
+    val notifications: NotificationSettings = NotificationSettings(),
     val catalogProfiles: Map<String, CatalogProfile> = emptyMap(),
     val favoriteModIds: Set<String> = emptySet(),
     val appearance: String = "system",
@@ -328,6 +330,7 @@ data class ModsConfig(
         ModId.HOME_WIFI_HANDOFF -> homeWifiHandoffEnabled
         ModId.LINK_OPENING -> linkRouting.enabled
         ModId.SMART_DND -> smartDndEnabled
+        ModId.NOTIFICATION_MANAGER -> notifications.enabled
     }
 
     fun setEnabled(mod: ModId, enabled: Boolean) = when (mod) {
@@ -350,11 +353,13 @@ data class ModsConfig(
         ModId.HOME_WIFI_HANDOFF -> copy(homeWifiHandoffEnabled = enabled)
         ModId.LINK_OPENING -> copy(linkRouting = linkRouting.copy(enabled = enabled))
         ModId.SMART_DND -> copy(smartDndEnabled = enabled)
+        ModId.NOTIFICATION_MANAGER -> copy(notifications = notifications.copy(enabled = enabled))
     }
 
     fun checked(): ModsConfig {
         require(format == "dovies-android-mods" && schemaVersion == 1) { "Unsupported settings version" }
         checkCatalog()
+        notifications.checkValid()
         require(screenTimeMinutes.size <= 100 && screenTimeMinutes.all { (app, minutes) ->
             app.length in 3..255 && app.all { it.isLetterOrDigit() || it == '.' || it == '_' } && minutes in 1..1440
         }) { "Invalid daily screen time limit" }

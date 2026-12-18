@@ -24,6 +24,7 @@ val androidCapabilities = mapOf(
     ModId.HOME_WIFI_HANDOFF to Capability("Connectivity", "Help a paired computer join home Wi-Fi.", setOf("hotspot", "network", "location", "internet", "connectivity")),
     ModId.LINK_OPENING to Capability("System", "Choose which browser or app opens each site and path.", setOf("links", "open by default", "github", "chrome", "domains", "urls", "rules")),
     ModId.SMART_DND to Capability("Notifications", "Control Do Not Disturb using local rules.", setOf("silence", "quiet", "mode", "focus", "notifications")),
+    ModId.NOTIFICATION_MANAGER to Capability("Notifications", "Search alerts, manage interruptions and catch up with AI summaries.", setOf("history", "inbox", "silence", "snooze", "quiet", "focus", "overrides", "rules", "apps", "schedule", "digest", "catch up", "notification channels", "recap")),
 )
 
 val sharedModels = mapOf(

@@ -115,6 +115,11 @@ private val featureScreens = listOf(
             saveSsid = { ssid -> edit { it.copy(homeWifiSsid = ssid) } },
         )
     },
+    FeatureScreen(ModId.NOTIFICATION_MANAGER) { config, edit, navigate ->
+        com.doview.androidmods.notifications.NotificationScreen(config.notifications, navigate) { update ->
+            edit { it.copy(notifications = update(it.notifications)) }
+        }
+    },
     FeatureScreen(ModId.SMART_DND) { config, edit, _ ->
         com.doview.androidmods.device.SmartDndScreen(config.smartDndEnabled) { enabled ->
             edit { it.setEnabled(ModId.SMART_DND, enabled) }
@@ -222,6 +227,7 @@ fun ModsRoot(screen: String?, obsidianQuery: String = "", navigate: (String?) ->
         })
     }
     BackHandler(screen != null, back)
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     ModsTheme(current?.appearance ?: "system") {
         val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
         val view = androidx.compose.ui.platform.LocalView.current
@@ -239,7 +245,10 @@ fun ModsRoot(screen: String?, obsidianQuery: String = "", navigate: (String?) ->
                     Text(title)
                 }
             }, navigationIcon = {
-                if (screen != null) ModBackButton(back)
+                if (screen != null) ModBackButton {
+                    if (screen == ModId.NOTIFICATION_MANAGER.id && backDispatcher != null) backDispatcher.onBackPressed()
+                    else back()
+                }
             }, actions = {
                 if (screen == null && current != null) {
                     var expanded by remember { mutableStateOf(false) }
@@ -619,15 +628,7 @@ private fun InstantActionsScreen(
 @Composable
 private fun AppRulesScreen(config: ModsConfig, edit: ((ModsConfig) -> ModsConfig) -> Unit, rotation: Boolean) {
     val context = LocalContext.current
-    val apps by produceState(emptyList<Pair<String, String>>()) {
-        value = withContext(Dispatchers.IO) {
-            val pm = context.packageManager
-            @Suppress("DEPRECATION")
-            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-                .distinctBy { it.first }.sortedBy { it.second.lowercase() }
-        }
-    }
+    val apps by produceState(emptyList<Pair<String, String>>()) { value = context.launchableApps() }
     var query by rememberSaveable { mutableStateOf("") }
     var chosen by remember { mutableStateOf<Pair<String, String>?>(null) }
     LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -837,4 +838,12 @@ internal fun Toggle(title: String, checked: Boolean, change: (Boolean) -> Unit) 
 internal fun Context.notice(message: String) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
 internal fun Context.open(action: String) {
     runCatching { startActivity(Intent(action)) }.onFailure { notice("Settings are unavailable on this device") }
+}
+
+@Suppress("DEPRECATION")
+internal suspend fun Context.launchableApps(): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+    val pm = packageManager
+    pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        .distinctBy { it.first }.sortedBy { it.second.lowercase() }
 }

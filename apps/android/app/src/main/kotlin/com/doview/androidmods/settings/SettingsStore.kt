@@ -48,6 +48,12 @@ internal enum class ProviderUse(val label: String) {
     ACTIONS("Instant Actions"),
     OCR("Image text recognition"),
     VOICE_NOTES("Voice note transcription"),
+    NOTIFICATIONS("Notification summaries");
+
+    companion object {
+        // Legacy credentials predate this use. Never expand their grants on upgrade.
+        val legacy = setOf(DICTATION, ACTIONS, OCR, VOICE_NOTES)
+    }
 }
 
 class SettingsStore(context: Context) {
@@ -62,7 +68,7 @@ class SettingsStore(context: Context) {
 
     internal fun credentialSources(): List<Pair<String, ProviderStore>> = buildList {
         if (provider.configured) add("Configured provider" to provider)
-        if (openAi.configured && !provider.read().openAi) add("OpenAI" to openAi)
+        if (openAi.configured && provider.configured && provider.endpoint?.toHttpUrlOrNull()?.host != "api.openai.com") add("OpenAI" to openAi)
         if (groq.configured) add("Groq" to groq)
         if (actionResolver.configured) add("Previous custom connection" to actionResolver)
     }
@@ -180,7 +186,7 @@ class SettingsStore(context: Context) {
                 val values = legacy.useLines { LegacySettings.read(it) }
                 LegacySettings.provider(values)?.let { old ->
                     if (old.endpoint.isNotBlank() && !provider.configured) {
-                        provider.save(ProviderConfig(old.endpoint, old.model, old.token), ProviderUse.entries.toSet())
+                        provider.save(ProviderConfig(old.endpoint, old.model, old.token), ProviderUse.legacy)
                     }
                 }
                 return LegacySettings.config(values)
@@ -199,11 +205,14 @@ internal fun validResolverEndpoint(endpoint: String): Boolean = endpoint.toHttpU
 } == true
 
 /** Authenticated encrypted credential storage, separate from portable configuration. */
-class ProviderStore(context: Context, name: String = "mods-provider") {
+class ProviderStore(context: Context, internal val name: String = "mods-provider") {
     private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private val alias = if (name == "mods-provider") "android-mods-provider-v1" else "android-mods-$name-v1"
 
     val configured get() = prefs.contains("endpoint")
+    internal val endpoint get() = prefs.getString("endpoint", null)
+    private val revision = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    internal val changes: kotlinx.coroutines.flow.StateFlow<Long> get() = revision
 
     @Synchronized
     fun read(): ProviderConfig {
@@ -226,7 +235,7 @@ class ProviderStore(context: Context, name: String = "mods-provider") {
     @Synchronized
     internal fun grants(): Set<ProviderUse> {
         if (!configured) return emptySet()
-        val saved = prefs.getStringSet("uses-v1", null) ?: return ProviderUse.entries.toSet()
+        val saved = prefs.getStringSet("uses-v1", null) ?: return ProviderUse.legacy
         return ProviderUse.entries.filterTo(mutableSetOf()) { it.name in saved }
     }
 
@@ -235,6 +244,7 @@ class ProviderStore(context: Context, name: String = "mods-provider") {
         check(configured)
         val grants = if (enabled) grants() + use else grants() - use
         check(prefs.edit().putStringSet("uses-v1", grants.map { it.name }.toSet()).commit())
+        revision.value++
     }
 
     @Synchronized
@@ -255,6 +265,7 @@ class ProviderStore(context: Context, name: String = "mods-provider") {
         check(prefs.edit().putString("endpoint", value.endpoint).putString("model", value.model)
             .putString("credential", Base64.encodeToString(encrypted, Base64.NO_WRAP))
             .putStringSet("uses-v1", allowed.map { it.name }.toSet()).commit())
+        revision.value++
     }
 
     private fun key(): SecretKey {
