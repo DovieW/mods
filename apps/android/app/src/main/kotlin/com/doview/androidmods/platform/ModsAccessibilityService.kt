@@ -52,6 +52,7 @@ open class ModsAccessibilityService : AccessibilityService() {
     private val rotation by lazy { AppRotationRuntime(this) }
     private var phoneControl: PhoneControlRuntime? = null
     private var screenTime: ScreenTimeRuntime? = null
+    private var hasSyncVaults = false
     private var rotationSubscribed = false
     private var events = EventIndex<Int, () -> Unit>(emptyList())
     private val gesture = VolumeDownGesture()
@@ -124,6 +125,16 @@ open class ModsAccessibilityService : AccessibilityService() {
         }
         checkPrivacy()
         updatePlatform()
+        scope.launch {
+            mods.nativeVaults.vaults.collect { vaults ->
+                val available = vaults.isNotEmpty()
+                if (available != hasSyncVaults) {
+                    hasSyncVaults = available
+                    if (!available && config?.obsidianEnabled == true) quickActions.close()
+                    updatePlatform()
+                }
+            }
+        }
         scope.launch {
             mods.config.collect { settings ->
                 val wasEnabled = config?.dictation?.enabled == true
@@ -198,6 +209,8 @@ open class ModsAccessibilityService : AccessibilityService() {
             event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_ACTIVE == 0 &&
             event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_FOCUSED == 0
         ) return
+        if (hasSyncVaults && config?.obsidianEnabled == true && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+            mods.nativeVaults.foreground(event.packageName?.toString().orEmpty())
         events.listeners(event.eventType).forEach { it() }
     }
 
@@ -464,7 +477,7 @@ open class ModsAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun dockEnabled(state: ModsConfig?) = state?.let { it.clipboardEnabled || it.remoteSendEnabled } == true
+    private fun dockEnabled(state: ModsConfig?) = state?.let { it.clipboardEnabled || it.remoteSendEnabled || (it.obsidianEnabled && hasSyncVaults) } == true
 
     companion object {
         internal fun canOfferShizukuRecovery() = active != null

@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:background="#152436">
+    <TextView android:id="@+id/vault_status" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:textColor="#FFFFFF"
+        android:textSize="16sp" android:gravity="center_vertical" android:text="Obsidian" />
+    <Button android:id="@+id/vault_sync" android:layout_width="match_parent"
+        android:layout_height="48dp" android:text="Sync all vaults" />
+</LinearLayout>

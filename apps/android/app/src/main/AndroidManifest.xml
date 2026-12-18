@@ -94,6 +94,20 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/mods_keyboard" />
         </service>
+        <receiver android:name="com.doview.androidmods.obsidian.VaultRetry" android:exported="false"/>
+        <receiver android:name="com.doview.androidmods.obsidian.VaultBoot" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+        </receiver>
+        <receiver android:name="com.doview.androidmods.obsidian.VaultWidget" android:exported="false"
+            android:label="Obsidian vaults">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/vault_widget_info"/>
+        </receiver>
+        <service android:name="com.doview.androidmods.obsidian.VaultTile" android:exported="true"
+            android:label="Sync vaults" android:icon="@drawable/mods_icon_obsidian"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
         <service android:name="com.doview.androidmods.obsidian.VaultSyncJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name="com.doview.androidmods.tailscale.TailJob" android:exported="false"

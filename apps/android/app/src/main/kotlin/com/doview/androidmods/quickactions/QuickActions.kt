@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.Dialog
 import android.app.KeyguardManager
 import android.content.ClipboardManager
+import com.doview.androidmods.obsidian.*
 import android.content.ClipData
 import android.text.InputType
 import android.widget.EditText
@@ -72,6 +73,8 @@ internal class QuickActions(
                 add(panel.dockButton("Image Tools", R.drawable.mods_overlay_photo) { showImageTools(origin) })
                 add(panel.dockButton("Quick Image Paste", R.drawable.mods_overlay_image) { showImagePaste(origin) })
             }
+            if (config.obsidianEnabled && service.mods.nativeVaults.vaults.value.isNotEmpty())
+                add(panel.dockButton("Obsidian", R.drawable.mods_icon_obsidian) { showVaults(origin) })
             if (config.remoteSendEnabled) add(panel.dockButton("Remote Send", R.drawable.mods_overlay_send) {
                 close()
                 RemoteSendActivity.open(service, fromQuickMenu = true)
@@ -175,6 +178,22 @@ internal class QuickActions(
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > limit) sample *= 2
         return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    private fun showVaults(origin: Destination?) {
+        val client = service.mods.nativeVaults
+        val panel = QuickPanel(themedContext())
+        val frame = panel.frame("Obsidian", back = { show(origin) }, close = ::close)
+        val list = panel.column()
+        panel.addStackAction(list, panel.action("Manage vaults") { close(); service.startActivity(vaultIntent(service)) })
+        panel.addStackAction(list, panel.action("Sync all") { close(); client.manual() })
+        for (item in client.vaults.value.filter { it.time > 0 }) {
+            panel.addStackAction(list, panel.action("Open ${item.name}") { close(); openVault(service, item) })
+            panel.addStackAction(list, panel.action("Sync ${item.name}") { close(); client.manual(item) })
+        }
+        frame.addView(android.widget.ScrollView(frame.context).apply { addView(list) },
+            android.widget.LinearLayout.LayoutParams(-1, -2, 1f))
+        showDialog(frame, panel, width = 270)
     }
 
     private fun showImageTools(origin: Destination?) {

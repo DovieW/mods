@@ -29,6 +29,7 @@ internal sealed interface FilingTarget {
 }
 
 internal class VaultWorkspace(context: Context, private val writes: Mutex, private val usedByImages: (Uri) -> Boolean) {
+    internal var onFiled: (Uri) -> Unit = {}
     private val resolver = context.contentResolver
     private val prefs = context.getSharedPreferences("obsidian-vault-folders", Context.MODE_PRIVATE)
     private val vaults = MutableStateFlow(loadVaults())
@@ -195,6 +196,7 @@ internal class VaultWorkspace(context: Context, private val writes: Mutex, priva
                 val stream = resolver.openOutputStream(note.uri, mode) ?: throw IOException("Could not open the selected note.")
                 if (target is FilingTarget.Existing) writingExisting = true
                 stream.use { it.write((if (writingExisting) block else block.trimStart()).toByteArray()) }
+                onFiled(vault.tree)
                 note
             } catch (failure: Exception) {
                 if (!writingExisting) {

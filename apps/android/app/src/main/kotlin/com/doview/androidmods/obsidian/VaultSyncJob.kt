@@ -1,51 +1,110 @@
 package com.doview.androidmods.obsidian
 
-import android.app.job.JobInfo
-import android.app.job.JobParameters
-import android.app.job.JobScheduler
-import android.app.job.JobService
-import android.content.ComponentName
+import android.app.job.*
+import android.content.*
+import android.net.*
+import android.os.*
 import com.doview.androidmods.mods
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-internal fun NativeVaults.updateSchedule(enabled: Boolean) {
-    val jobs = app.getSystemService(JobScheduler::class.java)
-    val id = 7481
-    if (!enabled || vaults.value.none { it.automatic }) {
-        jobs.cancel(id)
-    } else if (jobs.getPendingJob(id) == null) {
-        val job = JobInfo.Builder(id, ComponentName(app, VaultSyncJob::class.java))
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setPeriodic(15 * 60_000L)
-            .setPersisted(true)
-            .build()
-        if (jobs.schedule(job) != JobScheduler.RESULT_SUCCESS)
-            throw VaultProblem("Android could not schedule sync. Try again later.")
+internal fun online(context: Context, wifi: Boolean = false): Boolean {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+        (!wifi || caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+}
+
+private fun NativeVault.jobId(periodic: Boolean) =
+    (id.hashCode() and 0x0fffffff) or if (periodic) 0x30000000 else 0x40000000
+
+internal fun cancelJobs(context: Context, item: NativeVault) {
+    val scheduler = context.getSystemService(JobScheduler::class.java)
+    for (periodic in listOf(true, false)) scheduler.cancel(item.jobId(periodic))
+}
+
+private fun NativeVaults.schedule(item: NativeVault?, reason: String, seconds: Int = 0) {
+    val periodic = reason == "Interval"
+    val manual = reason == "Manual"
+    val scheduler = app.getSystemService(JobScheduler::class.java)
+    val id = if (manual) item?.jobId(false)?.plus(0x10000000) ?: 7482 else checkNotNull(item).jobId(periodic)
+    val options = item?.options ?: SyncOptions()
+    val extras = PersistableBundle().apply { putString("vault", item?.id); putString("reason", reason) }
+    val builder = JobInfo.Builder(id, ComponentName(app, VaultSyncJob::class.java)).setExtras(extras)
+    if (!manual) {
+        builder.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setRequiresBatteryNotLow(options.battery).setPersisted(true)
+        if (options.wifi && Build.VERSION.SDK_INT >= 28) builder.setRequiredNetwork(NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build())
+    }
+    if (periodic) builder.setPeriodic(options.minutes * 60_000L)
+    else if (manual) builder.setOverrideDeadline(0) else builder.setMinimumLatency(seconds * 1000L)
+    if (scheduler.schedule(builder.build()) != JobScheduler.RESULT_SUCCESS)
+        throw VaultProblem("Android could not schedule sync. Check background settings.")
+}
+
+internal fun NativeVaults.manual(item: NativeVault? = null) {
+    runCatching { schedule(item, "Manual") }.onFailure { notice.value = "Could not queue sync." }
+}
+
+internal fun NativeVaults.queue(item: NativeVault, reason: String, seconds: Int) {
+    if (app.config.value?.obsidianEnabled == true && vaults.value.any { it.id == item.id && it.automatic })
+        schedule(item, reason, seconds)
+}
+
+internal fun NativeVaults.updateSchedule(enabled: Boolean, changed: String? = null) {
+    val scheduler = app.getSystemService(JobScheduler::class.java)
+    scheduler.cancel(7481)
+    if (!enabled) {
+        scheduler.allPendingJobs.filter { it.service.className == VaultSyncJob::class.java.name }.forEach { scheduler.cancel(it.id) }
+        vaults.value.forEach { clearAlert(app, it) }
+    } else for (item in vaults.value) {
+        if (item.id == changed || !item.automatic) cancelJobs(app, item)
+        if (item.time > 0 && item.automatic && item.options.minutes > 0 && scheduler.getPendingJob(item.jobId(true)) == null)
+            schedule(item, "Interval")
+    }
+    refreshWidget(app)
+}
+
+class VaultBoot : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val pending = goAsync()
+        context.mods.nativeVaults.trigger("Boot").invokeOnCompletion { pending.finish() }
     }
 }
 
 class VaultSyncJob : JobService() {
-    private var job: Job? = null
-
+    private val tasks = mutableMapOf<Int, Job>()
     override fun onStartJob(params: JobParameters): Boolean {
-        job = mods.appScope.launch {
+        val task = mods.appScope.launch(start = CoroutineStart.LAZY) {
+            var retry = false
             try {
-                if (mods.config.first { it != null }?.obsidianEnabled == true)
-                    withContext(Dispatchers.IO) { mods.nativeVaults.backgroundSync() }
-            } finally {
-                if (job != null) jobFinished(params, false)
+                if (mods.config.first { it != null }?.obsidianEnabled == true) withContext(Dispatchers.IO) {
+                    val client = mods.nativeVaults
+                    val id = params.extras.getString("vault")
+                    val reason = params.extras.getString("reason") ?: "Interval"
+                    val item = client.vaults.value.find { it.id == id }
+                    if (reason != "Manual" && item?.options?.wifi == true && !online(applicationContext, true)) {
+                        retry = true
+                    } else {
+                        while (!client.backgroundSync(id, reason)) delay(500)
+                    }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { retry = true }
+            finally {
+                if (tasks[params.jobId] == coroutineContext[Job]) {
+                    tasks.remove(params.jobId)
+                    jobFinished(params, retry)
+                }
             }
         }
+        tasks[params.jobId] = task
+        task.start()
         return true
     }
-
     override fun onStopJob(params: JobParameters): Boolean {
-        job?.cancel()
-        job = null
-        return false
+        tasks.remove(params.jobId)?.cancel()
+        return true
     }
 }

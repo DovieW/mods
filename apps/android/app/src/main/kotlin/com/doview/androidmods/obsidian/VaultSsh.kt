@@ -80,6 +80,30 @@ internal object VaultSsh : SshSessionFactory() {
     }
 
     internal fun connect(uri: URIish, identity: VaultIdentity, known: String): RemoteSession {
+        return JschSession(authenticate(uri, identity, known), uri)
+    }
+
+    fun test(): String {
+        val session = authenticate(URIish("ssh://git@github.com"), VaultIdentity(), KNOWN)
+        try {
+            val channel = session.openChannel("shell") as com.jcraft.jsch.ChannelShell
+            val greeting = ByteArrayOutputStream()
+            channel.setPty(false)
+            channel.setOutputStream(greeting)
+            channel.setExtOutputStream(greeting)
+            channel.connect(8000)
+            repeat(40) {
+                if (!channel.isClosed) Thread.sleep(50)
+            }
+            val account = Regex("Hi ([a-zA-Z0-9_./-]{1,160})!").find(greeting.toString("UTF-8"))?.groupValues?.get(1)
+            if (account != null) return "Connected to GitHub as $account."
+        } catch (_: com.jcraft.jsch.JSchException) {
+            // GitHub authenticates but does not provide an interactive shell.
+        } finally { session.disconnect() }
+        return "GitHub accepted this key."
+    }
+
+    private fun authenticate(uri: URIish, identity: VaultIdentity, known: String): com.jcraft.jsch.Session {
         val session = JSch().apply {
             setKnownHosts((known + "\n").byteInputStream())
             addIdentity(identity, null)
@@ -91,7 +115,7 @@ internal object VaultSsh : SshSessionFactory() {
             session.setConfig("StrictHostKeyChecking", "yes")
             session.timeout = 60_000
             session.connect(20_000)
-            return JschSession(session, uri)
+            return session
         } catch (failure: Exception) {
             session.disconnect()
             throw failure

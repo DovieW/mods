@@ -16,6 +16,8 @@ internal class DocumentNotes(
     private val tree: Uri,
     private val active: () -> Unit,
 ) : NoteFolder {
+    var plugin = false
+        private set
     private val root = DocumentsContract.getTreeDocumentId(tree)
     private val directories = mutableSetOf("")
     private val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID,
@@ -86,6 +88,7 @@ internal class DocumentNotes(
                 for (item in entries) {
                     active()
                     val path = item.path
+                    if (path == ".obsidian/plugins/obsidian-git") plugin = true
                     val ignored = excluded || path == ".trash" || ignores.asReversed().firstNotNullOfOrNull { (dir, node) ->
                         node.checkIgnored("/" + path.removePrefix(dir), item.directory)
                     } == true

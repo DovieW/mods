@@ -92,17 +92,29 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
         }
     }
 
-    fun sync(folder: NoteFolder, active: () -> Unit = {}): String {
+    fun <T> read(work: (Repository) -> T): T =
+        FileRepositoryBuilder().setGitDir(directory).setBare().setMustExist(true).build().use(work)
+
+    fun sync(folder: NoteFolder, active: () -> Unit = {}, resolutions: Map<String, Resolution> = emptyMap(),
+        approved: String? = null, online: Boolean = true, stage: (String) -> Unit = {},
+        preview: ((Review) -> Unit)? = null): String {
         FileRepositoryBuilder().setGitDir(directory).setBare().build().use { repo ->
             if (!repo.objectDatabase.exists()) repo.create(true)
             repo.config.setBoolean("fetch", null, "autoGC", false)
             val baseRef = "refs/mods/synced"
             val previous = repo.resolve(baseRef)
             val base = tree(repo, previous)
+            stage("Reading local files")
             val local = folder.snapshot(repo, base)
             active()
-            val branch = branch(repo)
-            val remoteId = transport(repo).use { t ->
+            stage(if (online) "Checking GitHub" else "Checking cached history")
+            val branch = if (online) branch(repo) else ""
+            if (!online) require(preview != null)
+            val remoteId = if (!online) {
+                val cached = repo.resolve("refs/mods/incoming")
+                if (cached == null || previous != null && RevWalk(repo).use { it.isMergedInto(it.parseCommit(cached), it.parseCommit(previous)) })
+                    checkNotNull(previous) else cached
+            } else transport(repo).use { t ->
                 t.fetch(NullProgressMonitor.INSTANCE, listOf(RefSpec("+$branch:refs/mods/incoming")))
                     .getAdvertisedRef(branch).objectId
             }
@@ -113,22 +125,71 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
             val transfers = mutableListOf<String>()
             val conflicts = mutableListOf<String>()
             var outgoing = 0
-            for (path in base.keys + incoming.keys + local.keys) {
+            val changes = mutableListOf<Change>()
+            val all = base.keys + incoming.keys + local.keys
+            for (path in all) {
                 val here = local[path]
                 val there = incoming[path]
-                when {
-                    here?.id == there?.id -> Unit
-                    here == base[path] -> transfers.add(path)
-                    previous == null || there != base[path] -> conflicts.add(path)
+                if (here?.id == there?.id) continue
+                val kind = when {
+                    here == base[path] -> if (there == null) "Delete on phone" else "Download"
+                    previous == null || there != base[path] -> "Conflict"
+                    here == null -> "Delete on GitHub"
+                    else -> "Upload"
+                }
+                val change = Change(path, here, there, kind)
+                changes.add(change)
+                when (kind) {
+                    "Download", "Delete on phone" -> transfers.add(path)
+                    "Conflict" -> {
+                        val resolution = resolutions[path]?.takeIf { it.change == change }
+                        if (resolution == null) { conflicts.add(path); continue }
+                        repo.preserve(here)
+                        when (resolution.choice) {
+                            Choice.SERVER -> transfers.add(path)
+                            Choice.PHONE -> {
+                                if (here == null) merged.remove(path) else merged[path] = here
+                                outgoing++
+                            }
+                            Choice.BOTH -> {
+                                require(here != null && there != null)
+                                val copy = path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" } +
+                                    "Phone copy - " + path.substringAfterLast('/')
+                                if (copy in all || copy in merged) throw VaultProblem("Rename $copy first.")
+                                merged[copy] = here
+                                transfers.add(copy)
+                                transfers.add(path)
+                                outgoing++
+                            }
+                            Choice.MERGE -> {
+                                require(repo.text(here) != null && repo.text(there) != null)
+                                merged[path] = repo.insertText(resolution.text)
+                                transfers.add(path)
+                                outgoing++
+                            }
+                        }
+                    }
                     else -> {
                         if (here == null) merged.remove(path) else merged[path] = here
                         outgoing++
                     }
                 }
             }
+            if (resolutions.any { (path, resolution) -> resolution.change.path != path || resolution.change !in changes })
+                throw VaultProblem("A file changed during review. Refresh and compare again.")
+            val guard = deletionGuard(changes, base.size)
+            if (preview != null) {
+                preview(Review(changes, local, all.sorted(), base.keys + incoming.keys,
+                    local.values.sumOf { repo.open(it.id).size }, directory.walkTopDown().filter { it.isFile }.sumOf { it.length() },
+                    (folder as? DocumentNotes)?.plugin == true, guard, online))
+                return "Review ready."
+            }
+            if (guard != null && guard != approved)
+                throw VaultProblem("Many files would be deleted. Review pending changes first.")
             if (conflicts.isNotEmpty()) throw VaultProblem(
                 "Both copies changed. Compare with GitHub before retrying. No sync performed. " +
                     conflicts.take(5).joinToString() + if (conflicts.size > 5) " and more." else "")
+            if (base.isNotEmpty() && incoming.isEmpty()) throw VaultProblem("Remote vault is empty. Review GitHub before syncing.")
             if (base.isNotEmpty() && local.isEmpty()) throw VaultProblem("Folder is empty. Stopped to prevent deleting the remote vault.")
             val names = mutableMapOf<String, String>()
             for (path in merged.keys) {
@@ -142,6 +203,7 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                 }
             }
             val tip = if (outgoing == 0) remoteId else {
+                stage("Uploading $outgoing changes")
                 val next = commit(repo, remoteId, merged)
                 active()
                 val update = RemoteRefUpdate(repo, next.name, next, branch, false, null, remoteId)
@@ -150,9 +212,10 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                     throw VaultProblem("Push declined. Check write access or refresh from GitHub and retry.")
                 next
             }
-            for (path in transfers) {
+            for ((index, path) in transfers.withIndex()) {
+                stage("Writing ${index + 1} of ${transfers.size} files")
                 active()
-                folder.applyChange(repo, path, local[path], incoming[path])
+                folder.applyChange(repo, path, local[path], merged[path])
             }
             val ref = repo.updateRef(baseRef)
             ref.setNewObjectId(tip)

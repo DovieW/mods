@@ -124,8 +124,7 @@ private val featureScreens = listOf(
         edit { it.setEnabled(ModId.PHONE_CONTROL, enabled) }
     } },
     FeatureScreen(ModId.OBSIDIAN) { config, edit, navigate ->
-        ObsidianScreen(config.obsidianEnabled, onEnabled = { value -> edit { it.setEnabled(ModId.OBSIDIAN, value) } },
-            syncStatus = { navigate("obsidian-sync") })
+        VaultSyncScreen(config.obsidianEnabled, onEnabled = { value -> edit { it.setEnabled(ModId.OBSIDIAN, value) } })
     },
     FeatureScreen(ModId.BUS_REMINDER) { config, edit, _ ->
         BusReminderScreen(config.busReminderEnabled) { enabled -> edit { it.setEnabled(ModId.BUS_REMINDER, enabled) } }

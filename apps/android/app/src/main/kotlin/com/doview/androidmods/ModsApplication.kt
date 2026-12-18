@@ -51,6 +51,7 @@ class ModsApplication : Application() {
     internal val nativeVaults by lazy { com.doview.androidmods.obsidian.NativeVaults(this) }
     internal val obsidian: VaultWorkspace by lazy {
         VaultWorkspace(this, folderGrants) { tree -> imageFolders.sources.value.any { it.tree == tree } }
+            .also { it.onFiled = { tree -> nativeVaults.trigger("Capture", tree) } }
     }
     internal val imageFolders: ImageFolders by lazy {
         ImageFolders(this, folderGrants) { tree -> obsidian.configured.value.any { it.tree == tree } }

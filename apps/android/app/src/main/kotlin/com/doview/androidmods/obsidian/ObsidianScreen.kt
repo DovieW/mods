@@ -60,7 +60,7 @@ internal fun ObsidianScreen(
     shared: SharedCapture? = null,
     onEnabled: ((Boolean) -> Unit)? = null,
     onClose: (() -> Unit)? = null,
-    syncStatus: (() -> Unit)? = null,
+    filing: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -73,7 +73,7 @@ internal fun ObsidianScreen(
     val destinations by workspace.destinationRevision.collectAsStateWithLifecycle()
     val favorites = remember(vaults, targetVault, destinations) { workspace.savedNotes(targetVault, favorites = true) }
     val recent = remember(vaults, targetVault, destinations) { workspace.savedNotes(targetVault, favorites = false) }
-    var shouldFile by rememberSaveable { mutableStateOf(shared != null) }
+    var shouldFile by rememberSaveable { mutableStateOf(shared != null || filing) }
     var showVaults by rememberSaveable { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf(shared?.text.orEmpty()) }
     var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
@@ -180,7 +180,6 @@ internal fun ObsidianScreen(
             item { Text("Enable Obsidian in Android Mods to work with your vaults.") }
             return@LazyColumn
         }
-        syncStatus?.let { open -> item { FilledTonalButton(onClick = open) { Text("Clone or sync a vault") } } }
         if (saved != null) {
             item {
                 val note = checkNotNull(saved)

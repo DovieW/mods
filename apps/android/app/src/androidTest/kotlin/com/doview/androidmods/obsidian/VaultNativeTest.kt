@@ -12,6 +12,15 @@ import java.io.File
 import com.jcraft.jsch.JSch
 
 class VaultNativeTest {
+    @Test fun preserveAutomationSettings() {
+        val options = SyncOptions(open = false, wifi = true, boot = true, minutes = 60, delay = 15)
+        val json = org.json.JSONObject()
+        options.write(json)
+        check(SyncOptions.read(json) == options)
+        val old = SyncOptions.read(org.json.JSONObject())
+        check(!old.open && !old.leave && !old.boot && old.minutes == 15)
+    }
+
     @Test fun privateObjects() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = File(context.cacheDir, "native-test")
@@ -79,6 +88,46 @@ class VaultNativeTest {
             second.sync(b)
             check(runCatching { first.sync(a) }.exceptionOrNull() is VaultProblem)
             check(a.files["other.md"] == "conflict")
+            fun preview(online: Boolean = true): Review {
+                lateinit var result: Review
+                first.sync(a, online = online, preview = { result = it })
+                return result
+            }
+            val conflict = preview().changes.single()
+            check(conflict.kind == "Conflict")
+            val both = mapOf(conflict.path to Resolution(conflict, Choice.BOTH))
+            a.files["other.md"] = "changed"
+            check(runCatching { first.sync(a, resolutions = both) }.exceptionOrNull() is VaultProblem)
+            a.files["other.md"] = "conflict"
+            first.sync(a, resolutions = both)
+            check(a.files["Phone copy - other.md"] == "conflict" && a.files["other.md"] == "remote")
+            check(preview(false).changes.isEmpty())
+            second.sync(b)
+            check(a.files == b.files)
+            a.files["other.md"] = "mine"
+            b.files["other.md"] = "theirs"
+            second.sync(b)
+            val merge = preview().changes.single()
+            first.sync(a, resolutions = mapOf(merge.path to Resolution(merge, Choice.MERGE, "combined")))
+            second.sync(b)
+            check(a.files["other.md"] == "combined" && b.files == a.files)
+            first.read { db ->
+                val versions = db.revisions("other.md")
+                check(db.text(versions.first().blob) == "combined")
+                check(versions.any { db.text(it.blob) == "theirs" })
+            }
+            a.files.remove("test.md")
+            a.files.remove("other.md")
+            check(runCatching { first.sync(a) }.exceptionOrNull() is VaultProblem)
+            val guard = checkNotNull(preview().guard)
+            check(runCatching { first.sync(a, approved = "wrong") }.exceptionOrNull() is VaultProblem)
+            first.sync(a, approved = guard)
+            check(runCatching { second.sync(b) }.exceptionOrNull() is VaultProblem)
+            lateinit var pending: Review
+            second.sync(b, preview = { pending = it })
+            check(pending.guard != guard)
+            second.sync(b, approved = checkNotNull(pending.guard))
+            check(a.files == b.files && b.files.size == 1)
         } finally { root.deleteRecursively() }
     }
 

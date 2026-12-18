@@ -87,7 +87,7 @@ class FlorisAppActivity : ComponentActivity() {
         if (intent.action == Intent.ACTION_VIEW && uri?.scheme == "ui" && uri.host == "florisboard") {
             return paths[uri.path]
         }
-        return intent.getStringExtra("screen")?.takeIf { value -> ModId.entries.any { it.id == value } }
+        return intent.getStringExtra("screen")?.takeIf { value -> value == "obsidian-sync" || ModId.entries.any { it.id == value } }
     }
     private companion object {
         const val STATE_SCREEN = "settings_screen"
