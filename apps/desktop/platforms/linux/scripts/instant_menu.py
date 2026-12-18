@@ -1,25 +1,24 @@
 """Kubuntu Instant Menu sections, hosted by the existing connection dialog."""
 
+import json
 from functools import partial
 from pathlib import Path
 from time import monotonic
 
-from PyQt6.QtCore import Qt, QTimer, QThread, pyqtSignal, QProcess
+from PyQt6.QtGui import QIcon
+from PyQt6.QtCore import QSize, Qt, QTimer, QThread, pyqtSignal, QProcess
 from PyQt6.QtWidgets import (
     QApplication,
-    QDialog,
-    QDialogButtonBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
     QSlider,
+    QStackedWidget,
     QStyle,
     QVBoxLayout,
     QWidget,
@@ -29,7 +28,29 @@ import instant_display as display
 import instant_windows as windows
 from instant_display import run
 
-SECTIONS = ["Connections", "Displays", "Audio", "Quick actions"]
+SECTIONS = {
+    "Connections": ("network-wireless", ()),
+    "Displays": ("video-display", ("layout", "lights")),
+    "Audio": ("audio-volume-high", ("audio",)),
+    "Quick actions": ("system-run", ("base", "power", "tailscale")),
+}
+
+
+def shortcuts():
+    # Optional fixed list supplied by the Linux package.
+    try:
+        entries = json.loads(
+            (Path(__file__).resolve().parents[3] / "instant-pins.json").read_text()
+        )
+        if isinstance(entries, list):
+            return [
+                (kind, name)
+                for kind, name in entries
+                if kind in ("wifi", "bluetooth") and isinstance(name, str) and name
+            ]
+    except (OSError, ValueError, TypeError):
+        pass
+    return []
 
 
 class Job(QThread):
@@ -108,126 +129,141 @@ def clear(layout):
 class Menu:
     def __init__(self, owner, layout, connections):
         self.owner = owner
-        self.prefs = owner.settings
         self.jobs = set()
         self.busy = False
         self.generation = 0
         self.active = None
         self.labels = []
-        self.panels = {}
+        self.page = None
         self.owner.setStyleSheet("""
             QPushButton { padding: 4px 9px; border-radius: 6px; border: 1px solid palette(mid); }
             QPushButton:hover, QPushButton:focus { border-color: palette(highlight); }
             QPushButton:pressed, QPushButton[selected="true"] {
                 background: palette(highlight); color: palette(highlighted-text); }
-            QPushButton[heading="true"] { text-align: left; font-weight: bold; border: none; }
-            QFrame#section { background: palette(alternate-base); border-radius: 10px; }
+            QLabel[heading="true"] { font-weight: bold; padding: 4px 0; }
+            QPushButton[tile="true"] { text-align: left; padding: 8px 16px;
+                background: palette(alternate-base); font-weight: bold; }
+            QPushButton[tile="true"]:pressed, QPushButton[tile="true"][selected="true"] {
+                background: palette(highlight); color: palette(highlighted-text); }
         """)
         top = row(layout)
-        for name in SECTIONS:
-            top.addWidget(button(name, partial(self.jump, name)))
-        top.addStretch()
+        self.back = button("Back", self.home)
+        self.back.setIcon(
+            owner.style().standardIcon(QStyle.StandardPixmap.SP_ArrowBack)
+        )
+        self.back.hide()
+        top.addWidget(self.back)
+        self.pins = {}
+        entries = shortcuts()
+        self.heading = QLabel("Quick connect" if entries else "Explore")
+        self.heading.setProperty("heading", True)
+        top.addWidget(self.heading, 1)
         top.addWidget(button("Refresh", self.reload))
-        top.addWidget(button("Customize", self.customize))
-        scroll = self.scroll = QScrollArea()
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidgetResizable(True)
-        content = QWidget()
-        self.stack = QVBoxLayout(content)
-        self.stack.setContentsMargins(0, 0, 0, 0)
-        self.stack.setSpacing(6)
-        self.stack.setAlignment(Qt.AlignmentFlag.AlignTop)
-        scroll.setWidget(content)
-        layout.addWidget(scroll, 1)
-        for name in SECTIONS:
-            frame = QFrame()
-            frame.setObjectName("section")
-            outer = QVBoxLayout(frame)
-            body = QWidget()
-            inner = QVBoxLayout(body)
-            inner.setContentsMargins(3, 0, 3, 4)
-            header = button(name, partial(self.toggle, name))
-            header.setProperty("heading", True)
-            outer.addWidget(header)
-            outer.addWidget(body)
-            self.panels[name] = frame, header, body, inner
-            self.collapse(name, self.prefs.value("collapsed/" + name, False, type=bool))
-        self.arrange()
+        self.stack = QStackedWidget()
+        layout.addWidget(self.stack, 1)
+        self.pages = {}
+        self.parts = {}
+        for name in [None, *SECTIONS]:
+            scroll = QScrollArea()
+            scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setWidgetResizable(True)
+            content = QWidget()
+            inner = QVBoxLayout(content)
+            inner.setContentsMargins(2, 2, 2, 2)
+            inner.setSpacing(10)
+            scroll.setWidget(content)
+            self.stack.addWidget(scroll)
+            self.pages[name] = scroll
+            if name is None:
+                home = inner
+            elif name == "Connections":
+                inner.addLayout(connections, 1)
+                inner.addWidget(owner.auto_close)
+            else:
+                for key in SECTIONS[name][1]:
+                    box = QVBoxLayout()
+                    inner.addLayout(box)
+                    self.parts[key] = box
+                inner.addStretch()
+
+        def grid():
+            tiles = QGridLayout()
+            tiles.setSpacing(10)
+            for col in range(2):
+                tiles.setColumnStretch(col, 1)
+            home.addLayout(tiles)
+            return tiles
+
+        def tile(tiles, index, title, icon, callback):
+            b = button(title, callback)
+            b.setProperty("tile", True)
+            b.setMinimumHeight(62)
+            fallback = {
+                "audio-headphones": QStyle.StandardPixmap.SP_MediaVolume,
+                "network-wireless": QStyle.StandardPixmap.SP_DriveNetIcon,
+            }.get(icon, QStyle.StandardPixmap.SP_ArrowForward)
+            b.setIcon(QIcon.fromTheme(icon, owner.style().standardIcon(fallback)))
+            b.setIconSize(QSize(24, 24))
+            tiles.addWidget(b, index // 2, index % 2)
+            return b
+
+        if entries:
+            pins = grid()
+            for i, (kind, name) in enumerate(entries):
+                icon = "audio-headphones" if kind == "bluetooth" else "network-wireless"
+                b = tile(pins, i, name, icon, partial(self.connect_pin, kind, name))
+                b.setEnabled(False)
+                self.pins[kind, name] = b
+            home.addSpacing(6)
+            label = QLabel("Explore")
+            label.setProperty("heading", True)
+            home.addWidget(label)
+        categories = grid()
+        self.links = {
+            name: tile(categories, i, name, icon, partial(self.open, name))
+            for i, (name, (icon, _)) in enumerate(SECTIONS.items())
+        }
+        if not entries:
+            home.addStretch()
         QApplication.instance().screenAdded.connect(self.screen_changed)
         QApplication.instance().screenRemoved.connect(self.screen_changed)
-        self.panels["Connections"][3].addLayout(connections)
-        self.panels["Connections"][3].addWidget(owner.auto_close)
-        self.parts = {}
-        for section, keys in [
-            ("Displays", ("layout", "lights")),
-            ("Audio", ("audio",)),
-            ("Quick actions", ("base", "power", "tailscale")),
-        ]:
-            for key in keys:
-                box = QVBoxLayout()
-                self.panels[section][3].addLayout(box)
-                self.parts[key] = box
+
+    def connect_pin(self, kind, name):
+        self.pins[kind, name].target.click()
+
+    def bind(self, kind, targets):
+        for (source, name), pin in self.pins.items():
+            if source != kind:
+                continue
+            matches = [b for label, b in targets if label == name]
+            pin.target = matches[0] if len(matches) == 1 else None
+            pin.setEnabled(pin.target is not None)
+            pin.setToolTip("" if pin.target else "Check saved devices in Connections")
+            selected = bool(pin.target and pin.target.property("selected"))
+            pin.setProperty("selected", selected)
+            pin.setAccessibleDescription("Connected" if selected else "")
+            pin.style().unpolish(pin)
+            pin.style().polish(pin)
+
+    def open(self, name):
+        self.page = name
+        self.heading.setText(name)
+        self.back.show()
+        self.stack.setCurrentWidget(self.pages[name])
+        self.back.setFocus()
         self.refresh()
 
-    def jump(self, name):
-        frame = self.panels[name][0]
-        self.prefs.setValue("hidden/" + name, False)
-        frame.show()
-        self.collapse(name, False)
-        QTimer.singleShot(
-            0, lambda: self.scroll.verticalScrollBar().setValue(frame.y())
-        )
+    def home(self):
+        previous = self.page
+        self.page = None
+        self.generation += 1
+        self.heading.setText("Quick connect" if self.pins else "Explore")
+        self.stack.setCurrentWidget(self.pages[None])
+        self.back.hide()
+        self.links[previous].setFocus()
 
     def screen_changed(self, screen):
         QTimer.singleShot(500, self.refresh)
-
-    def collapse(self, name, collapsed):
-        _, header, body, _ = self.panels[name]
-        header.setText(("+  " if collapsed else "–  ") + name)
-        body.setVisible(not collapsed)
-        self.prefs.setValue("collapsed/" + name, collapsed)
-
-    def toggle(self, name):
-        self.collapse(name, not self.panels[name][2].isHidden())
-
-    def arrange(self):
-        order = self.prefs.value("order", SECTIONS, type=list)
-        self.order = list(dict.fromkeys(n for n in order + SECTIONS if n in SECTIONS))
-        for n in self.order:
-            frame = self.panels[n][0]
-            self.stack.removeWidget(frame)
-            self.stack.addWidget(frame)
-            frame.setVisible(not self.prefs.value("hidden/" + n, False, type=bool))
-
-    def customize(self):
-        dlg = QDialog(self.owner)
-        dlg.setWindowTitle("Customize Instant Menu")
-        layout = QVBoxLayout(dlg)
-        layout.addWidget(QLabel("Drag to reorder. Untick to hide."))
-        listing = QListWidget()
-        listing.setDragDropMode(QListWidget.DragDropMode.InternalMove)
-        for name in self.order:
-            item = QListWidgetItem(name, listing)
-            item.setCheckState(
-                Qt.CheckState.Unchecked
-                if self.panels[name][0].isHidden()
-                else Qt.CheckState.Checked
-            )
-        layout.addWidget(listing)
-        ok = QDialogButtonBox.StandardButton.Ok
-        buttons = QDialogButtonBox(ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(dlg.accept)
-        buttons.rejected.connect(dlg.reject)
-        layout.addWidget(buttons)
-        if dlg.exec():
-            items = [listing.item(i) for i in range(listing.count())]
-            self.prefs.setValue("order", [item.text() for item in items])
-            for item in items:
-                self.prefs.setValue(
-                    "hidden/" + item.text(),
-                    item.checkState() == Qt.CheckState.Unchecked,
-                )
-            self.arrange()
 
     def submit(self, task, done, error):
         job = Job(task)
@@ -271,6 +307,9 @@ class Menu:
         generation = self.generation
 
         def load(key, query, render):
+            if not self.page or key not in SECTIONS[self.page][1]:
+                return
+
             def show(value, error=False):
                 if generation != self.generation:
                     return

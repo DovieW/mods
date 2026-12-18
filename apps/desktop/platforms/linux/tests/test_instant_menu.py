@@ -137,3 +137,56 @@ class DisplayControls(unittest.TestCase):
         labels = [b.text() for b in widget.findChildren(QPushButton)]
         widget.close()
         self.assertTrue({"Above", "Pin window", "Move window", "Mirror"} <= set(labels))
+
+
+class MenuNavigation(unittest.TestCase):
+    def test_fixed_connections_and_back(self):
+        import os
+        import runpy
+        from unittest.mock import Mock
+
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        try:
+            from PyQt6.QtCore import Qt
+            from PyQt6.QtTest import QTest
+            from PyQt6.QtWidgets import QApplication
+            import instant_menu
+
+            script = Path(instant_menu.__file__).with_name("instant-wifi-connect")
+            window = runpy.run_path(str(script))["Window"]
+        except ImportError as error:
+            raise unittest.SkipTest(str(error)) from error
+        app = QApplication.instance() or QApplication([])
+        pins = [("bluetooth", "Headphones"), ("wifi", "Home")]
+        with (
+            patch.object(instant_menu, "shortcuts", return_value=pins),
+            patch.object(window, "load_bluetooth"),
+            patch.object(instant_menu.Menu, "submit") as submit,
+        ):
+            w = window()
+            w.show()
+            app.processEvents()
+            self.assertEqual(submit.call_count, 1)
+            w.start_connection = Mock()
+            w.set_wifi(([("Home", "wifi-id")], ["wifi-id"]))
+            w.set_devices(([("Headphones", "bt-id", False)], ""))
+            menu = w.menu
+            self.assertEqual(list(menu.pins), pins)
+            for key in pins:
+                menu.pins[key].click()
+            self.assertEqual(
+                [c.args[2] for c in w.start_connection.call_args_list],
+                ["bt-id", "wifi-id"],
+            )
+            self.assertTrue(menu.pins[pins[1]].property("selected"))
+            w.set_wifi(([("Home", "one"), ("Home", "two")], []))
+            w.set_devices(([], ""))
+            self.assertFalse(any(b.isEnabled() for b in menu.pins.values()))
+            for name, link in menu.links.items():
+                link.click()
+                self.assertEqual(menu.page, name)
+                QTest.keyClick(w, Qt.Key.Key_Escape)
+                self.assertTrue(w.isVisible())
+                self.assertIsNone(menu.page)
+            QTest.keyClick(w, Qt.Key.Key_Escape)
+            self.assertFalse(w.isVisible())

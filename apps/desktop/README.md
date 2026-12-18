@@ -6,9 +6,10 @@ Run the installed mods command to open Desktop Mods. Use mods doctor --json to c
 ### Instant Menu on Kubuntu
 
 Open Instant Menu from the catalog or the existing Instant Connect launcher.
-The connectivity action and auto-close preference are preserved. Select a section
-to jump there, click its heading to collapse it, or use Customize to drag or
-hide sections. Refresh rescans devices. Brightness uses individual PowerDevil
+Use a fixed shortcut for one-click connection, or open Connections for all
+saved networks, paired devices and auto-close. Displays, Audio and Quick
+actions open separate pages. Back, Escape or Backspace returns home.
+Refresh rescans devices. Brightness uses individual PowerDevil
 outputs. Hardware key mappings remain in system provisioning.
 
 For one laptop panel and one external screen, choose a mode and confirm within
