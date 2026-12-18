@@ -100,6 +100,7 @@ androidComponents.onVariants { variant ->
 }
 android {
     namespace = "dev.patrickgold.florisboard"
+    packaging.resources.excludes += setOf("META-INF/*.SF", "META-INF/*.RSA", "META-INF/*.DSA", "META-INF/versions/**", "OSGI-INF/**")
     compileSdk = 36
     defaultConfig {
         applicationId = "com.doview.dictation"
@@ -187,6 +188,10 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
+    implementation("org.eclipse.jgit:org.eclipse.jgit.ssh.jsch:7.8.1.202611041320-r") {
+        exclude(group = "com.jcraft", module = "jsch")
+    }
+    implementation("com.github.mwiede:jsch:2.28.9")
     implementation(project(":core"))
     implementation(platform("androidx.compose:compose-bom:2026.03.01"))
     implementation("androidx.compose.ui:ui")

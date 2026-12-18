@@ -34,6 +34,8 @@ internal class VaultWorkspace(context: Context, private val writes: Mutex, priva
     private val vaults = MutableStateFlow(loadVaults())
     val configured = vaults.asStateFlow()
 
+    suspend fun <T> withVaultWrites(block: () -> T): T = writes.withLock { block() }
+
     suspend fun connect(tree: Uri): Vault = withContext(Dispatchers.IO) {
         writes.withLock {
             require(tree.scheme == ContentResolver.SCHEME_CONTENT && tree.authority == STORAGE_PROVIDER &&

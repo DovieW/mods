@@ -1,6 +1,7 @@
 package com.doview.androidmods
 
 import android.app.Application
+import com.doview.androidmods.obsidian.updateSchedule
 import com.doview.androidmods.platform.removeEmptyTaskCards
 import com.doview.androidmods.quickactions.ImageToolsActivity
 import com.doview.androidmods.remotesend.RemoteSendActivity
@@ -47,6 +48,7 @@ class ModsApplication : Application() {
     }
 
     private val folderGrants = Mutex()
+    internal val nativeVaults by lazy { com.doview.androidmods.obsidian.NativeVaults(this) }
     internal val obsidian: VaultWorkspace by lazy {
         VaultWorkspace(this, folderGrants) { tree -> imageFolders.sources.value.any { it.tree == tree } }
     }
@@ -83,6 +85,12 @@ class ModsApplication : Application() {
                 try { clipboardHistory.sweep(retention) }
                 catch (failure: kotlinx.coroutines.CancellationException) { throw failure }
                 catch (_: Exception) { android.util.Log.w("ClipboardHistory", "Could not apply retention") }
+            }
+        }
+        appScope.launch(Dispatchers.IO) {
+            config.filterNotNull().map { it.obsidianEnabled }.distinctUntilChanged().collect { enabled ->
+                runCatching { nativeVaults.updateSchedule(enabled) }
+                    .onFailure { nativeVaults.notice.value = "Check Android background sync settings." }
             }
         }
         appScope.launch {

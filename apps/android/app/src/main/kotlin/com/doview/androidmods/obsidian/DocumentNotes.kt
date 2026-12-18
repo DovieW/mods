@@ -1,0 +1,150 @@
+package com.doview.androidmods.obsidian
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import android.webkit.MimeTypeMap
+import org.eclipse.jgit.ignore.IgnoreNode
+import org.eclipse.jgit.lib.Constants
+import org.eclipse.jgit.lib.ObjectId
+import org.eclipse.jgit.lib.ObjectInserter
+import org.eclipse.jgit.lib.Repository
+
+internal class DocumentNotes(
+    private val resolver: ContentResolver,
+    private val tree: Uri,
+    private val active: () -> Unit,
+) : NoteFolder {
+    private val root = DocumentsContract.getTreeDocumentId(tree)
+    private val directories = mutableSetOf("")
+    private val columns = arrayOf(Document.COLUMN_DISPLAY_NAME, Document.COLUMN_DOCUMENT_ID,
+        Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
+
+    init {
+        require(tree.scheme == "content" && tree.authority == "com.android.externalstorage.documents")
+        require(root.substringAfter(':').isNotBlank())
+    }
+
+    private fun id(path: String) = if (path.isEmpty()) root else "$root/$path"
+    private fun uri(path: String) = DocumentsContract.buildDocumentUriUsingTree(tree, id(path))
+
+    private data class Entry(val path: String, val directory: Boolean, val size: Long)
+
+    private fun list(parent: String): List<Entry> {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id(parent))
+        return checkNotNull(resolver.query(children, columns, null, null, null)).use { cursor ->
+            check(!cursor.extras.getBoolean(DocumentsContract.EXTRA_LOADING))
+            check(!cursor.extras.containsKey(DocumentsContract.EXTRA_ERROR))
+            buildList {
+                while (cursor.moveToNext()) {
+                    val name = cursor.getString(0)
+                    val path = if (parent.isEmpty()) name else "$parent/$name"
+                    if (name.equals(".git", true)) throw VaultProblem("This folder already uses Git. Pick a new empty folder so the existing sync stays separate.")
+                    check('/' !in name && cursor.getString(1) == id(path))
+                    checkNotePath(path)
+                    val directory = cursor.getString(2) == Document.MIME_TYPE_DIR
+                    check(directory || !cursor.isNull(3))
+                    add(Entry(path, directory, cursor.getLong(3)))
+                }
+            }
+        }
+    }
+
+    fun ensureEmpty() {
+        if (list("").isNotEmpty()) throw VaultProblem("Choose an empty vault folder. Existing notes will stay untouched.")
+    }
+
+    private fun read(path: String, size: Long, writer: ObjectInserter): ObjectId {
+        if (size !in 0..100_000_000L) throw VaultProblem("A file is too large to sync with GitHub.")
+        return checkNotNull(resolver.openInputStream(uri(path))).use {
+            val oid = if (writer is ObjectInserter.Formatter) writer.idFor(Constants.OBJ_BLOB, size, it)
+                else writer.insert(Constants.OBJ_BLOB, size, it)
+            check(it.read() == -1)
+            oid
+        }
+    }
+
+    override fun snapshot(db: Repository, tracked: Map<String, NoteBlob>): Map<String, NoteBlob> {
+        val notes = mutableMapOf<String, NoteBlob>()
+        val trackedDirs = mutableSetOf<String>()
+        tracked.keys.forEach { path ->
+            path.indices.filter { path[it] == '/' }.forEach { trackedDirs.add(path.take(it)) }
+        }
+        val ignores = mutableListOf<Pair<String, IgnoreNode>>()
+        db.newObjectInserter().use { writer ->
+            fun scan(parent: String, excluded: Boolean) {
+                active()
+                val entries = list(parent)
+                val prefix = if (parent.isEmpty()) "" else "$parent/"
+                val rules = entries.firstOrNull { it.path == prefix + ".gitignore" && !it.directory }
+                if (rules != null) {
+                    val node = IgnoreNode()
+                    checkNotNull(resolver.openInputStream(uri(rules.path))).use { node.parse(it) }
+                    ignores.add(prefix to node)
+                }
+                for (item in entries) {
+                    active()
+                    val path = item.path
+                    val ignored = excluded || path == ".trash" || ignores.asReversed().firstNotNullOfOrNull { (dir, node) ->
+                        node.checkIgnored("/" + path.removePrefix(dir), item.directory)
+                    } == true
+                    if (item.directory) {
+                        directories.add(path)
+                        if (!ignored || path in trackedDirs) scan(path, ignored)
+                    } else if (!ignored || path in tracked) {
+                        val original = tracked[path]
+                        val objectId = read(path, item.size, writer)
+                        notes[path] = NoteBlob(objectId, original?.executable == true)
+                    }
+                }
+                if (rules != null) ignores.removeAt(ignores.lastIndex)
+            }
+            scan("", false)
+            writer.flush()
+        }
+        return notes
+    }
+
+    private fun create(path: String, type: String) {
+        val parent = path.substringBeforeLast('/', "")
+        val created = DocumentsContract.createDocument(resolver, uri(parent), type, path.substringAfterLast('/'))
+        if (created == null || DocumentsContract.getDocumentId(created) != id(path)) {
+            if (created != null) DocumentsContract.deleteDocument(resolver, created)
+            throw VaultProblem("A name already exists or Android renamed a file. Check $path and retry.")
+        }
+    }
+
+    override fun applyChange(db: Repository, path: String, before: NoteBlob?, after: NoteBlob?) {
+        checkNotePath(path)
+        if (before != null) {
+            val old = db.open(before.id)
+            val current = ObjectInserter.Formatter().use { read(path, old.size, it) }
+            if (current != before.id) throw VaultProblem("Changed during sync. Check $path and retry.")
+        } else {
+            var prefix = ""
+            for (part in path.split('/').dropLast(1)) {
+                prefix = if (prefix.isEmpty()) part else "$prefix/$part"
+                if (directories.add(prefix)) create(prefix, Document.MIME_TYPE_DIR)
+            }
+            create(path, MimeTypeMap.getSingleton().getMimeTypeFromExtension(path.substringAfterLast('.', "").lowercase())
+                ?: "application/octet-stream")
+        }
+        if (after == null) {
+            check(before != null && DocumentsContract.deleteDocument(resolver, uri(path)))
+            return
+        }
+        fun write(blob: NoteBlob) {
+            val data = db.open(blob.id)
+            checkNotNull(resolver.openOutputStream(uri(path), "wt")).use { data.copyTo(it) }
+        }
+        try {
+            write(after)
+        } catch (failure: Exception) {
+            runCatching {
+                if (before != null) write(before) else DocumentsContract.deleteDocument(resolver, uri(path))
+            }
+            throw failure
+        }
+    }
+}

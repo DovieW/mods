@@ -1,0 +1,164 @@
+package com.doview.androidmods.obsidian
+
+import java.io.File
+import org.eclipse.jgit.dircache.DirCache
+import org.eclipse.jgit.dircache.DirCacheEntry
+import org.eclipse.jgit.lib.*
+import org.eclipse.jgit.revwalk.RevWalk
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder
+import org.eclipse.jgit.transport.*
+import org.eclipse.jgit.treewalk.TreeWalk
+
+internal class VaultProblem(val detail: String) : Exception(detail)
+internal data class NoteBlob(val id: ObjectId, val executable: Boolean = false)
+
+internal fun checkNotePath(path: String) {
+    if (path.split('/').any { part ->
+            part.isBlank() || part == "." || part == ".." || part.equals(".git", true) ||
+                part.endsWith('.') || part.endsWith(' ') || part.any { it.isISOControl() || it in "\\:*?\"<>|" }
+        }) throw VaultProblem("This vault contains an unsupported Android path. No files were synced.")
+}
+
+internal interface NoteFolder {
+    fun snapshot(db: Repository, tracked: Map<String, NoteBlob>): Map<String, NoteBlob>
+    fun applyChange(db: Repository, path: String, before: NoteBlob?, after: NoteBlob?)
+}
+
+internal class VaultGit(private val directory: File, private val remote: URIish,
+    private val sessions: SshSessionFactory = VaultSsh,
+) {
+    private fun transport(repo: Repository) = Transport.open(repo, remote).apply {
+        if (this is SshTransport) sshSessionFactory = sessions
+        timeout = 90
+        tagOpt = TagOpt.NO_TAGS
+        isCheckFetchedObjects = true
+    }
+
+    private fun branch(repo: Repository): String {
+        val saved = repo.config.getString("vault", null, "branch")
+        if (saved != null) return saved
+        val name = transport(repo).use { t ->
+            t.openFetch().use { connection ->
+                val head = connection.getRef(Constants.HEAD) ?: throw VaultProblem("Add a first commit on GitHub and try again.")
+                if (head.isSymbolic) head.target.name else connection.refs.singleOrNull {
+                    it.name.startsWith(Constants.R_HEADS) && it.objectId == head.objectId
+                }?.name
+            }
+        } ?: throw VaultProblem("GitHub did not identify a unique default branch.")
+        require(name.startsWith(Constants.R_HEADS) && Repository.isValidRefName(name))
+        repo.config.setString("vault", null, "branch", name)
+        repo.config.save()
+        return name
+    }
+
+    private fun tree(repo: Repository, commit: ObjectId?): Map<String, NoteBlob> {
+        if (commit == null) return emptyMap()
+        return TreeWalk(repo).use { walk ->
+            walk.addTree(RevWalk(repo).use { it.parseCommit(commit).tree })
+            walk.isRecursive = true
+            buildMap {
+                while (walk.next()) {
+                    val path = walk.pathString
+                    checkNotePath(path)
+                    val mode = walk.getFileMode(0)
+                    if (mode != FileMode.REGULAR_FILE && mode != FileMode.EXECUTABLE_FILE)
+                        throw VaultProblem("Vaults with symbolic links or submodules cannot sync.")
+                    require(path.toByteArray().contentEquals(walk.rawPath))
+                    put(path, NoteBlob(walk.getObjectId(0), mode == FileMode.EXECUTABLE_FILE))
+                }
+            }
+        }
+    }
+
+    private fun commit(repo: Repository, parent: ObjectId, notes: Map<String, NoteBlob>): ObjectId {
+        val cache = DirCache.newInCore()
+        val builder = cache.builder()
+        notes.forEach { (path, blob) ->
+            builder.add(DirCacheEntry(path).apply {
+                fileMode = if (blob.executable) FileMode.EXECUTABLE_FILE else FileMode.REGULAR_FILE
+                setObjectId(blob.id)
+            })
+        }
+        builder.finish()
+        return repo.newObjectInserter().use { writer ->
+            val change = CommitBuilder().apply {
+                setTreeId(cache.writeTree(writer))
+                setParentId(parent)
+                author = PersonIdent("Android Mods", "obsidian@android-mods.invalid")
+                committer = author
+                message = "Sync Obsidian notes from Android"
+            }
+            writer.insert(change).also { writer.flush() }
+        }
+    }
+
+    fun sync(folder: NoteFolder, active: () -> Unit = {}): String {
+        FileRepositoryBuilder().setGitDir(directory).setBare().build().use { repo ->
+            if (!repo.objectDatabase.exists()) repo.create(true)
+            repo.config.setBoolean("fetch", null, "autoGC", false)
+            val baseRef = "refs/mods/synced"
+            val previous = repo.resolve(baseRef)
+            val base = tree(repo, previous)
+            val local = folder.snapshot(repo, base)
+            active()
+            val branch = branch(repo)
+            val remoteId = transport(repo).use { t ->
+                t.fetch(NullProgressMonitor.INSTANCE, listOf(RefSpec("+$branch:refs/mods/incoming")))
+                    .getAdvertisedRef(branch).objectId
+            }
+            if (previous != null && !RevWalk(repo).use { it.isMergedInto(it.parseCommit(previous), it.parseCommit(remoteId)) })
+                throw VaultProblem("Remote history changed. Clone into a new folder to compare safely.")
+            val incoming = tree(repo, remoteId)
+            val merged = incoming.toMutableMap()
+            val transfers = mutableListOf<String>()
+            val conflicts = mutableListOf<String>()
+            var outgoing = 0
+            for (path in base.keys + incoming.keys + local.keys) {
+                val here = local[path]
+                val there = incoming[path]
+                when {
+                    here?.id == there?.id -> Unit
+                    here == base[path] -> transfers.add(path)
+                    previous == null || there != base[path] -> conflicts.add(path)
+                    else -> {
+                        if (here == null) merged.remove(path) else merged[path] = here
+                        outgoing++
+                    }
+                }
+            }
+            if (conflicts.isNotEmpty()) throw VaultProblem(
+                "Both copies changed. Compare with GitHub before retrying. No sync performed. " +
+                    conflicts.take(5).joinToString() + if (conflicts.size > 5) " and more." else "")
+            if (base.isNotEmpty() && local.isEmpty()) throw VaultProblem("Folder is empty. Stopped to prevent deleting the remote vault.")
+            val names = mutableMapOf<String, String>()
+            for (path in merged.keys) {
+                var prefix = ""
+                for (part in path.split('/')) {
+                    prefix += part
+                    val old = names.put(prefix.lowercase(), prefix)
+                    if ((old != null && old != prefix) || (prefix != path && prefix in merged))
+                        throw VaultProblem("Two Git paths collide on Android. Rename one before syncing.")
+                    prefix += "/"
+                }
+            }
+            val tip = if (outgoing == 0) remoteId else {
+                val next = commit(repo, remoteId, merged)
+                active()
+                val update = RemoteRefUpdate(repo, next.name, next, branch, false, null, remoteId)
+                transport(repo).use { it.push(NullProgressMonitor.INSTANCE, listOf(update)) }
+                if (update.status != RemoteRefUpdate.Status.OK)
+                    throw VaultProblem("Push declined. Check write access or refresh from GitHub and retry.")
+                next
+            }
+            for (path in transfers) {
+                active()
+                folder.applyChange(repo, path, local[path], incoming[path])
+            }
+            val ref = repo.updateRef(baseRef)
+            ref.setNewObjectId(tip)
+            check(ref.update() in setOf(RefUpdate.Result.NEW, RefUpdate.Result.FAST_FORWARD, RefUpdate.Result.NO_CHANGE))
+            return if (outgoing + transfers.size == 0) "Up to date." else
+                "Synced · ${transfers.size} downloaded · $outgoing uploaded"
+        }
+    }
+}

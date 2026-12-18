@@ -94,6 +94,8 @@
             </intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/mods_keyboard" />
         </service>
+        <service android:name="com.doview.androidmods.obsidian.VaultSyncJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name="com.doview.androidmods.tailscale.TailJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
         <activity android:name="com.doview.androidmods.tailscale.DelayActivity" android:exported="false"

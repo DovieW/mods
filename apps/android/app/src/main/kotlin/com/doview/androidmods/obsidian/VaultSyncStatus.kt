@@ -204,7 +204,7 @@ class VaultSyncReceiver : BroadcastReceiver() {
 }
 
 @Composable
-internal fun VaultSyncScreen(enabled: Boolean) {
+internal fun TermuxVaultScreen(enabled: Boolean) {
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val state by VaultSyncClient.state.collectAsState()
