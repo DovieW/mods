@@ -14,7 +14,10 @@ import { createContextService } from "../../../platform/chrome/context";
 import { createTabSettings } from "./settings";
 
 export function createTabHistory(
-  chrome: Pick<BrowserPort, "tabs" | "windows" | "tabGroups" | "storage">,
+  chrome: Pick<
+    BrowserPort,
+    "tabs" | "windows" | "tabGroups" | "storage" | "scripting"
+  >,
 ) {
   const scope = listenerScope();
   const NONE = -1,
@@ -78,6 +81,30 @@ export function createTabHistory(
     if (!walk) return;
     await promoteTab(await safeGetTab(walk.currentTabId));
     await chrome.storage.session.remove(HISTORY_WALK_KEY);
+  }
+
+  function commitInteraction(tabId: number, step: number) {
+    return enqueueHistory(async () => {
+      const { tabHistoryWalk: walk } = await readSession(
+        chrome.storage.session,
+        HISTORY_WALK_KEY,
+      );
+      if (walk?.currentTabId === tabId && walk.lastStepAt === step)
+        await finishTabWalk(walk);
+    });
+  }
+
+  function watchPreview(tab: Tab, step: number, settings: TabSettings) {
+    if (!/^https?:/.test(tab.url)) return;
+    // Access to the destination may be unavailable. Never hold up the next shortcut.
+    void chrome.scripting
+      .executeScript({
+        target: { tabId: tab.id },
+        injectImmediately: true,
+        func: listenForInteraction,
+        args: [step, settings.resetAfterPause ? settings.pauseMs : 0],
+      })
+      .catch(() => {});
   }
 
   async function recordTab(tab: Tab | null | undefined) {
@@ -205,19 +232,23 @@ export function createTabHistory(
           await finishTabWalk(walk);
           throw error;
         }
+        const stepTime = Date.now();
+        watchPreview(tab, stepTime, settings);
         await chrome.storage.session.set({
           [HISTORY_WALK_KEY]: {
             ...walk,
             index,
             currentTabId: tab.id,
-            lastStepAt: Date.now(),
+            lastStepAt: stepTime,
           },
         });
         await recordTab(tab);
         return;
       }
+      const boundaryTime = Date.now();
+      watchPreview(present(context.active), boundaryTime, settings);
       await chrome.storage.session.set({
-        [HISTORY_WALK_KEY]: { ...walk, lastStepAt: Date.now() },
+        [HISTORY_WALK_KEY]: { ...walk, lastStepAt: boundaryTime },
       });
       throw commandError(direction > 0 ? "history_end" : "history_start");
     });
@@ -335,9 +366,57 @@ export function createTabHistory(
     activateWithoutHistory,
     recordTab,
     finishTabWalk,
+    commitInteraction,
     readTabSettings,
     saveTabSettings,
     switchToLastTab,
     walkRecentTabs,
   };
+}
+
+// Serialized by Chrome into the isolated world of just the previewed tab.
+function listenForInteraction(step: number, pause: number) {
+  const marker = Symbol.for("browser-mods.preview");
+  const page = globalThis as typeof globalThis & {
+    [marker]?: { step: number; stop: () => void };
+  };
+  if ((page[marker]?.step ?? -1) > step) return;
+  page[marker]?.stop();
+  const remaining = step + pause - Date.now();
+  if (document.hidden || (pause && remaining <= 0)) return;
+  const controller = new AbortController();
+  const options = { signal: controller.signal, capture: true, passive: true };
+  const timer = pause ? setTimeout(stop, remaining) : undefined;
+  function stop() {
+    controller.abort();
+    clearTimeout(timer);
+    if (page[marker]?.stop === stop) Reflect.deleteProperty(page, marker);
+  }
+  function commit(event: Event) {
+    if (!event.isTrusted || document.hidden) return;
+    if (
+      event instanceof KeyboardEvent &&
+      (event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        ["Alt", "Control", "Meta", "Shift", "AltGraph"].includes(event.key))
+    )
+      return;
+    stop();
+    if (chrome.runtime.id)
+      void chrome.runtime
+        .sendMessage({ type: "mods.tabs.interacted", step })
+        .catch(() => {});
+  }
+  page[marker] = { step, stop };
+  for (const type of ["pointerdown", "keydown", "wheel"])
+    window.addEventListener(type, commit, options);
+  window.addEventListener("pagehide", stop, options);
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) stop();
+    },
+    options,
+  );
 }

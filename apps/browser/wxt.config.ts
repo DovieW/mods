@@ -100,7 +100,17 @@ export default defineConfig({
           ) {
             // The standalone library supplies its own message bus for fetching
             // styles. Keep it independent of Chrome's real runtime messaging.
-            return "const chrome = { runtime: {} };\n" + code;
+            // The standalone build unconditionally appends an inline proxy
+            // script, even with both proxy flags off. MV3 blocks that script.
+            const proxy =
+              /\{\s*const proxyScript = createOrUpdateScript\("darkreader--proxy"\);[^{}]*?proxyScript\.append\([\s\S]*?proxyScript\.remove\(\);\s*\}/;
+            if (!proxy.test(code))
+              throw Error(
+                "Review Dark Reader proxy injection after library update",
+              );
+            return (
+              "const chrome = { runtime: {} };\n" + code.replace(proxy, "")
+            );
           }
         },
       },

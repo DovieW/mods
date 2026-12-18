@@ -567,6 +567,23 @@ export function createWorker(
         });
         return true;
       }
+      if (
+        raw &&
+        typeof raw === "object" &&
+        "type" in raw &&
+        raw.type === "mods.tabs.interacted"
+      ) {
+        if (
+          sender.id === chrome.runtime.id &&
+          sender.frameId === 0 &&
+          sender.tab?.id !== undefined &&
+          "step" in raw &&
+          typeof raw.step === "number" &&
+          Number.isSafeInteger(raw.step)
+        )
+          void tabs.commitInteraction(sender.tab.id, raw.step).catch(() => {});
+        return false;
+      }
       const message = parseWorkerMessage(raw);
       if (!message) return false;
       if (

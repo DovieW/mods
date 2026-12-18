@@ -10,25 +10,39 @@ export async function tryCenteredPalette(
   if (!tab || !/^https?:/.test(tab.url) || tab.pendingUrl) return false;
   const key = `mods.launcher.${tab.id}`;
   const token = crypto.randomUUID();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await api.storage.session.set({
       [key]: { token, expires: Date.now() + 3600000 },
     });
-    const [result] = await api.scripting.executeScript({
+    // The renderer may stall before showLauncher can start its own timeout.
+    const deadline = Date.now() + 2500;
+    const injection = api.scripting.executeScript({
       target: { tabId: tab.id },
       func: showLauncher,
       args: [
         api.runtime.getURL(
           `launcher.html?token=${token}${scope ? "&scope=" + scope : ""}`,
         ),
+        deadline,
       ],
     });
+    const [result] = await Promise.race([
+      injection,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(Error("Page unavailable"));
+        }, 2500);
+      }),
+    ]);
     if (result?.result === "opened") return true;
     await api.storage.session.remove(key);
     return result?.result === "closed";
   } catch {
     await api.storage.session.remove(key).catch(() => {});
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -43,19 +57,23 @@ export async function openPalette(api: BrowserPort, scope?: BookmarkScope) {
   }
 }
 
-function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
+function showLauncher(
+  url: string,
+  deadline: number,
+): Promise<"opened" | "closed" | "failed"> {
+  if (Date.now() >= deadline) return Promise.resolve("failed");
   const marker = Symbol.for("dovies-browser-mods.launcher");
   const page = globalThis as typeof globalThis & {
-    [marker]?: (() => void) | undefined;
+    [marker]?: (() => boolean) | undefined;
   };
-  if (page[marker]) {
-    page[marker]();
+  if (page[marker]?.()) {
     return Promise.resolve("closed");
   }
   return new Promise((resolve) => {
     const previous = document.activeElement;
     const channel = new MessageChannel();
     const host = document.createElement("div");
+    host.style.setProperty("display", "contents", "important");
     host.id = "browser-mods-launcher";
     const shadow = host.attachShadow({ mode: "closed" });
     const style = new CSSStyleSheet();
@@ -86,13 +104,19 @@ function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
     frame.src = url;
     frame.title = "Browser Mods command palette";
 
+    function toggle() {
+      const visible =
+        host.isConnected && dialog.open && frame.getClientRects().length > 0;
+      close();
+      return visible;
+    }
     function close() {
       clearTimeout(timeout);
       window.removeEventListener("message", connect);
       window.removeEventListener("focus", focusFrame);
       channel.port1.close();
       channel.port2.close();
-      if (page[marker] === close) page[marker] = undefined;
+      if (page[marker] === toggle) page[marker] = undefined;
       const wasOpen = dialog.open;
       if (wasOpen) dialog.close();
       host.remove();
@@ -119,8 +143,8 @@ function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
       );
     }
     const extensionOrigin = `chrome-extension://${new URL(url).host}`;
-    const timeout = setTimeout(close, 1500);
-    page[marker] = close;
+    const timeout = setTimeout(close, Math.min(1500, deadline - Date.now()));
+    page[marker] = toggle;
     window.addEventListener("message", connect);
     dialog.addEventListener("close", close, { once: true });
     dialog.addEventListener("click", (event) => {
@@ -130,7 +154,15 @@ function showLauncher(url: string): Promise<"opened" | "closed" | "failed"> {
       if (event.data === "close") close();
       if (event.data !== "connected" || dialog.open) return;
       try {
+        if (Date.now() >= deadline) {
+          close();
+          return;
+        }
         dialog.showModal();
+        if (!frame.getClientRects().length) {
+          close();
+          return;
+        }
         window.addEventListener("focus", focusFrame);
         // Chromium may return focus to the page only after the toolbar closes.
         // Let the dialog take its place in the top layer before focusing the frame.

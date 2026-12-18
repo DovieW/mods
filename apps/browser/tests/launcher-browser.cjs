@@ -57,6 +57,59 @@ const { performance } = require("node:perf_hooks");
           command: "open-palette",
         }),
       );
+    const previewTab = await context.newPage();
+    await previewTab.goto(page.url() + "/preview-tab");
+    const originTab = await context.newPage();
+    await originTab.goto(page.url() + "/origin-tab");
+    await originTab.bringToFront();
+    const walk = (command) =>
+      controls.evaluate(
+        (command) =>
+          chrome.runtime.sendMessage({
+            target: "background",
+            type: "run-command",
+            command,
+          }),
+        command,
+      );
+    const cursor = () =>
+      controls.evaluate(
+        async () =>
+          (await chrome.storage.session.get("tabHistoryWalk")).tabHistoryWalk,
+      );
+    assert.equal((await walk("walk-recent-tabs")).ok, true);
+    await previewTab.waitForFunction(() => !document.hidden);
+    await previewTab.evaluate(() => document.querySelector("button").click());
+    await previewTab.keyboard.press("Alt");
+    assert.ok(
+      await cursor(),
+      "scripted clicks and modifier keys preserve the walk",
+    );
+    await previewTab.locator("button").click();
+    await controls.waitForFunction(
+      async () =>
+        !(await chrome.storage.session.get("tabHistoryWalk")).tabHistoryWalk,
+      null,
+      { timeout: 1200 },
+    );
+    assert.equal((await walk("walk-recent-tabs")).ok, true);
+    await originTab.waitForFunction(() => !document.hidden, null, {
+      timeout: 1500,
+    });
+    assert.equal((await walk("walk-recent-tabs-forward")).ok, true);
+    await previewTab.waitForFunction(() => !document.hidden, null, {
+      timeout: 1500,
+    });
+    await previewTab.keyboard.press("x");
+    await controls.waitForFunction(
+      async () =>
+        !(await chrome.storage.session.get("tabHistoryWalk")).tabHistoryWalk,
+      null,
+      { timeout: 1200 },
+    );
+    await originTab.close();
+    await previewTab.close();
+    await page.bringToFront();
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${id}/popup.html`);
     const paletteButton = popup.getByRole("button", {
@@ -147,6 +200,13 @@ const { performance } = require("node:perf_hooks");
     console.log(
       `Authorized palette launch: ${Math.round(performance.now() - launchStarted)} ms`,
     );
+    await page.waitForFunction(
+      () => !!document.getElementById("browser-mods-launcher"),
+    );
+    await page
+      .locator("#browser-mods-launcher")
+      .evaluate((host) => host.remove());
+    assert.equal((await launch()).ok, true);
     await page.waitForFunction(
       () => !!document.getElementById("browser-mods-launcher"),
     );

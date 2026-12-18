@@ -5,7 +5,7 @@ import { createTabOperations } from "./operations";
 export function createTabs(
   chrome: Pick<
     BrowserPort,
-    "tabs" | "windows" | "tabGroups" | "storage" | "runtime"
+    "tabs" | "windows" | "tabGroups" | "storage" | "runtime" | "scripting"
   >,
   confirmed?: (count: number, incognito: boolean) => void,
   customNewTab = false,
