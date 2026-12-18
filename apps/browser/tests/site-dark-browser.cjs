@@ -253,6 +253,10 @@ const amazon =
             : document.documentElement.hasAttribute("data-darkreader-mode"),
         night,
       );
+      if (!night) {
+        // Wait for verified rendering to refresh recency before navigating.
+        await page.waitForTimeout(500);
+      }
       assert.equal(
         await page.evaluate(() =>
           document.documentElement.hasAttribute("data-darkreader-mode"),
@@ -328,6 +332,100 @@ const amazon =
       .getByRole("button", { name: "Reset dark mode for test998.example" })
       .waitFor();
     await options.close();
+    // Check the rendered output. An engine marker alone can hide a failed theme.
+    await worker.evaluate(() =>
+      chrome.storage.local.set({
+        "mods.autoDark.appearance.v1": { notice: true },
+      }),
+    );
+    await page.route("https://*.fixture.test/**", (route) => {
+      const host = new URL(route.request().url()).hostname;
+      const locked = host.startsWith("locked");
+      const late = host.startsWith("late");
+      return route.fulfill({
+        contentType: "text/html",
+        body:
+          (host.startsWith("blocked")
+            ? '<!doctype html><html style="filter:none!important"><head>'
+            : "<!doctype html><head>") +
+          (locked ? '<meta name="darkreader-lock">' : "") +
+          "<style>html,body{min-height:100vh;margin:0;background:white;color:black}</style></head><body>Article" +
+          (late
+            ? '<div id="cover" style="position:fixed;inset:0;background:#111"></div><script>setTimeout(()=>document.querySelector("#cover").remove(),350)</script>'
+            : '<div style="position:fixed;inset:0;background:white!important;color:black!important">Panel</div>'),
+      });
+    });
+    const popup = await ctx.newPage();
+    await popup.goto(new URL("popup.html", worker.url()).href);
+    await page.bringToFront();
+    const toggle = async () => {
+      assert.deepEqual(
+        await popup.evaluate(() =>
+          chrome.runtime.sendMessage({
+            target: "background",
+            type: "run-command",
+            command: "toggle-site-dark",
+          }),
+        ),
+        { ok: true },
+      );
+    };
+    const inversion = (enabled) =>
+      page.waitForFunction(
+        (expected) =>
+          getComputedStyle(document.documentElement).filter.includes(
+            "invert(1)",
+          ) === expected,
+        enabled,
+      );
+    for (const host of ["locked", "panel"]) {
+      await page.goto("https://" + host + ".fixture.test/");
+      await page
+        .locator('[data-browser-mods-notice="Dark mode applied"]')
+        .waitFor();
+      await inversion(true);
+      await toggle();
+      await inversion(false);
+      await toggle();
+      await inversion(true);
+      await page.reload();
+      await inversion(true);
+    }
+    await page.goto("https://late.fixture.test/");
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.body).backgroundColor === "rgb(24, 26, 27)",
+    );
+    await page
+      .locator('[data-browser-mods-notice="Dark mode applied"]')
+      .waitFor();
+    await page.goto("https://blocked.fixture.test/");
+    await page.waitForTimeout(900);
+    await inversion(false);
+    assert.equal(await page.locator("[data-browser-mods-notice]").count(), 0);
+    for (const key of ["mods.autoDark.learned", "mods.autoDark.notified"]) {
+      assert.equal(
+        await worker.evaluate(
+          async (key) =>
+            (await chrome.storage.local.get(key))[key]?.includes(
+              "blocked.fixture.test",
+            ) ?? false,
+          key,
+        ),
+        false,
+      );
+    }
+    await toggle();
+    assert.equal(
+      await worker.evaluate(async () =>
+        (await chrome.storage.local.get("mods.autoDark.forced"))[
+          "mods.autoDark.forced"
+        ].includes("blocked.fixture.test"),
+      ),
+      true,
+    );
+    await popup.close();
+
     console.log(
       "PASS Amazon and Gmail site styles, dynamic rows, focus, images, palette changes, exclusions and general fallback",
     );

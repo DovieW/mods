@@ -27,7 +27,7 @@ function render(t: Theme, signal: AbortSignal) {
   sheet.className = "darkreader";
   sheet.textContent = `@media screen {
       html {background:white!important;filter:${filterValue(t)}!important}
-      ${t.mode === 1 ? "img, video, canvas, iframe, picture > source, svg image {filter:invert(1) hue-rotate(180deg)!important}" : ""}
+      ${t.mode === 1 ? "img, video, canvas, iframe, picture > source, svg image, [data-browser-mods-notice] {filter:invert(1) hue-rotate(180deg)!important}" : ""}
       ${t.useFont && t.fontFamily ? "body,body * {font-family:" + JSON.stringify(t.fontFamily) + "!important}" : ""}
       ${t.textStroke ? "body {-webkit-text-stroke-width:" + String(t.textStroke) + "px}" : ""}
     }`;

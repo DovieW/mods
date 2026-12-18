@@ -1,8 +1,12 @@
 // Serialized by chrome.scripting. Keep the sampling entirely within the page.
-export function inspectPageBrightness(mixedLayout = false) {
+export function inspectPageBrightness(
+  mixedLayout = false,
+  checkingResult = false,
+) {
   if (
-    document.documentElement.hasAttribute("data-darkreader-mode") ||
-    document.querySelector('style.darkreader, meta[name="darkreader"]')
+    !checkingResult &&
+    (document.documentElement.hasAttribute("data-darkreader-mode") ||
+      document.querySelector('style.darkreader, meta[name="darkreader"]'))
   )
     return "filtered" as const;
 
