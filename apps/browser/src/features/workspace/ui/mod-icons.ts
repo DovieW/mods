@@ -4,6 +4,9 @@ import type { PopupTool } from "../domain/popup-tools";
 
 export const commandIcons: Readonly<Record<CommandId, ModIconName>> = {
   "repair-site-style": "dark-mode",
+  "chat-history-1": "chatgpt-history",
+  "chat-history-2": "chatgpt-history",
+  "chat-history-3": "chatgpt-history",
   "open-assistant": "ai-assistant",
   "toggle-side-panel": "ai-assistant",
   "open-palette": "command-palette",

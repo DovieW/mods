@@ -7,6 +7,9 @@ export const commands = {
     shortcutGroup: "MODS",
     description: "Repair dark mode with AI",
   },
+  "chat-history-1": { shortcutGroup: "MODS", description: "AI Chat History 1" },
+  "chat-history-2": { shortcutGroup: "MODS", description: "AI Chat History 2" },
+  "chat-history-3": { shortcutGroup: "MODS", description: "AI Chat History 3" },
   "open-assistant": {
     shortcutGroup: "MODS",
     description: "Toggle AI Assistant side panel",

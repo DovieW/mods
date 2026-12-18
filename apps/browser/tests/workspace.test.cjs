@@ -185,12 +185,16 @@ test("library routes and search cover all pages and individual controls", () => 
     c.optionsSections.slice(0, 7).flatMap(([, pages]) => pages).length,
     33,
   );
-  assert.equal(c.settingsPages.length, 46);
+  assert.equal(c.settingsPages.length, 47);
   assert.equal(
     c.optionsRoute(c.optionsHash("Sites & rules")).page,
     "Sites & pages",
   );
   assert.ok(!c.optionsSections.flatMap(([, pages]) => pages).includes("Rules"));
+  assert.equal(
+    c.optionsRoute(c.optionsHash("ChatGPT History")).page,
+    "AI Chat History",
+  );
   assert.equal(c.optionsRoute("").page, "All mods");
   for (const name of [
     "Favorites",

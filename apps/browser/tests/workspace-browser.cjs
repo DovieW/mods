@@ -183,7 +183,10 @@ const { execFileSync } = require("node:child_process");
       await browsePage(name);
       const links = main.locator(".library-row a");
       await links.first().waitFor();
-      assert.equal(await links.count(), name === "All mods" ? 33 : 6);
+      assert.equal(
+        await links.count(),
+        name === "All mods" ? 33 : name === "Maintenance" ? 7 : 6,
+      );
       destinations.push(
         ...(await links.evaluateAll((links) =>
           links.map((link) => ({
@@ -202,7 +205,7 @@ const { execFileSync } = require("node:child_process");
     assert.ok(playback?.icon);
     assert.notEqual(playback.icon, mediaDestination?.icon);
     const destinationIcons = destinations.map(({ icon }) => icon);
-    assert.equal(destinationIcons.length, 45);
+    assert.equal(destinationIcons.length, 46);
     assert.equal(new Set(destinationIcons).size, destinationIcons.length);
     assert.ok(
       destinationIcons.every((url) => /^\/mod-icons\/[a-z-]+\.svg$/.test(url)),

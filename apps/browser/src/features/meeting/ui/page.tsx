@@ -51,12 +51,14 @@ const labels = {
 };
 type Config = Awaited<ReturnType<typeof defaults>>;
 export function MeetingPage({
+  visible = true,
   panel,
   onAsk,
   initialId,
   initialAt,
 }: {
   panel: boolean;
+  visible?: boolean;
   onAsk?: Ask;
   initialId?: string | undefined;
   initialAt?: number | undefined;
@@ -75,6 +77,9 @@ export function MeetingPage({
   const [item, setItem] = useState<MeetingRecord>();
   const [parts, setParts] = useState<Passage[]>([]);
   const last = useRef(0);
+  const showing = useRef(visible);
+  showing.current = visible;
+  const resume = useRef<(() => void) | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function failed(e: unknown) {
     setError(e instanceof Error ? e.message : "Meeting action failed.");
@@ -112,28 +117,30 @@ export function MeetingPage({
           setSelected("");
           setHistory([]);
           showLibrary(false);
-          void meetingAction("view").catch(failed);
+          if (visible) void meetingAction("view").catch(failed);
         })
         .catch(failed);
     });
-    const unwatch = watchMeeting(() => {
-      void refresh().catch(failed);
-    });
+    const unwatch = visible
+      ? watchMeeting(() => {
+          void refresh().catch(failed);
+        })
+      : undefined;
     void (async () => {
-      await meetingAction("view");
+      if (visible) await meetingAction("view");
       const [prefs, issue] = await Promise.all([defaults(), meetingIssue()]);
       if (!aliveNow()) return;
       setConfig(prefs);
       if (issue) setError(issue);
-      await refresh();
+      if (visible) await refresh();
     })().catch(failed);
     return () => {
       active = false;
       watch();
-      unwatch();
+      unwatch?.();
       clearTimeout(timer.current);
     };
-  }, []);
+  }, [visible]);
   const profile = config?.profile ?? "";
   const current = state?.profile === profile ? state : undefined;
   const active = current && current.phase !== "complete" ? current : undefined;
@@ -171,6 +178,13 @@ export function MeetingPage({
       setItem(next);
     }
     function refresh(change?: string) {
+      // A hidden, warmed view can hear many capture/transcript updates.
+      // Coalesce them into one read on return without unmounting the editor.
+      if (!showing.current) {
+        if (change === "reset:" + id) reset = true;
+        resume.current = refresh;
+        return;
+      }
       void load(change).catch((e: unknown) => {
         if (alive) {
           failed(e);
@@ -183,9 +197,17 @@ export function MeetingPage({
     refresh();
     return () => {
       alive = false;
+      resume.current = undefined;
       off();
     };
   }, [id, profile]);
+  useEffect(() => {
+    if (visible && resume.current) {
+      const refresh = resume.current;
+      resume.current = undefined;
+      refresh();
+    }
+  }, [visible]);
   const ask: Ask =
     onAsk ??
     ((link, prompt) => {
@@ -301,6 +323,7 @@ export function MeetingPage({
         )}
       {config && active && (
         <CaptureControls
+          visible={visible}
           panel={panel}
           state={active}
           config={config}
@@ -312,6 +335,7 @@ export function MeetingPage({
         <div className="split">
           {(!state || state.phase === "complete") && (
             <Setup
+              visible={visible}
               key={profile}
               started={() => {
                 open();

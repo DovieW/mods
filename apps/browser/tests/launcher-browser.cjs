@@ -347,9 +347,16 @@ const { performance } = require("node:perf_hooks");
       await page.waitForTimeout(700);
       assert.equal(
         await worker.evaluate(
+          // Chrome also reports the mounted child views as panel contexts.
+          // Count the top-level sidebar document, including a selected view.
           async () =>
-            (await chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] }))
-              .length,
+            (
+              await chrome.runtime.getContexts({ contextTypes: ["SIDE_PANEL"] })
+            ).filter(
+              (c) =>
+                c.documentUrl?.split("?")[0] ===
+                chrome.runtime.getURL("assistant.html"),
+            ).length,
         ),
         count,
       );

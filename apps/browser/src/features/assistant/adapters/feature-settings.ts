@@ -157,7 +157,12 @@ export const featureSettings: Partial<
     const { settings, grants } = await loadHighlight();
     return { enabled: settings.enabled, siteGrantCount: grants.length };
   },
-  "ChatGPT History": () => Promise.resolve({ localOnly: true }),
+  "AI Chat History": async () =>
+    (await import("../../chatgpt-history/public")).historySummary(),
+  "Browser Sync": async () => ({
+    bytesUsed: await chrome.storage.sync.getBytesInUse(null),
+    capacity: chrome.storage.sync.QUOTA_BYTES,
+  }),
   "ChatGPT tabs": () => activityOptions.read(),
   "Middle-click search": async () => {
     const { enabled } = await readSearchSettings();

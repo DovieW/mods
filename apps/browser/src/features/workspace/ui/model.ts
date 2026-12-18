@@ -13,6 +13,7 @@ export type Result = {
   setting?: string;
   searchEntry?: (typeof import("../domain/settings-catalog").settings)[number];
   run: (placement?: BookmarkPlacement) => Promise<unknown>;
+  newWindow?: () => Promise<unknown>;
   stay?: boolean;
 };
 
@@ -31,6 +32,7 @@ export {
   optionsHash,
   optionsRoute,
   isSettingsPage,
+  currentSettingsName,
   settings,
   searchSettings,
   settingsPage,

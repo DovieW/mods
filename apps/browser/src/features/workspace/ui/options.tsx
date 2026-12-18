@@ -63,6 +63,7 @@ import {
   optionsRoute,
   optionsHash,
   isSettingsPage,
+  currentSettingsName,
   searchSettings,
   settingsPage,
   type SettingsPage,
@@ -165,13 +166,14 @@ export function Options({
   const searchInput = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLElement>(null);
   const [muting, setMuting] = useState(false);
-  const favorites = prefs.favorites.filter(isSettingsPage);
+  const pageNames = [...new Set(prefs.favorites.map(currentSettingsName))];
+  const favorites = pageNames.filter(isSettingsPage);
   function toggleFavorite(child: SettingsPage) {
     void save(
       "favorites",
       favorites.includes(child)
-        ? prefs.favorites.filter((v) => v !== child)
-        : [...prefs.favorites, child],
+        ? pageNames.filter((v) => v !== child)
+        : [...pageNames, child],
     ).catch(fail);
   }
   const [sourceTab, setSourceTab] = useState<OptionsSourceTab>();

@@ -124,6 +124,9 @@ const SelectionHighlightSettings = lazy(async () => {
     await import("../../selection-highlight/public-options");
   return { default: SelectionHighlightSettings };
 });
+const BrowserSync = lazy(async () => ({
+  default: (await import("../../browser-sync/public-options")).BrowserSync,
+}));
 const HistorySettings = lazy(async () => ({
   default: (await import("../../chatgpt-history/public-options"))
     .HistorySettings,
@@ -261,7 +264,8 @@ const panels: Partial<
       </>
     ),
   "Selection highlighting": () => <SelectionHighlightSettings />,
-  "ChatGPT History": () => <HistorySettings />,
+  "Browser Sync": () => <BrowserSync />,
+  "AI Chat History": () => <HistorySettings />,
   "ChatGPT tabs": () => <ChatgptActivitySettings />,
   "Desktop Mods": ({ popupItems, addItems }) => (
     <DesktopConnection popupItems={popupItems} addItems={addItems} />

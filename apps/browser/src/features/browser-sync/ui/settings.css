@@ -1,0 +1,78 @@
+.browser-sync {
+  max-width: 770px;
+  font-variant-numeric: tabular-nums;
+}
+.browser-sync header,
+.browser-sync button,
+.sync-total div,
+.sync-items > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.browser-sync header h3 {
+  margin-right: auto;
+}
+.browser-sync progress {
+  width: 100%;
+  display: block;
+  accent-color: #61abfc;
+  height: 12px;
+}
+.sync-total {
+  background: var(--workspace-panel);
+  border: 1px solid var(--workspace-border);
+  border-radius: 10px;
+  padding: 14px 17px;
+  margin-top: 12px;
+}
+.sync-total strong {
+  font-size: 20px;
+}
+.sync-total span {
+  margin-left: auto;
+  color: #abc2da;
+}
+.sync-total progress {
+  margin: 10px 0;
+  height: 16px;
+}
+.browser-sync .sync-alert {
+  color: #edc45e;
+}
+.sync-feature {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1.25fr 70px 1fr 130px;
+  gap: 10px;
+}
+.sync-feature,
+.sync-items > div {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--workspace-border);
+}
+.sync-items {
+  max-height: 340px;
+  overflow-y: auto;
+}
+.sync-items > div {
+  justify-content: space-between;
+}
+.sync-feature span:last-child,
+.sync-items span:last-child {
+  text-align: right;
+}
+.browser-sync small {
+  color: #a5b3c6;
+  display: block;
+}
+@media (max-width: 810px) {
+  .sync-feature {
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+  }
+  .sync-feature small {
+    text-align: right;
+  }
+}

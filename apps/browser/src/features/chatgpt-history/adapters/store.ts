@@ -7,11 +7,75 @@ import {
   writeProfileTarget,
   readEditingProfile,
 } from "../../../platform/storage/settings-profiles";
-import { CHATGPT_ORIGINS } from "../../../contracts/chatgpt-screenshot";
+import { patterns, providers, type Site } from "../domain/providers";
+import { readProfileState } from "../../../core/settings-profiles/model";
+import { defaults, shortcuts, type Shortcut } from "../domain/views";
 import type { Entry } from "../domain/library";
-export const access = { origins: CHATGPT_ORIGINS };
-export const activeKey = "mods.chatHistory.collector";
-export const pref = "mods.chatHistory.enabled.";
+export const access = { origins: patterns(providers) };
+export const optionsKey = "mods.chatHistory.options.";
+export const healthKey = "mods.chatHistory.health.";
+export const searchKey = "mods.chatHistory.searches.";
+export const syncStatusKey = "mods.chatHistory.status.";
+export type Preferences = {
+  sites: Site[];
+  remember: boolean;
+  key: boolean;
+  sync: boolean;
+  shortcuts: Shortcut[];
+};
+export async function options(id: string): Promise<Preferences> {
+  const data = await chrome.storage.local.get([pref + id, optionsKey + id]);
+  const raw = data[optionsKey + id] as Partial<Preferences> | undefined;
+  const sites = Array.isArray(raw?.sites)
+    ? providers.filter((s) => raw.sites?.includes(s))
+    : data[pref + id] === true
+      ? ["chatgpt" as const]
+      : [];
+  return {
+    sites,
+    remember: raw?.remember !== false,
+    key: raw?.key !== false,
+    sync: raw?.sync === true,
+    shortcuts: defaults.map((fallback, i) => {
+      const action = raw?.shortcuts?.[i];
+      return action && Object.hasOwn(shortcuts, action) ? action : fallback;
+    }),
+  };
+}
+export async function prefs(
+  id: string,
+  change: (current: Preferences) => Partial<Preferences>,
+) {
+  await navigator.locks.request(optionsKey + id, async () => {
+    const old = await options(id);
+    const next = { ...old, ...change(old) };
+    await chrome.storage.local.set({
+      [optionsKey + id]: next,
+      [pref + id]: next.sites.includes("chatgpt"),
+    });
+  });
+}
+export async function sharedId(id: string) {
+  const state = readProfileState(
+    (await chrome.storage.local.get(profileStateKey))[profileStateKey],
+  );
+  const p =
+    id === personalId
+      ? state?.profiles[0]
+      : state?.profiles.find((p) => p.id === id);
+  return p?.shared ? p.id : undefined;
+}
+export const granted = (site: Site) =>
+  chrome.permissions.contains({ origins: patterns([site]) });
+export type Health = Partial<Record<Site, { at: number; count: number }>>;
+export async function health(id: string): Promise<Health> {
+  return (
+    ((await chrome.storage.local.get(healthKey + id))[healthKey + id] as
+      Health | undefined) ?? {}
+  );
+}
+
+const pref = "mods.chatHistory.enabled.";
 export const revision = "mods.chatHistory.revision.";
 export { profileStateKey };
 export async function profile(edit = false) {
@@ -19,10 +83,6 @@ export async function profile(edit = false) {
     (edit ? (await readEditingProfile())?.id : await writeProfileTarget()) ??
     personalId;
   return target === (await legacySettingsProfileId()) ? personalId : target;
-}
-export async function enabled(id: string) {
-  const key = pref + id;
-  return (await chrome.storage.local.get(key))[key] === true;
 }
 function database(id: string) {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -37,12 +97,14 @@ function database(id: string) {
     };
   });
 }
-export async function list(id: string) {
+export async function list(id: string, includeHidden = false) {
   const db = await database(id);
   return new Promise<Entry[]>((resolve, reject) => {
     const request = db.transaction("links").objectStore("links").getAll();
     request.onsuccess = () => {
-      resolve((request.result as Entry[]).filter((e) => !e.hidden));
+      resolve(
+        (request.result as Entry[]).filter((e) => includeHidden || !e.hidden),
+      );
     };
     request.onerror = () => {
       reject(request.error ?? Error("History access failed."));
@@ -75,5 +137,5 @@ export async function update(id: string, updates: Update[], clear = false) {
     }
     db.close();
   });
-  await chrome.storage.local.set({ [revision + id]: Date.now() });
+  await chrome.storage.local.set({ [revision + id]: crypto.randomUUID() });
 }

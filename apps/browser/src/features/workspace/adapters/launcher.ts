@@ -3,11 +3,20 @@ import type { BrowserPort } from "../../../platform/chrome/browser";
 import { readPreferences } from "./preferences";
 export async function tryCenteredPalette(
   api: BrowserPort,
-  scope?: BookmarkScope,
+  scope?: BookmarkScope | "chatgpt",
+  owner?: number,
 ) {
-  if ((await readPreferences()).placement !== "centered") return false;
+  if (scope !== "chatgpt" && (await readPreferences()).placement !== "centered")
+    return false;
   const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab || !/^https?:/.test(tab.url) || tab.pendingUrl) return false;
+  if (
+    scope === "chatgpt" &&
+    (tab.id !== owner ||
+      tab.incognito ||
+      new URL(tab.url).origin !== "https://chatgpt.com")
+  )
+    return false;
   const key = `mods.launcher.${tab.id}`;
   const token = crypto.randomUUID();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -151,6 +160,19 @@ function showLauncher(
       if (event.target === dialog) close();
     });
     channel.port1.onmessage = (event) => {
+      if (
+        event.data === "chatgpt-search" &&
+        new URL(url).searchParams.get("scope") === "chatgpt" &&
+        location.origin === "https://chatgpt.com"
+      ) {
+        close();
+        const action: unknown = Reflect.get(
+          globalThis,
+          Symbol.for("mods.history.native"),
+        );
+        if (typeof action === "function") (action as () => void)();
+        return;
+      }
       if (event.data === "close") close();
       if (event.data !== "connected" || dialog.open) return;
       try {

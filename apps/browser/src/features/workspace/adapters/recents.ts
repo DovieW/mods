@@ -5,6 +5,7 @@ import {
 import { profileStateKey } from "../../../core/settings-profiles/model";
 import {
   isSettingsPage,
+  currentSettingsName,
   optionsRoute,
   type SettingsPage,
 } from "../domain/settings-catalog";
@@ -38,7 +39,7 @@ const owners: Partial<Record<SettingsPage, RegExp>> = {
   "B&H search": /^mods\.bhSearch/,
   "WebMCP inspector": /^mods\.(webmcp\.muted|pageObserver\.webmcp)/,
   "Selection highlighting": /^mods\.selectionHighlight/,
-  "ChatGPT History": /^mods\.chatHistory\.enabled/,
+  "AI Chat History": /^mods\.chatHistory\.(enabled|options)/,
   "ChatGPT tabs": /^mods\.chatgptActivity/,
   "Middle-click search": /^mods\.middleClickSearch/,
   "Unicode domain warning": /^mods\.domainWarning/,
@@ -58,11 +59,14 @@ export function watchConfigured(update: (pages: SettingsPage[]) => void) {
     try {
       const stored: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
       if (Array.isArray(stored))
-        return (stored as unknown[])
-          .filter(
-            (page): page is SettingsPage =>
-              typeof page === "string" && isSettingsPage(page),
-          )
+        return [
+          ...new Set(
+            (stored as unknown[])
+              .filter((v): v is string => typeof v === "string")
+              .map(currentSettingsName),
+          ),
+        ]
+          .filter(isSettingsPage)
           .slice(0, 12);
     } catch {
       /* Storage can be blocked. */

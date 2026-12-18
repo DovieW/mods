@@ -615,18 +615,38 @@ const settingsCatalog = {
     ],
     keywords: "mark occurrences selected text highlight matches",
   },
-  "ChatGPT History": {
+  "AI Chat History": {
     icon: "chatgpt-history",
     section: "AI & chat",
     search: [
       [
         "chat-history",
-        "Search ChatGPT History",
-        "conversation projects local folders pins import",
+        "Search AI Chat History",
+        "ChatGPT history Claude Gemini Grok conversations projects collection health",
+      ],
+      [
+        "history-search",
+        "ChatGPT Ctrl+K and history navigation",
+        "keyboard filtering restore scroll",
+      ],
+      [
+        "history-shortcuts",
+        "AI Chat History shortcuts",
+        "assign three actions keys",
+      ],
+      [
+        "history-sync",
+        "Sync organization",
+        "pins folders archive titles saved searches notes",
+      ],
+      [
+        "history-backup",
+        "Import and backup chat links",
+        "Chrome history JSON restore",
       ],
     ],
     keywords:
-      "chatgpt library titles project conversation pinned folder search",
+      "chatgpt history claude gemini grok library titles project conversation pinned folder search",
   },
   "ChatGPT tabs": {
     icon: "chatgpt-tabs",
@@ -884,6 +904,18 @@ const settingsCatalog = {
     ],
     keywords: "openai api credentials models reasoning effort service tier",
   },
+  "Browser Sync": {
+    icon: "browser-sync",
+    section: "Maintenance",
+    search: [
+      [
+        "browser-sync",
+        "Chrome Sync storage and quotas",
+        "capacity usage breakdown largest items bytes space troubleshooting",
+      ],
+    ],
+    keywords: "sync storage limits quota profiles space",
+  },
   Profiles: {
     icon: "profiles",
     section: "Maintenance",
@@ -945,6 +977,9 @@ export type SettingsPage = keyof typeof settingsCatalog;
 export const settingsPages = Object.keys(settingsCatalog) as SettingsPage[];
 export const defaultOptionsPage = "All mods";
 
+export function currentSettingsName(page: string) {
+  return page === "ChatGPT History" ? "AI Chat History" : page;
+}
 export function isSettingsPage(page: string): page is SettingsPage {
   return Object.hasOwn(settingsCatalog, page);
 }
@@ -1048,6 +1083,7 @@ export function optionsRoute(hash: string): {
   } catch {
     return { page: defaultOptionsPage, control };
   }
+  target = currentSettingsName(target);
   if (target === "Sites & rules") target = "Sites & pages";
   if (target === "Desktop Mods" && control === "home-dictation")
     target = "Remote Send";
@@ -1142,8 +1178,8 @@ export const settingsHelp = {
     "Move the active tab to a browser window on an adjacent virtual desktop. Requires the desktop helper and a matching destination window.",
   "Selection highlighting":
     "Highlight occurrences of selected text on allowed websites. The feature can be turned off or scoped by site.",
-  "ChatGPT History":
-    "Find chats and projects by title. Organize local links with pins and folders.",
+  "AI Chat History":
+    "Find ChatGPT, Claude, Gemini and Grok conversations by title, project, folder or note.",
   "ChatGPT tabs":
     "Shows a responding indicator for ChatGPT conversations and clears it when generation ends or the observer is disabled.",
   "Middle-click search":
@@ -1175,6 +1211,8 @@ export const settingsHelp = {
     "Search installed extensions and manage presets and profiles. The manager provides undo for supported operations.",
   "Extension ZIP export":
     "Export an installed extension as an archive or from a supported store source. Use the export screen to review available formats.",
+  "Browser Sync":
+    "Inspect Chrome Sync storage use, largest entries and remaining space for Browser Mods.",
   Profiles:
     "Rules and eligible preferences are profile-scoped. This browser chooses enabled profiles and an optional override. Profiles are device-only until shared.",
   Backups:

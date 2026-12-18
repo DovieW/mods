@@ -98,18 +98,35 @@ const starters = [
 type Store = Awaited<ReturnType<typeof chatStore>>;
 
 function Assistant({
+  visible,
   meeting,
   onJump,
   windowId,
   draft,
   setDraft,
 }: {
+  visible: boolean;
   meeting?: MeetingLink | undefined;
   onJump?: ((at: number) => void) | undefined;
   windowId: number;
   draft: string;
   setDraft: (value: string) => void;
 }) {
+  const showing = useRef(visible);
+  showing.current = visible;
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void activeTab(windowId).then(
+      (tab) => {
+        if (active) setTab(tab);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [visible, windowId]);
   const [profile, setProfile] = useState<AiProviderProfile>();
   const [store, setStore] = useState<Store>();
   const [mode, setMode] = useState<ScopeMode>("tab");
@@ -212,6 +229,7 @@ function Assistant({
       }
     }
     async function updateTab() {
+      if (!showing.current) return;
       const active = await activeTab(windowId);
       if (mounted) setTab(active);
     }
@@ -237,7 +255,6 @@ function Assistant({
       revoke,
     );
     addEventListener("pagehide", stop);
-    void updateTab();
     void refresh();
     return () => {
       mounted = false;
@@ -267,7 +284,7 @@ function Assistant({
   useEffect(() => {
     let live = true;
     setPriorTab(undefined);
-    if (mode === "all" && !currentSiteGrant) {
+    if (visible && mode === "all" && !currentSiteGrant) {
       void previousWebTab(windowId, tab?.id).then(
         (prior) => {
           if (live) setPriorTab(prior);
@@ -278,7 +295,7 @@ function Assistant({
     return () => {
       live = false;
     };
-  }, [mode, windowId, tab?.id, tab?.url, Boolean(currentSiteGrant)]);
+  }, [visible, mode, windowId, tab?.id, tab?.url, Boolean(currentSiteGrant)]);
   const fallback = currentSiteGrant ?? siteGrant(priorTab?.url);
   function problem(reason: unknown) {
     return reason instanceof Error
@@ -1123,7 +1140,44 @@ function Assistant({
   );
 }
 
+function PanelFrame({
+  visible,
+  src,
+  title,
+}: {
+  visible: boolean;
+  src: string;
+  title: string;
+}) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  function notify() {
+    ref.current?.contentWindow?.postMessage(
+      visible ? "mods.panel.show" : "mods.panel.pause",
+      location.origin,
+    );
+  }
+  useEffect(notify, [visible]);
+  return (
+    <iframe
+      hidden={!visible}
+      ref={ref}
+      className="mods-side-view"
+      src={src}
+      title={title}
+      onLoad={notify}
+    />
+  );
+}
 function Sidebar({ windowId }: { windowId: number }) {
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setWarm(true);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const initial = new URLSearchParams(location.search).get("view");
   const [view, setView] = useState(
     initial === "webmcp" || initial === "meeting" || initial === "history"
@@ -1291,51 +1345,61 @@ function Sidebar({ windowId }: { windowId: number }) {
           </button>
         </div>
       )}
-      {view === "assistant" ? (
-        !assistantProfile ? (
-          <p role="status">Opening Assistant…</p>
-        ) : method === "codex" ? (
-          <CodexPanel
-            draft={draft}
-            setDraft={setDraft}
-            key={draftKey}
-            meeting={binding}
-            onJump={onJump}
-            profile={assistantProfile}
-            windowId={windowId}
-          />
-        ) : (
-          <Assistant
-            key={draftKey}
-            meeting={binding}
-            onJump={onJump}
-            windowId={windowId}
-            draft={draft}
-            setDraft={setDraft}
-          />
-        )
-      ) : view === "history" ? (
-        <iframe
-          className="mods-side-view"
+      {(warm || view === "assistant") && (
+        <div className="mods-mounted" hidden={view !== "assistant"}>
+          {!assistantProfile ? (
+            <p role="status">Opening Assistant…</p>
+          ) : method === "codex" ? (
+            <CodexPanel
+              visible={view === "assistant"}
+              draft={draft}
+              setDraft={setDraft}
+              key={draftKey}
+              meeting={binding}
+              onJump={onJump}
+              profile={assistantProfile}
+              windowId={windowId}
+            />
+          ) : (
+            <Assistant
+              visible={view === "assistant"}
+              key={draftKey}
+              meeting={binding}
+              onJump={onJump}
+              windowId={windowId}
+              draft={draft}
+              setDraft={setDraft}
+            />
+          )}
+        </div>
+      )}
+      {(warm || view === "history") && (
+        <PanelFrame
+          visible={view === "history"}
           src="chatgpt-history.html?panel"
-          title="ChatGPT History"
+          title="AI Chat History"
         />
-      ) : view === "webmcp" ? (
-        <iframe
-          className="mods-side-view"
+      )}
+      {(warm || view === "webmcp") && (
+        <PanelFrame
+          visible={view === "webmcp"}
           src="webmcp-panel.html"
           title="WebMCP tools"
         />
-      ) : (
-        <Suspense fallback={<p>Opening Meetings…</p>}>
-          <MeetingPage
-            key={jump?.id ?? "current"}
-            panel
-            onAsk={attach}
-            initialId={jump?.id}
-            initialAt={jump?.at}
-          />
-        </Suspense>
+      )}
+      {(warm || view === "meeting") && (
+        <div className="mods-mounted" hidden={view !== "meeting"}>
+          <Suspense fallback={<p>Opening Meetings…</p>}>
+            <MeetingPage
+              visible={view === "meeting"}
+              key={jump?.id ?? "current"}
+              panel
+              onAsk={attach}
+              initialId={jump?.id}
+              initialAt={jump?.at}
+            />
+          </Suspense>
+        </div>
       )}
     </>
   );

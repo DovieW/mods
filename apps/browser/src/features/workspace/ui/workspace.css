@@ -2494,3 +2494,30 @@ button.bookmark-more:is(:hover, [aria-expanded="true"]) {
   padding-inline: 5px;
   scroll-padding-block: 8px;
 }
+.chat-quick-filters {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 12px 4px;
+}
+.chat-quick-filters button {
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.chat-quick-filters button[aria-pressed="true"] {
+  background: #162d47;
+  color: #91caff;
+  border-color: #325e89;
+}
+.chat-quick-filters .native-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #10251f;
+  border-color: #295242;
+  color: #7ee2c2;
+  margin-left: auto;
+}

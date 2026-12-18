@@ -1,3 +1,4 @@
+import { historyCommand } from "../features/chatgpt-history/public";
 import {
   isAssistantPanel,
   openStyleRepair,
@@ -210,7 +211,17 @@ export function createWorker(
     };
   }
 
+  const historyShortcut =
+    (key: string): CommandHandler =>
+    ({ window, active }) => {
+      if (window.incognito) throw commandError("invalid_target");
+      return historyCommand(key, window.id, active);
+    };
   const handlers: Record<CommandId, CommandHandler> = {
+    "chat-history-1": historyShortcut("chat-history-1"),
+    "chat-history-2": historyShortcut("chat-history-2"),
+    "chat-history-3": historyShortcut("chat-history-3"),
+
     "toggle-side-panel": ({ window }) => {
       if (window.incognito) throw commandError("invalid_target");
       return toggleModsSidebar(chrome, { windowId: window.id });
@@ -515,6 +526,13 @@ export function createWorker(
     });
     scope.listen(chrome.commands.onCommand, (browserId, tab) => {
       const command = internalCommandId(browserId);
+      if (command.startsWith("chat-history-") && tab) {
+        if (!tab.incognito)
+          void historyCommand(command, tab.windowId, tab).catch(
+            (error: unknown) => reportError(command, error).catch(() => {}),
+          );
+        return;
+      }
       if (command === "repair-site-style" && tab) {
         if (!tab.incognito)
           void openStyleRepair({ windowId: tab.windowId }).catch(

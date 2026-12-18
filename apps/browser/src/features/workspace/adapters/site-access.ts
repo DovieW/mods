@@ -22,7 +22,7 @@ const features = [
   ["Remote Send", homeSiteRequirements],
   ["ChatGPT Activity", activitySiteRequirements],
   [
-    "ChatGPT History",
+    "AI Chat History",
     async () =>
       (await import("../../chatgpt-history/public-options")).historySites(),
   ],

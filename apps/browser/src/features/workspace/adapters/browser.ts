@@ -256,12 +256,22 @@ export function workspaceBrowser() {
           ),
         );
     },
-    async chatLinks(q: string) {
-      return (await import("../../chatgpt-history/public-options")).palette(q);
+    async chatLinks(
+      q: string,
+      group:
+        "all" | "pins" | "open" | "projects" | "chats" | "recent" | "archived",
+      chatgpt: boolean,
+    ) {
+      return (await import("../../chatgpt-history/public-options")).palette(
+        q,
+        group,
+        chatgpt,
+      );
     },
     async openChat(
       source: { id: number; url: string },
       item: { id: string; url: string },
+      where: "window" | "near" | "current" | "end" = "current",
     ) {
       const tab = await chrome.tabs.get(source.id);
       if (
@@ -271,7 +281,9 @@ export function workspaceBrowser() {
         tab.windowId !== (await chrome.windows.getCurrent()).id
       )
         throw Error("The source tab changed.");
-      await (await import("../../chatgpt-history/public-options")).open(item);
+      await (
+        await import("../../chatgpt-history/public-options")
+      ).open(item, where === "near" ? "adjacent" : where, source.id);
     },
     async currentTab() {
       const [t] = await chrome.tabs.query({

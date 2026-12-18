@@ -62,6 +62,13 @@ body,
     background: #151b23;
   }
 }
+.mods-mounted:not([hidden]) {
+  display: contents;
+}
+.mods-mounted[hidden],
+.mods-side-view[hidden] {
+  display: none;
+}
 .mods-side-view {
   flex: 1;
   width: 100%;

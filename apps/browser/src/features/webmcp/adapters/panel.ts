@@ -5,6 +5,7 @@ export function showWebmcpPanel() {
   const list = document.querySelector("#tools");
   if (!summary || !list) return;
   let revision = 0;
+  let visible = !window.frameElement?.hasAttribute("hidden");
 
   async function refresh() {
     const current = ++revision;
@@ -51,6 +52,7 @@ export function showWebmcpPanel() {
     }
   }
   function update() {
+    if (!visible) return;
     void refresh().catch(() => {
       if (summary) summary.textContent = "Could not read WebMCP tools.";
     });
@@ -64,12 +66,25 @@ export function showWebmcpPanel() {
   ) {
     if (tab.active && (changes.url || changes.status === "complete")) update();
   }
+  function visibility(e: MessageEvent<unknown>) {
+    if (e.source !== window.parent || e.origin !== location.origin) return;
+    if (e.data === "mods.panel.pause") {
+      visible = false;
+      revision++;
+    }
+    if (e.data === "mods.panel.show" && !visible) {
+      visible = true;
+      update();
+    }
+  }
+  window.addEventListener("message", visibility);
   chrome.tabs.onActivated.addListener(update);
   chrome.tabs.onUpdated.addListener(tabUpdated);
   document.querySelector("button")?.addEventListener("click", update);
   window.addEventListener(
     "pagehide",
     () => {
+      window.removeEventListener("message", visibility);
       chrome.tabs.onActivated.removeListener(update);
       chrome.tabs.onUpdated.removeListener(tabUpdated);
     },

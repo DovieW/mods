@@ -13,6 +13,7 @@ import { registerMiddleClickSearch } from "../features/middle-click-search/publi
 import { registerDomainWarning } from "../features/domain-warning/public";
 import { registerTabActions } from "../features/tabs/public";
 import {
+  tryCenteredPalette,
   readPreferences,
   watchPreferences,
 } from "../features/workspace/public";
@@ -80,7 +81,7 @@ export default defineBackground(() => {
   registerWebmcpPanel();
   registerSelectionHighlight();
   registerChatgptActivity();
-  registerChatHistory();
+  registerChatHistory((tab) => tryCenteredPalette(browser, "chatgpt", tab));
   registerWebsiteTime();
   registerTabActions(
     async () => !(await readPreferences()).disabled.includes("Tabs"),

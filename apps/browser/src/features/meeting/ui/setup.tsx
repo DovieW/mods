@@ -25,12 +25,14 @@ import { MeetingPreferencesPanel } from "./preferences";
 export type Run = (action: () => Promise<unknown>, success?: string) => void;
 type Config = Awaited<ReturnType<typeof defaults>>;
 function Mic({
+  visible,
   config,
   value,
   set,
   run,
 }: {
   config: Config;
+  visible: boolean;
   value: string;
   set: (v: string) => void;
   run: Run;
@@ -38,6 +40,7 @@ function Mic({
   const [devices, update] = useState<MediaDeviceInfo[]>([]);
   const [saved, save] = useState(config.mic);
   useEffect(() => {
+    if (!visible) return;
     let active = true;
     const refresh = () => {
       void microphoneOptions()
@@ -52,7 +55,7 @@ function Mic({
       active = false;
       navigator.mediaDevices.removeEventListener("devicechange", refresh);
     };
-  }, []);
+  }, [visible]);
   return (
     <div className="column">
       <label>
@@ -110,11 +113,13 @@ function Mic({
   );
 }
 function ServiceKey({
+  visible,
   model,
   profile,
   run,
   changed,
 }: {
+  visible: boolean;
   model: SpeechModel;
   profile: string;
   run: Run;
@@ -124,6 +129,7 @@ function ServiceKey({
   const [key, setKey] = useState("");
   const { provider } = speechModels[model];
   useEffect(() => {
+    if (!visible) return;
     let alive = true;
     void readSpeechKey(profile, model)
       .then((value) => {
@@ -133,7 +139,7 @@ function ServiceKey({
     return () => {
       alive = false;
     };
-  }, [model, profile]);
+  }, [visible, model, profile]);
   function save(value?: string) {
     run(
       async () => {
@@ -190,6 +196,7 @@ function ServiceKey({
   );
 }
 export function Setup({
+  visible,
   config,
   panel,
   run,
@@ -198,6 +205,7 @@ export function Setup({
 }: {
   config: Config;
   panel: boolean;
+  visible: boolean;
   run: Run;
   busy: boolean;
   started: () => void;
@@ -249,7 +257,15 @@ export function Setup({
           <option value="loopback">Desktop output · Desktop Mods</option>
         </select>
       </label>
-      {!loop && <Mic config={config} value={mic} set={setMic} run={run} />}
+      {!loop && (
+        <Mic
+          visible={visible}
+          config={config}
+          value={mic}
+          set={setMic}
+          run={run}
+        />
+      )}
       {!route && !loop && (
         <label>
           Transcribe with
@@ -281,6 +297,7 @@ export function Setup({
       )}
       {!route && model && service?.direct && (
         <ServiceKey
+          visible={visible}
           key={model}
           profile={config.profile}
           model={model}
@@ -341,6 +358,7 @@ export function Setup({
   );
 }
 export function CaptureControls({
+  visible,
   state,
   config,
   busy,
@@ -349,6 +367,7 @@ export function CaptureControls({
 }: {
   state: MeetingState;
   panel: boolean;
+  visible: boolean;
   config: Config;
   busy: boolean;
   run: Run;
@@ -359,6 +378,7 @@ export function CaptureControls({
     panel ? "current" : "tab",
   );
   useEffect(() => {
+    if (!visible) return;
     const bus = new BroadcastChannel("mods.meeting.levels");
     bus.onmessage = ({
       data,
@@ -372,7 +392,7 @@ export function CaptureControls({
       clearInterval(timer);
       bus.close();
     };
-  }, [state.id]);
+  }, [state.id, visible]);
   const { phase, id, mic = "", muted, clip } = state;
   const live = phase === "recording",
     paused = phase === "paused";
@@ -453,6 +473,7 @@ export function CaptureControls({
           </summary>
           {!loop && (
             <Mic
+              visible={visible}
               value={mic}
               set={(v) => {
                 changeMic(v, false);

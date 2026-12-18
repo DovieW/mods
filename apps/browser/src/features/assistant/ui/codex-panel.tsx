@@ -104,6 +104,7 @@ type Model = z.infer<typeof codexModels>["data"][number];
 type Notice = Parameters<Parameters<typeof openCodex>[2]>[0];
 
 export function CodexPanel({
+  visible,
   meeting,
   onJump,
   draft,
@@ -117,6 +118,7 @@ export function CodexPanel({
   setDraft: (value: string) => void;
   profile: string;
   windowId: number;
+  visible: boolean;
 }) {
   const baseKey = "mods.assistant.codex." + profile;
   const key = baseKey + (meeting ? "." + meeting.id : "");
@@ -207,10 +209,10 @@ export function CodexPanel({
     });
   }
   useEffect(() => {
-    if (!autoStart) return;
+    if (!visible || !autoStart) return;
     setAutoStart(false);
     if (settings.autoConnect && !connection.current) connect();
-  }, [autoStart]);
+  }, [autoStart, visible]);
 
   function change(patch: Partial<typeof settings>) {
     const next = { ...settings, ...patch };

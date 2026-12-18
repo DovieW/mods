@@ -4,6 +4,7 @@ export const modIconNames = [
   "assignment-history",
   "backups",
   "bh-search",
+  "browser-sync",
   "chatgpt-history",
   "chatgpt-markdown",
   "chatgpt-tabs",

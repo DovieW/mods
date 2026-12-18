@@ -1,5 +1,5 @@
 import { BookmarkMenu, type MenuTarget } from "./bookmark-menu";
-import { ArrowLeft, Ellipsis, X } from "lucide-react";
+import { ArrowLeft, Ellipsis, Search, X } from "lucide-react";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import {
   isBookmarkScope,
@@ -65,7 +65,7 @@ function App({
   port: WorkspacePort;
   mode: "popup" | "options" | "launcher";
   Settings: ComponentType<OptionsProps> | undefined;
-  initialScope: "" | BookmarkScope;
+  initialScope: "" | BookmarkScope | "chatgpt";
   backToToolbar: (() => void) | undefined;
 }) {
   const [menu, setMenu] = useState<MenuTarget>();
@@ -96,7 +96,10 @@ function App({
   const groupsEnabled = !prefs.disabled.includes("Tabs");
   const groupScope =
     scope === "groups" || scope === "saved groups" ? scope : "";
-  const mixedGroups = groupsEnabled && !scope && Boolean(query.trim());
+  const searchingChats =
+    initialScope === "chatgpt" || (!scope && /^(?:gpt|ai)\s/i.test(query));
+  const mixedGroups =
+    groupsEnabled && !searchingChats && !scope && Boolean(query.trim());
   const savedMatches = useGroupPicker(
     mixedGroups && sources.includes("Saved groups") ? "saved groups" : "",
     query,
@@ -119,36 +122,58 @@ function App({
     url: "",
     incognito: false,
   });
+  const chatFilters = {
+    all: "All",
+    pins: "Pinned",
+    projects: "Projects",
+    chats: "Chats",
+    open: "Open",
+    recent: "Last 7 days",
+    archived: "Archive",
+  };
+  const [chatFilter, setChatFilter] = useState<keyof typeof chatFilters>("all");
+  const dedicated = initialScope === "chatgpt";
   const chatQuery =
-    ready &&
-    !scope &&
-    current.id !== undefined &&
-    !current.incognito &&
-    /^gpt\s/i.test(query)
-      ? query
+    ready && current.id !== undefined && !current.incognito && searchingChats
+      ? dedicated
+        ? "gpt " + query
+        : query
       : undefined;
+  const chatgpt = !!chatQuery && /^gpt\s/i.test(chatQuery);
   const [chatHits, setChatHits] = useState<{
     q: string;
+    group: keyof typeof chatFilters;
     items: Awaited<ReturnType<WorkspacePort["chatLinks"]>>;
   }>();
   useEffect(() => {
     if (!chatQuery) return;
     let live = true;
-    const timer = setTimeout(() => {
-      void port
-        .chatLinks(chatQuery.slice(4))
-        .then((items) => {
-          if (live) setChatHits({ q: chatQuery, items });
-        })
-        .catch(fail);
-    }, 120);
+    const timer = setTimeout(
+      () => {
+        void port
+          .chatLinks(
+            chatQuery.replace(/^(?:gpt|ai)\s/i, ""),
+            chatFilter,
+            chatgpt,
+          )
+          .then((items) => {
+            if (live) setChatHits({ q: chatQuery, group: chatFilter, items });
+          })
+          .catch(fail);
+      },
+      dedicated && query === "" ? 0 : 80,
+    );
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [chatQuery, port]);
+  }, [chatQuery, chatFilter, chatgpt, dedicated, query, port]);
   const historyQuery =
-    ready && !scope && !current.incognito && sources.includes("History")
+    ready &&
+    !scope &&
+    !chatQuery &&
+    !current.incognito &&
+    sources.includes("History")
       ? query.trim()
       : "";
   const [historyResults, setHistoryResults] = useState<{
@@ -289,7 +314,7 @@ function App({
   }, [ready, palette]);
   useEffect(() => {
     let alive = true;
-    if ((!scope && searchTabs && query) || scope === "tabs")
+    if ((!scope && !searchingChats && searchTabs && query) || scope === "tabs")
       void port
         .tabs()
         .then((t) => {
@@ -299,10 +324,17 @@ function App({
     return () => {
       alive = false;
     };
-  }, [port, searchTabs, scope, Boolean(query)]);
+  }, [port, searchTabs, searchingChats, scope, Boolean(query)]);
   useEffect(() => {
     let alive = true;
-    if (!bookmarksEnabled || scope || !searchBookmarks || !query) return;
+    if (
+      !bookmarksEnabled ||
+      scope ||
+      searchingChats ||
+      !searchBookmarks ||
+      !query
+    )
+      return;
     const timer = setTimeout(() => {
       void port
         .bookmarks(query)
@@ -315,7 +347,7 @@ function App({
       alive = false;
       clearTimeout(timer);
     };
-  }, [port, searchBookmarks, query, scope, bookmarksEnabled]);
+  }, [port, searchBookmarks, query, scope, searchingChats, bookmarksEnabled]);
 
   useEffect(() => {
     let active = true;
@@ -417,8 +449,9 @@ function App({
     icon: commandIcons[id as CommandId],
     description: c.description,
     group: actionSection(id),
-    setting:
-      id === "repair-site-style"
+    setting: id.startsWith("chat-history-")
+      ? "AI Chat History"
+      : id === "repair-site-style"
         ? "Dark mode"
         : id === "open-assistant" || id === "toggle-side-panel"
           ? "AI Assistant"
@@ -707,7 +740,7 @@ function App({
     "save-bookmark": "add bookmark folder quick bookmark",
   };
   const search = query.toLocaleLowerCase().trim();
-  if (search && !bookmarkScope && !groupScope) {
+  if (search && !searchingChats && !bookmarkScope && !groupScope) {
     const terms = search.split(/\s+/);
     const matches: [Result[], Result[], Result[], Result[]] = [[], [], [], []];
     const matchingEntries = new Set(searchSettings(search));
@@ -750,25 +783,31 @@ function App({
       .sort((a, b) => b.score - a.score)
       .map((row) => row.result);
   }
-  if (chatQuery)
+  if (searchingChats)
     results =
-      chatHits?.q === chatQuery
+      chatHits && chatHits.q === chatQuery && chatHits.group === chatFilter
         ? chatHits.items.map<Result>((item) => ({
             id: "chat-link-" + item.id,
             label: item.title,
             icon: "chatgpt-history",
-            detail: "ChatGPT History · " + (item.detail || item.url),
-            group: "ChatGPT History",
-            run: () => port.openChat(source(), item),
+            detail: "AI Chat History · " + (item.detail || item.url),
+            group: "AI Chat History",
+            run: (where) => port.openChat(source(), item, where),
+            newWindow: () => port.openChat(source(), item, "window"),
           }))
         : [];
   results = results.slice(0, 100);
-  async function activate(r: Result, placement?: BookmarkPlacement) {
+  async function activate(
+    r: Result,
+    placement?: BookmarkPlacement,
+    shift = false,
+  ) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await r.run(placement);
+      if (shift && !placement && r.newWindow) await r.newWindow();
+      else await r.run(placement);
       if (!r.stay) close();
       else setSelected(0);
     } catch (e) {
@@ -793,11 +832,13 @@ function App({
       input.current?.focus();
     } else close();
   }
-  const searchPlaceholder = playlistView
-    ? "Search YouTube playlists…"
-    : scope
-      ? `Search ${scope}…`
-      : "Search " + sources.join(", ").toLowerCase() + "…";
+  const searchPlaceholder = dedicated
+    ? "Search ChatGPT titles, notes and folders…"
+    : playlistView
+      ? "Search YouTube playlists…"
+      : scope
+        ? `Search ${scope}…`
+        : "Search " + sources.join(", ").toLowerCase() + "…";
   useHotkeys(
     [
       {
@@ -904,9 +945,11 @@ function App({
               aria-label={
                 playlistView
                   ? "Search YouTube playlists"
-                  : scope
-                    ? `Search ${scope}`
-                    : "Search Browser Mods"
+                  : dedicated
+                    ? "Search ChatGPT history"
+                    : scope
+                      ? `Search ${scope}`
+                      : "Search Browser Mods"
               }
               aria-expanded={playlistView ? undefined : results.length > 0}
               aria-keyshortcuts={
@@ -942,6 +985,7 @@ function App({
                       ? "end"
                       : "near"
                     : undefined,
+                  event.shiftKey,
                 );
               }}
             />
@@ -971,6 +1015,40 @@ function App({
               />
             )}
           </header>
+          {(chatQuery || dedicated) && (
+            <div
+              className="chat-quick-filters"
+              role="group"
+              aria-label="Filter chat history"
+            >
+              {(Object.keys(chatFilters) as (keyof typeof chatFilters)[]).map(
+                (key) => (
+                  <button
+                    key={key}
+                    aria-pressed={chatFilter === key}
+                    onClick={() => {
+                      setChatFilter(key);
+                      setSelected(0);
+                      input.current?.focus();
+                    }}
+                  >
+                    {chatFilters[key]}
+                  </button>
+                ),
+              )}
+              {dedicated && (
+                <button
+                  className="native-search"
+                  title="Open ChatGPT’s built-in search"
+                  onClick={() => {
+                    connection.current?.postMessage("chatgpt-search");
+                  }}
+                >
+                  <Search aria-hidden="true" size={14} /> ChatGPT search
+                </button>
+              )}
+            </div>
+          )}
           {bookmarkScope && bookmarksEnabled && (
             <div className="bookmark-picker-controls">
               <button
@@ -1051,6 +1129,7 @@ function App({
                                 ? "end"
                                 : "near"
                               : undefined,
+                            event.shiftKey,
                           );
                         }}
                       >
@@ -1107,21 +1186,32 @@ function App({
                 )}
                 {!results.length && (
                   <p className="muted" role="status">
-                    {groupScope
-                      ? groupsEnabled
-                        ? groupPicker.empty
-                        : "Enable Tabs & windows to use tab groups."
-                      : bookmarkScope
-                        ? !bookmarksEnabled
-                          ? "Quick Bookmark is disabled."
-                          : bookmarkLoading
-                            ? "Loading bookmarks…"
-                            : library
-                              ? "No matches."
-                              : "Allow bookmarks access to use this picker."
-                        : scope === "tabs"
-                          ? "No matching tabs."
-                          : "No matches. Try a shorter search."}
+                    {searchingChats
+                      ? current.incognito
+                        ? "AI Chat History is unavailable in incognito."
+                        : !chatQuery ||
+                            !chatHits ||
+                            chatHits.q !== chatQuery ||
+                            chatHits.group !== chatFilter
+                          ? "Searching AI Chat History…"
+                          : dedicated
+                            ? "No matching saved chats. Try ChatGPT search to search conversations on the site."
+                            : "No matches in AI Chat History."
+                      : groupScope
+                        ? groupsEnabled
+                          ? groupPicker.empty
+                          : "Enable Tabs & windows to use tab groups."
+                        : bookmarkScope
+                          ? !bookmarksEnabled
+                            ? "Quick Bookmark is disabled."
+                            : bookmarkLoading
+                              ? "Loading bookmarks…"
+                              : library
+                                ? "No matches."
+                                : "Allow bookmarks access to use this picker."
+                          : scope === "tabs"
+                            ? "No matching tabs."
+                            : "No matches. Try a shorter search."}
                   </p>
                 )}
                 {bookmarkScope === "bookmarks" && results.length > 0 && (
@@ -1153,7 +1243,7 @@ export function mountWorkspace({
 }: {
   mode: "popup" | "options" | "launcher";
   Settings?: ComponentType<OptionsProps>;
-  initialScope?: "" | BookmarkScope;
+  initialScope?: "" | BookmarkScope | "chatgpt";
   backToToolbar?: () => void;
 }) {
   const port = workspaceBrowser();

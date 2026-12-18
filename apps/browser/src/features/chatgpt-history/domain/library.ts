@@ -2,11 +2,15 @@ import {
   CHATGPT_ORIGIN,
   conversationId,
 } from "../../../contracts/chatgpt-screenshot";
+import { provider, external, siteOf, sites } from "./providers";
 import { oneEdit, words } from "../../../core/title-terms";
 
 export function address(input: string) {
   const u = URL.parse(input, CHATGPT_ORIGIN);
-  if (!u || u.origin !== CHATGPT_ORIGIN || u.username || u.password) return;
+  if (!u || u.username || u.password) return;
+  const site = provider(u.origin);
+  if (!site) return;
+  if (site !== "chatgpt") return external(site, u);
   const chat = conversationId(u.href);
   const slug = /^\/g\/(g-p-[\w-]{1,160})\/(?:project|c\/[\w-]+)\/?$/.exec(
     u.pathname,
@@ -31,6 +35,15 @@ export type Entry = Link & {
   pin: boolean;
   folder: string;
   hidden: boolean;
+  account?: string;
+  created?: number;
+  updated?: number;
+  closed?: number;
+  rank?: number;
+  custom?: string;
+  note?: string;
+  archived?: boolean;
+  edited?: number;
 };
 export function title(value: unknown) {
   return typeof value === "string"
@@ -56,6 +69,7 @@ export function observe(
   ].slice(0, 12);
   const keep = old && (!newer || (!link.project && old.project));
   return {
+    ...old,
     ...link,
     ...(keep ? { url: old.url, project: old.project } : {}),
     title: current,
@@ -97,10 +111,14 @@ export function index(entries: Entry[]) {
   );
   return entries.map((item) => {
     const project = projects.get(item.project);
-    const name = fold(item.title);
+    const name = fold(item.custom || item.title);
     const field = fold(
       [
         item.title,
+        item.custom,
+        item.note,
+        sites[siteOf(item.id)].label,
+        project?.custom,
         ...item.aliases,
         item.folder,
         project?.title,
