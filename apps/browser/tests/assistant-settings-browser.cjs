@@ -48,6 +48,55 @@ const path = require("node:path");
     await page.goto(origin + "/options.html#AI%20Assistant");
     const tool = page.getByRole("checkbox", { name: "Enable history_search" });
     await tool.waitFor();
+    const originalSize = page.viewportSize();
+    await page.setViewportSize({ width: 360, height: 680 });
+    const tools = page.getByRole("region", {
+      name: "Browser tool permissions",
+    });
+    await tools.focus();
+    await tools.evaluate((region) =>
+      region.scrollIntoView({ block: "center" }),
+    );
+    const panelHeight = await tools.evaluate((region) => region.clientHeight);
+    assert(panelHeight > 0 && panelHeight <= 340);
+    await page.keyboard.press("End");
+    await page.waitForFunction(() => {
+      const region = document.querySelector(
+        '[aria-label="Browser tool permissions"]',
+      );
+      return (
+        region.scrollTop > 0 &&
+        region.scrollTop + region.clientHeight >= region.scrollHeight - 1
+      );
+    });
+    assert.equal(
+      await tools.evaluate((region) => region.clientHeight),
+      panelHeight,
+    );
+    await page.keyboard.press("Home");
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[aria-label="Browser tool permissions"]')
+          .scrollTop === 0,
+    );
+    if (process.env.MODS_TOOL_LIST_SCREENSHOT)
+      await page.screenshot({ path: process.env.MODS_TOOL_LIST_SCREENSHOT });
+    // Filtering should leave the surrounding settings in place even at zero results.
+    const search = page.getByLabel("Search tools", { exact: true });
+    await search.fill("history_search");
+    await tool.waitFor();
+    assert.equal(
+      await tools.evaluate((region) => region.clientHeight),
+      panelHeight,
+    );
+    await search.fill("no-matching-tool-123");
+    await tools.getByText("No matching tools.").waitFor();
+    assert.equal(
+      await tools.evaluate((region) => region.clientHeight),
+      panelHeight,
+    );
+    await search.fill("");
+    await page.setViewportSize(originalSize);
     assert.equal(await tool.getAttribute("aria-checked"), "false");
     await tool.click();
     await page

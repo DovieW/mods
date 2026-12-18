@@ -1190,15 +1190,24 @@ async function fixture() {
       })()`);
       await click("Send");
     }
+    async function layoutReady() {
+      await send("Runtime.evaluate", {
+        expression:
+          "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+        awaitPromise: true,
+      });
+    }
     async function screenshot(name, width) {
       // Exercise the same viewport whether or not screenshots are saved.
-      if (width)
+      if (width) {
         await send("Emulation.setDeviceMetricsOverride", {
           width,
           height: 760,
           deviceScaleFactor: 1,
           mobile: false,
         });
+        await layoutReady();
+      }
       if (!process.env.MODS_ASSISTANT_SCREENSHOTS) return;
       await fs.mkdir(process.env.MODS_ASSISTANT_SCREENSHOTS, {
         recursive: true,
@@ -2081,6 +2090,8 @@ async function fixture() {
         ),
       "Scope menu did not close",
     );
+    // The scope menu restores focus as the panel repaints at the new width.
+    await layoutReady();
     await click("Codex settings");
     await until(
       () =>
@@ -2088,7 +2099,28 @@ async function fixture() {
           `Boolean(document.querySelector('.codex-menu .assistant-access ul li'))`,
         ),
       "Codex tool menu did not finish opening",
-    );
+    ).catch(async (error) => {
+      const focus = await evaluate(`({
+        focused: document.activeElement?.getAttribute('aria-label'),
+        menuOpen: Boolean(document.querySelector('.codex-menu')),
+        scopeOpen: Boolean(document.querySelector('[role="listbox"]')),
+        width: window.innerWidth
+      })`);
+      throw Error(`${error.message} ${JSON.stringify(focus)}`);
+    });
+    await waitForText("Network access for workspace commands is off.");
+    for (const enabled of [true, false]) {
+      await worker.evaluate(async (workspaceNetwork) => {
+        const key = "mods.assistant.controls.v1";
+        const previous = (await chrome.storage.local.get(key))[key];
+        await chrome.storage.local.set({
+          [key]: { ...previous, workspaceNetwork },
+        });
+      }, enabled);
+      await waitForText(
+        `Network access for workspace commands is ${enabled ? "on" : "off"}.`,
+      );
+    }
     await screenshot("codex-settings", 420);
     assert.equal(
       await evaluate(
@@ -2098,17 +2130,16 @@ async function fixture() {
     );
     // Resizing and opening the tool drawer can reposition the popover.
     // Let the layout settle before targeting its combobox with the mouse.
-    await send("Runtime.evaluate", {
-      expression:
-        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
-      awaitPromise: true,
-    });
+    await layoutReady();
     await click("Codex execution access");
     await click("Codex · Workspace write");
     await click("Daybreak access");
     await click("Daybreak Blue");
     await click("Browser tool approvals");
     await click("Auto-approve browser actions");
+    await waitForText(
+      "You confirm sends, orders and other external changes once per action.",
+    );
     await click("Browser tool approvals");
     await click("Ask for browser actions");
     await click("Browser tool approvals");

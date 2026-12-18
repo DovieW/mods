@@ -2483,8 +2483,12 @@ button.bookmark-more:is(:hover, [aria-expanded="true"]) {
   color: var(--muted, #9baabd);
 }
 
+#assistant-tools > .assistant-line :is(input, [data-slot="select-trigger"]) {
+  flex-basis: min(100%, 8rem);
+}
 .assistant-settings-tools {
-  max-block-size: min(50dvh, 30rem);
+  margin-block-start: 0.75rem;
+  block-size: min(50dvh, 30rem);
   overflow: auto;
   scrollbar-gutter: stable;
   padding-inline: 5px;

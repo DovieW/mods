@@ -425,7 +425,7 @@ export function AssistantSettings() {
         <div className="assistant-line">
           <Input
             aria-label="Search tools"
-            placeholder="Search tools and descriptions"
+            placeholder="Search tools"
             value={query}
             onChange={(e) => {
               setQuery(e.currentTarget.value);
@@ -445,13 +445,13 @@ export function AssistantSettings() {
             ]}
           />
         </div>
-        {!groups.length && <p>No matching tools.</p>}
         <div
           className="assistant-settings-tools"
           role="region"
           tabIndex={0}
           aria-label="Browser tool permissions"
         >
+          {!groups.length && <p role="status">No matching tools.</p>}
           {groups.map((group) => (
             <section key={group}>
               <h3>{group}</h3>

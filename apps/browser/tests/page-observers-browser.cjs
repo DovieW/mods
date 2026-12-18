@@ -52,17 +52,25 @@ async function clickNotice(page, label) {
         <div class="html5-video-player"><video muted playsinline></video><button class="ytp-play-button">Play</button></div>
         <script>
           const canvas = document.querySelector("canvas");
- document.addEventListener("play",()=>document.body.dataset.started="yes",true);
+          document.addEventListener("play",()=>document.body.dataset.started="yes",true);
           const video = document.querySelector("video");
           const context = canvas.getContext("2d");
           context.fillRect(0,0,64,64);
           video.srcObject = canvas.captureStream(8);
           document.querySelector("button").onclick = () => video.play();
-          window.setTimeout(() => {
+          function start() {
             context.fillRect(0,0,32,32);
-            video.play().catch(() => {});
+            video.play().then(() => document.body.dataset.outcome="playing", (error) => {
+              document.body.dataset.outcome=error.name;
+              if (location.search.includes("one-shot")) video.remove();
+            });
             document.body.dataset.attempted = "yes";
-          }, 120);
+          }
+          if (location.search.includes("one-shot")) start();
+          else if (location.search.includes("instant-pause")) {
+            start();
+            video.pause();
+          } else window.setTimeout(start, 120);
         </script>`);
     response.end(
       "<title>Page observer fixture</title><p>Disposable fixture</p>",
@@ -217,6 +225,63 @@ async function clickNotice(page, label) {
     const early = await hiddenWatch("early");
     await early.bringToFront();
     await early.waitForFunction(() => !document.querySelector("video").paused);
+    await early.waitForFunction(() => document.body.dataset.outcome);
+    assert.equal(
+      await early.locator("body").getAttribute("data-outcome"),
+      "playing",
+    );
+    const cancelled = await hiddenWatch("cancel");
+    await cancelled.evaluate(() => document.querySelector("video").pause());
+    await cancelled.bringToFront();
+    await cancelled.waitForFunction(() => document.body.dataset.outcome);
+    assert.equal(
+      await cancelled.locator("body").getAttribute("data-outcome"),
+      "AbortError",
+    );
+    assert.equal(
+      await cancelled.locator("body").getAttribute("data-started"),
+      null,
+    );
+    const replaced = await hiddenWatch("replaced");
+    await replaced.evaluate(() => {
+      const player = document.querySelector("video");
+      const source = document.querySelector("canvas");
+      player.srcObject = source.captureStream(8);
+      // A captured canvas only emits a frame after its pixels change.
+      source.getContext("2d").clearRect(0, 0, 64, 64);
+      void player.play().then(
+        () => (document.body.dataset.replacement = "playing"),
+        (error) => (document.body.dataset.replacement = error.name),
+      );
+    });
+    await replaced.bringToFront();
+    await replaced.evaluate(() => {
+      document.querySelector("canvas").getContext("2d").fillRect(0, 0, 32, 32);
+    });
+    await replaced.waitForFunction(() => document.body.dataset.replacement);
+    assert.equal(
+      await replaced.locator("body").getAttribute("data-outcome"),
+      "AbortError",
+    );
+    assert.equal(
+      await replaced.locator("body").getAttribute("data-replacement"),
+      "playing",
+    );
+    const changed = await hiddenWatch("changed");
+    await changed.evaluate(() => {
+      history.pushState(null, "", "?v=replaced");
+      document.dispatchEvent(new Event("yt-navigate-finish"));
+    });
+    await changed.bringToFront();
+    await changed.waitForFunction(() => document.body.dataset.outcome);
+    assert.equal(
+      await changed.locator("body").getAttribute("data-outcome"),
+      "AbortError",
+    );
+    assert.equal(
+      await changed.locator("body").getAttribute("data-started"),
+      null,
+    );
     const late = await hiddenWatch("late");
     await waitFor(
       () => late.evaluate(() => performance.now() > 3100),
@@ -224,6 +289,11 @@ async function clickNotice(page, label) {
     );
     await late.bringToFront();
     assert(await late.locator("video").evaluate((node) => node.paused));
+    await late.waitForFunction(() => document.body.dataset.outcome);
+    assert.equal(
+      await late.locator("body").getAttribute("data-outcome"),
+      "NotAllowedError",
+    );
     await late.getByRole("button", { name: "Play" }).click();
     await late.waitForFunction(() => !document.querySelector("video").paused);
 
@@ -245,6 +315,48 @@ async function clickNotice(page, label) {
       async () => (await readPolicy())?.seconds === 0,
       "Zero grace not saved",
     );
+    if (process.env.MODS_YT_BACKGROUND_SCREENSHOT)
+      await settings.screenshot({
+        path: process.env.MODS_YT_BACKGROUND_SCREENSHOT,
+      });
+    // A player may give up as soon as the very first play() promise rejects.
+    // A later play() on the old video will not repair the foreground start.
+    const foregroundTab = context.waitForEvent("page");
+    await settings.evaluate(
+      (url) => chrome.tabs.create({ url, active: true }),
+      watch + "?v=one-shot",
+    );
+    const immediate = await foregroundTab;
+    await immediate.waitForURL(watch + "?v=one-shot");
+    await immediate.waitForFunction(() => document.body.dataset.outcome);
+    assert.equal(
+      await immediate.locator("body").getAttribute("data-outcome"),
+      "playing",
+      "The foreground player's original play() must succeed with zero background grace",
+    );
+    // Navigating within the active tab doesn't consume background grace.
+    const inPlace = await immediate.evaluate(async () => {
+      const video = document.querySelector("video");
+      video.pause();
+      history.pushState(null, "", "/");
+      document.dispatchEvent(new Event("yt-navigate-finish"));
+      history.pushState(null, "", "/watch?v=other");
+      document.dispatchEvent(new Event("yt-navigate-finish"));
+      await video.play();
+      return !video.paused;
+    });
+    assert(inPlace);
+    await settings.bringToFront();
+    assert(await immediate.locator("video").evaluate((v) => !v.paused));
+    await immediate.bringToFront();
+    await immediate.goto(watch + "?v=instant-pause");
+    await immediate.waitForFunction(() => document.body.dataset.outcome);
+    assert.equal(
+      await immediate.locator("body").getAttribute("data-outcome"),
+      "AbortError",
+    );
+    assert(await immediate.locator("video").evaluate((v) => v.paused));
+    await immediate.close();
     const zero = await hiddenWatch("zero");
     await zero.bringToFront();
     await zero.waitForTimeout(220);
@@ -266,6 +378,16 @@ async function clickNotice(page, label) {
           window.muteEvents.push(change.mutedInfo.muted);
       });
     });
+    await active.goto(watch + "?v=one-shot");
+    await active.waitForFunction(() => document.body.dataset.outcome);
+    assert.equal(
+      await active.locator("body").getAttribute("data-outcome"),
+      "NotAllowedError",
+    );
+    assert.equal(
+      await active.locator("body").getAttribute("data-started"),
+      null,
+    );
     await active.goto(watch + "?v=blocked");
     await active.waitForFunction(() => document.body.dataset.attempted);
     await waitFor(

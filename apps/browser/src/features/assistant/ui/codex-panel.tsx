@@ -1028,6 +1028,13 @@ export function CodexPanel({
                     });
                   }}
                 />
+                {settings.permission === "full" && (
+                  <p className="assistant-access">
+                    Searches and filters run automatically. You confirm sends,
+                    orders and other external changes once per action. Handle
+                    sign-in and security prompts in Chrome.
+                  </p>
+                )}
               </section>
               <section>
                 <h3>Workspace access</h3>
@@ -1058,19 +1065,22 @@ export function CodexPanel({
                 </label>
                 <p className="assistant-access">
                   Execution changes apply to the next message. Workspace write
-                  permits file edits and commands in the workspace with network
-                  access. Full system access permits commands and file edits
-                  across the Codex host without command approval prompts.
+                  allows commands and edits in your workspace.{" "}
+                  {toolAccess
+                    ? toolAccess.values.workspaceNetwork
+                      ? "Network access for workspace commands is on."
+                      : "Network access for workspace commands is off."
+                    : "Checking workspace network access…"}{" "}
+                  Full system access allows commands and edits across the host
+                  without approval.
                 </p>
               </section>
 
               <details className="assistant-access">
                 <summary>Tools and site access</summary>
                 <p>
-                  In Full mode, searches and filters can run automatically.
-                  Sending, ordering and other external changes still need
-                  approval. Handle sign-in and security prompts in Chrome.
                   Command and file access follow the Codex execution setting.
+                  Change workspace network access in AI Assistant settings.
                 </p>
                 <button
                   type="button"

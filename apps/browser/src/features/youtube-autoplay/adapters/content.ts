@@ -27,16 +27,27 @@ export function startYouTubeAutoplay() {
   let port: chrome.runtime.Port | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
 
-  function closeGateConnection() {
+  function settle(cancel = false) {
+    document.dispatchEvent(
+      new Event(cancel ? "mods-youtube-cancel" : "mods-youtube-settled"),
+    );
+  }
+  function closeGateConnection(cancel = false) {
     clearTimeout(deadline);
     deadline = undefined;
     const previous = port;
     port = undefined;
     previous?.disconnect();
+    // Requests may already be waiting while the saved policy is loading.
+    if (previous || cancel) settle(cancel);
   }
   function connect() {
     closeGateConnection();
-    if (!config || config.all || gate.shouldPlay()) return;
+    if (!config) return;
+    if (config.all || gate.shouldPlay()) {
+      settle();
+      return;
+    }
     const grace = config.seconds * 1000;
     gate = createPlaybackGate(startedAt, true, grace);
     const connection = chrome.runtime.connect({ name: "mods.youtubePlayback" });
@@ -58,7 +69,9 @@ export function startYouTubeAutoplay() {
         closeGateConnection();
       } else {
         deadline ??= setTimeout(
-          closeGateConnection,
+          () => {
+            closeGateConnection();
+          },
           Math.max(0, grace - (performance.now() - startedAt)),
         );
       }
@@ -75,6 +88,7 @@ export function startYouTubeAutoplay() {
         gate.deliberatePlay();
         resume();
       }
+      settle();
     });
   }
 
@@ -117,7 +131,7 @@ export function startYouTubeAutoplay() {
     releaseSound();
     key = next;
     blocked = undefined;
-    closeGateConnection();
+    closeGateConnection(true);
     if (!continuing) {
       gate = createPlaybackGate(0, true);
       startedAt = performance.now();
@@ -137,8 +151,9 @@ export function startYouTubeAutoplay() {
   function capture(event: Event) {
     route();
     if ((!key && config) || !(event.target instanceof HTMLVideoElement)) return;
-    if (gate.shouldPlay()) gate.startedPlaying();
-    else {
+    if (gate.shouldPlay()) {
+      if (event.type !== "mods-youtube-before-play") gate.startedPlaying();
+    } else {
       blocked = event.target;
       verifyPause();
       if (event.type === "mods-youtube-before-play") event.preventDefault();
@@ -172,18 +187,32 @@ export function startYouTubeAutoplay() {
       releaseSound();
       gate.deliberatePlay();
       blocked = undefined;
-      closeGateConnection();
+      // The user's own play request supersedes any queued autoplay.
+      closeGateConnection(true);
     }
   }
   function dispose() {
     releaseSound();
     if (!document.hidden) resume();
-    closeGateConnection();
+    closeGateConnection(true);
     unwatch();
     events.abort();
     document.dispatchEvent(new Event("mods-youtube-stop"));
   }
   const unwatch = youtubeAutoplay.onDisabled(dispose);
+  document.addEventListener(
+    "mods-youtube-check-pending",
+    (event) => {
+      route();
+      if (
+        event.target instanceof HTMLVideoElement &&
+        !gate.shouldPlay() &&
+        (!config || port)
+      )
+        event.preventDefault();
+    },
+    { capture: true, signal },
+  );
   document.addEventListener("mods-youtube-before-play", capture, {
     capture: true,
     signal,
@@ -218,7 +247,10 @@ export function startYouTubeAutoplay() {
     if (key) {
       connect();
       if (config.all || document.hidden) verifyPause();
-    } else resume();
+    } else {
+      resume();
+      settle();
+    }
   }
   void chrome.storage.local.get(policyKey).then(initialize, () => {
     initialize({});

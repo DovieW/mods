@@ -336,24 +336,36 @@ const { stopWorker } = require("./browser-worker.cjs");
     assert.equal(await duration.inputValue(), "3");
     const timers = options.locator(".overlay-row input");
     const values = () =>
-      timers.evaluateAll((inputs) => inputs.map((input) => input.value));
+      timers.evaluateAll((inputs) =>
+        Object.fromEntries(inputs.map((input) => [input.name, input.value])),
+      );
+    const allTimers = (seconds) => ({
+      dark: seconds,
+      markdown: seconds,
+      slow: seconds,
+      tools: seconds,
+      duration: seconds,
+      seekDuration: seconds,
+      capture: seconds,
+      captureError: seconds,
+    });
     const saveTimers = async () => {
       await options
         .getByRole("button", { name: "Save overlay settings" })
         .click();
       await options.getByText("Overlay settings saved.").waitFor();
     };
-    assert.deepEqual(await values(), Array(7).fill("3"));
+    assert.deepEqual(await values(), allTimers("3"));
     await options.getByLabel("All timers (seconds)").fill("2.5");
     await options
       .getByRole("button", { name: "Apply to all", exact: true })
       .click();
-    assert.deepEqual(await values(), Array(7).fill("2.5"));
+    assert.deepEqual(await values(), allTimers("2.5"));
     await options.getByRole("button", { name: "Turn all off" }).click();
     await saveTimers();
     await options.reload();
     await duration.waitFor();
-    assert.deepEqual(await values(), Array(7).fill("0"));
+    assert.deepEqual(await values(), allTimers("0"));
     assert.equal(
       await options.getByLabel(/Show capture progress/).isChecked(),
       false,
@@ -363,7 +375,7 @@ const { stopWorker } = require("./browser-worker.cjs");
     await saveTimers();
     await navigate("Overlays");
     await duration.waitFor();
-    assert.deepEqual(await values(), ["0", "0", "0", "0", "0", "4", "0"]);
+    assert.deepEqual(await values(), { ...allTimers("0"), capture: "4" });
     await options.getByRole("button", { name: "Reset to 3 seconds" }).click();
     await saveTimers();
     await navigate("Dark mode");
@@ -374,7 +386,17 @@ const { stopWorker } = require("./browser-worker.cjs");
     await options.getByText("Overlay settings saved.").waitFor();
     await navigate("Overlays");
     await duration.waitFor();
-    assert.deepEqual(await values(), ["1", "3", "3", "3", "3", "3", "3"]);
+    assert.deepEqual(await values(), { ...allTimers("3"), dark: "1" });
+    await navigate("Page Markdown");
+    await options.locator("#overlay-markdown").fill("7");
+    await saveTimers();
+    await navigate("Overlays");
+    await duration.waitFor();
+    assert.deepEqual(await values(), {
+      ...allTimers("3"),
+      dark: "1",
+      markdown: "7",
+    });
     await capture(options, "overlay-times.png");
     await navigate("Dark mode");
     const importer = options.getByLabel("Dark Reader settings file");

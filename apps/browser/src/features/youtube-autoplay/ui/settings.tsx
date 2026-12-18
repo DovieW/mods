@@ -45,9 +45,10 @@ export function YoutubeAutoplaySettings() {
       {state && mode === "background" && (
         <>
           <p className="muted">
-            Select a new background tab within the grace period to play
-            automatically. Set zero to always wait for Play. Videos already
-            playing can continue in the background.
+            Videos opened in the active tab can autoplay immediately. A new
+            background tab can autoplay if you select it within the grace
+            period. Set zero to require Play for background tabs. Switching tabs
+            won’t pause a video that’s already playing.
           </p>
           <label>
             Grace period (seconds)
