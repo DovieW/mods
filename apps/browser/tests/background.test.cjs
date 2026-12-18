@@ -1022,3 +1022,31 @@ test("recent tab shortcuts avoid full-window scans, redundant focus, and older h
     assert.ok(lookups.length && lookups.every((id) => id === 2));
   }
 });
+
+test("only settled native New Tabs close after a focus change", async () => {
+  const h = createHarness({
+    tabs: [
+      { id: 1, active: true },
+      ...[2, 3, 4, 5, 6].map((id) => ({
+        id,
+        url: "chrome://new-tab-page/",
+        status: "loading",
+      })),
+    ],
+  });
+  let retries = 0;
+  h.context.setTimeout = (resolve, ms) => {
+    if (ms !== 600) return setTimeout(resolve, ms);
+    retries++;
+    for (const tab of h.tabs)
+      if ([2, 3, 4, 5].includes(tab.id)) tab.status = "complete";
+    h.tabs.find((t) => t.id === 3).pendingUrl = "https://example.org/";
+    h.tabs.find((t) => t.id === 4).pinned = true;
+    h.tabs.find((t) => t.id === 5).url = "chrome://newtab/";
+    resolve();
+  };
+  await h.run("open-tab-at-end");
+  assert.equal(retries, 1);
+  assert.ok(!ids(h).includes(2));
+  for (const id of [3, 4, 5, 6]) assert.ok(ids(h).includes(id));
+});

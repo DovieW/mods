@@ -95,15 +95,23 @@ export function createTabOperations(
       await readTabSettings();
     if (!closeOtherNewTabs) return;
 
-    const canClose = (tab: Tab) =>
-      isBlankTab(tab) &&
-      (tab.groupId === NONE ||
-        tab.groupId === groupId ||
-        closeNewTabsInOtherGroups);
+    const eligibleGroup = (tab: Tab) =>
+      tab.groupId === NONE ||
+      tab.groupId === groupId ||
+      closeNewTabsInOtherGroups;
+    const canClose = (tab: Tab) => isBlankTab(tab) && eligibleGroup(tab);
+    // Chrome can briefly report its native page as loading when it loses
+    // focus, without an onUpdated event. Never infer emptiness from a title.
+    const settling = (tab: Tab) =>
+      isChromePage(tab.url) &&
+      tab.status === "loading" &&
+      !tab.pendingUrl &&
+      !tab.pinned &&
+      eligibleGroup(tab);
     const original = snapshot ?? (await chrome.tabs.query({ windowId }));
     const originalIds = new Set(
       original
-        .filter((tab) => tab.id !== keep && canClose(tab))
+        .filter((tab) => tab.id !== keep && (canClose(tab) || settling(tab)))
         .map(({ id }) => id),
     );
     if (!originalIds.size) return;
@@ -123,8 +131,6 @@ export function createTabOperations(
       });
       empty = new Set(contexts.map(({ tabId }) => tabId));
     }
-    // Recheck navigation, pinning and selection after the asynchronous draft check.
-    // Chrome's own page has no extension context. Other overrides must stay open.
     const current = await chrome.tabs.query({ windowId });
     if (
       !current.some(
@@ -142,6 +148,40 @@ export function createTabOperations(
       )
       .map((tab) => tab.id);
     if (ids.length) await chrome.tabs.remove(ids);
+
+    const retry = new Set(
+      current
+        .filter(
+          (tab) => originalIds.has(tab.id) && !tab.active && settling(tab),
+        )
+        .map((tab) => tab.id),
+    );
+    if (!retry.size) return;
+    // Recheck once, only for Chrome's own page. Do not hold up other
+    // candidates or reuse an extension draft check across the delay.
+    await new Promise<void>((resolve) => setTimeout(resolve, 600));
+    const latest = await chrome.tabs.query({ windowId });
+    if (
+      !latest.some(
+        (tab) =>
+          tab.id === keep &&
+          tab.active &&
+          tab.groupId === groupId &&
+          isNewTabUrl(tab.url) &&
+          !tab.pendingUrl,
+      )
+    )
+      return;
+    const settled = latest
+      .filter(
+        (tab) =>
+          retry.has(tab.id) &&
+          !tab.active &&
+          isChromePage(tab.url) &&
+          canClose(tab),
+      )
+      .map((tab) => tab.id);
+    if (settled.length) await chrome.tabs.remove(settled);
   }
 
   async function highlightIds(
