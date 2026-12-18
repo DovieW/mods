@@ -36,6 +36,8 @@ git clone -q --no-checkout --separate-git-dir="$meta/db" -- "git@github.com:$rep
     git ls-tree -r HEAD >"$meta/tree-check"
     if grep -Eq '^(120000|160000) ' "$meta/tree-check"; then exit 26; fi
     rm "$meta/tree-check"
+    # Shared storage drops executable bits. Keep Git modes in the index.
+    git config --local core.fileMode false
     git checkout -q HEAD -- .
     git status --porcelain >"$meta/status-check"
     [[ ! -s "$meta/status-check" ]] || exit 27

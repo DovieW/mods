@@ -13,6 +13,7 @@ git config --global user.name Test
 git config --global url."file://$tmp/".insteadOf git@github.com:
 git init -q -b main "$tmp/seed"
 echo test > "$tmp/seed/note.md"
+chmod +x "$tmp/seed/note.md"
 git -C "$tmp/seed" add .
 git -C "$tmp/seed" commit -qm initial
 git clone -q --bare "$tmp/seed" "$tmp/team/notes.git"
@@ -39,19 +40,28 @@ reject 26 team/links Links
 mkdir "$tmp/bin"
 cat > "$tmp/bin/git" <<'GIT'
 #!/usr/bin/env bash
-if [[ $1 == checkout ]]; then exit 130; fi
+if [[ $1 == checkout ]]; then
+    [[ -n ${DROP_MODE:-} ]] || exit 130
+    "$REAL_GIT" "$@" || exit $?
+    chmod -x note.md
+    if [[ $DROP_MODE == edit ]]; then echo modified >> note.md; fi
+    exit 0
+fi
 exec "$REAL_GIT" "$@"
 GIT
 chmod +x "$tmp/bin/git"
 export REAL_GIT=$(command -v git)
 PATH="$tmp/bin:$PATH" reject 130 team/notes Interrupted
+DROP_MODE=edit PATH="$tmp/bin:$PATH" reject 27 team/notes Changed
 [[ -z $(ls -A "$OBSIDIAN_DIR_PATH") && -z $(ls -A "$HOME/.local/share/android-mods/vaults") ]]
 name="Test's Notes"
-clone team/notes "$name"
+DROP_MODE=yes PATH="$tmp/bin:$PATH" clone team/notes "$name"
 vault="$OBSIDIAN_DIR_PATH/$name"
 [[ -f "$vault/.git" && "$(cat "$vault/note.md")" == test ]]
 [[ $(git -C "$vault" rev-parse --absolute-git-dir) == "$HOME"/.local/share/android-mods/vaults/* ]]
 [[ -z $(git -C "$vault" status --porcelain) ]]
+[[ ! -x "$vault/note.md" && $(git -C "$vault" ls-files -s note.md) == "100755 "* ]]
+[[ $(git -C "$vault" config --local core.fileMode) == false ]]
 echo edited > "$vault/note.md"
 reject 23 team/notes "$name"
 [[ $(cat "$vault/note.md") == edited ]]

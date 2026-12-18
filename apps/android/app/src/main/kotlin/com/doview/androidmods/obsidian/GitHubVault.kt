@@ -28,5 +28,6 @@ internal fun cloneFailure(code: Int) = when (code) {
     24 -> "Clone failed. Check the repository, network and GitHub SSH access in Termux."
     25 -> "The repository needs a commit on its default branch."
     26 -> "This repository contains symbolic links or submodules. Choose a regular notes repository."
+    27 -> "Files changed during checkout. Check for incompatible filenames or another sync app, then retry."
     else -> "Could not prepare the vault. Check Git in Termux and available storage."
 }
