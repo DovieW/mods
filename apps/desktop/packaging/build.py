@@ -86,10 +86,7 @@ def build(root):
         shutil.copy2(PACK / path, root)
     # Preserve the two command names, with a single embedded runtime.
     shutil.copy2(root / ("mods" + EXE), root / ("screenshot-tools" + EXE))
-    run("bun", "build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
-        "--external=chromium-bidi/*",  # Only Playwright's CDP transport is bundled.
-        *(["--windows-hide-console"] if WINDOWS else []), PACK / "companion.ts",
-        "--outfile", root / ("browser-mods-ai" + EXE))
+    run("bun", PACK / "compile-companion.ts", root / ("browser-mods-ai" + EXE))
     for source, name in [(BROWSER / "node_modules/openai/LICENSE", "OpenAI-LICENSE.txt"),
                          (BROWSER / "node_modules/playwright-core/LICENSE", "Playwright-LICENSE.txt"),
                          (BROWSER / "node_modules/playwright-core/NOTICE", "Playwright-NOTICE.txt"),
@@ -150,6 +147,19 @@ def verify(root):
         if (int.from_bytes(reply[:4], "little") != len(reply) - 4
                 or json.loads(reply[4:]) != {"ok": False, "code": "key_invalid"}):
             raise ValueError("Invalid browser companion response")
+        # A native action must start without a provider, a browser or network.
+        # Closing stdin immediately cancels the pending operation.
+        action = subprocess.run(
+            [root / ("browser-mods-ai" + EXE), "--desktop-browser-actions"],
+            input=b"", stdout=subprocess.PIPE, cwd=folder, env=env, check=True, timeout=15,
+        ).stdout
+        for expected in ({"event": "ready", "protocol": 1}, {"event": "done", "ok": False}):
+            size = int.from_bytes(action[:4], "little")
+            if not 0 < size <= len(action) - 4 or json.loads(action[4:4 + size]) != expected:
+                raise ValueError("Invalid Playwright companion handshake")
+            action = action[4 + size:]
+        if action:
+            raise ValueError("Unexpected Playwright companion response")
         if (root / ("screenshot-tools" + EXE)).stat().st_size > 5 * 1024**2:
             raise ValueError("Expected a small Screenshot Tools launcher")
         run(root / PY, "-I", "-B", "-c",
