@@ -6,6 +6,8 @@ type Entry = {
   access: "read" | "routine" | "review";
 };
 const labels: Record<string, string> = {
+  python_run: "Process tab content in offline Python",
+  python_list: "Find saved Python scripts for this site",
   page_dom: "Inspect the structure of the page",
   page_document: "Read the document outline",
   page_markdown: "Read the cleaned page as Markdown",
@@ -85,6 +87,10 @@ export function activityDetail(
         .replace(/\.$/, ""),
   ];
   if (host) parts.push(host);
+  if (entry.name === "python_run") {
+    parts.push(input.format === "html" ? "Clean HTML" : "Markdown");
+    if (input.saved) parts.push("Reusing a script");
+  }
   if (
     entry.name === "page_elements" &&
     typeof input.category === "string" &&
@@ -137,6 +143,12 @@ export function activityDetail(
     else if (items)
       parts.push(
         `${items.length} ${items.length === 1 ? "item" : "items"}${data.next != null ? " · more available" : ""}`,
+      );
+    else if (typeof data.output === "string")
+      parts.push(
+        data.output.length.toLocaleString() +
+          " characters returned" +
+          (data.truncated ? " (truncated)" : ""),
       );
     else if (typeof data.text === "string" || typeof data.markdown === "string")
       parts.push(

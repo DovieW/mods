@@ -1,3 +1,4 @@
+import { addPythonTools } from "./python-tools";
 import { addControlTools } from "./control-tools";
 import { readScopedPage } from "../../clipboard/public";
 import { addVisualTool } from "./visual";
@@ -120,6 +121,7 @@ export function addPageTools(
       });
     },
   });
+  addPythonTools(tools, scope, content, (ref) => invoke(ref, "identity"));
   addVisualTool(tools, scope, (ref) => invoke(ref, "identity"), ask);
   tools.add({
     group: "DevTools",

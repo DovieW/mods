@@ -34,7 +34,7 @@ export function WorkspaceSettings({
           : "Only on this device.";
         setSummary(
           enabled
-            ? `${status.count} saved ${status.count === 1 ? "workflow" : "workflows"}. ${sync}`
+            ? `${status.count} saved ${status.count === 1 ? "workflow" : "workflows"}. ${status.scripts} Python ${status.scripts === 1 ? "script" : "scripts"}. ${sync}`
             : "Workflow memory is off. Saved steps are kept until cleared.",
         );
       })
@@ -53,18 +53,20 @@ export function WorkspaceSettings({
           checked={enabled}
           onCheckedChange={(value) => void save({ memory: value === true })}
         />
-        Remember successful browser steps
+        Remember successful browser steps and parsing scripts
       </label>
       <p className="muted">
         The Assistant finds matching controls again and asks for fresh inputs
-        when needed. Shared profiles sync steps and hashed control identifiers.
-        Form values, page text and credentials stay out of workflow memory.
+        when needed. Shared profiles sync steps, reusable parsing scripts and
+        hashed identifiers. Only reusable Python with recognized parsing terms
+        is saved. Form values, script parameters, page text and credentials stay
+        out of workspace memory.
       </p>
       <p role="status">{summary}</p>
       {pending ? (
         <div>
           <p>
-            Clear the saved steps for this profile{" "}
+            Clear the saved steps and Python scripts for this profile{" "}
             {pending.shared ? "on every synced device" : "on this device"}?
           </p>
           <button

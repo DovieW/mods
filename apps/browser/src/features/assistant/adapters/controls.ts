@@ -1,3 +1,4 @@
+import { installation } from "../domain/python";
 import { z } from "zod";
 import type { ScopeMode } from "./scope";
 
@@ -13,6 +14,7 @@ export const libraryPermissions = new Map<
 const key = "mods.assistant.controls.v1";
 const schema = z.object({
   programmatic: z.boolean().default(true),
+  python: installation.nullable().default(null),
   memory: z.boolean().default(true),
   workspaceNetwork: z.boolean().default(false),
   disabled: z.array(z.string()).default([]),
@@ -39,6 +41,13 @@ export function selected(name: string, values: Controls) {
     : !values.disabled.includes(name);
 }
 export function allowed(name: string, mode: ScopeMode, state: Access) {
+  if (
+    name.startsWith("python_") &&
+    (!state.values.python ||
+      chrome.extension.inIncognitoContext ||
+      (name === "python_list" && !state.values.memory))
+  )
+    return false;
   if (name.startsWith("workflow_") && !state.values.memory) return false;
   const permission = libraryPermissions.get(name);
   return (

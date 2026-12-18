@@ -2074,7 +2074,21 @@ async function fixture() {
     await click("Browser scope");
     await click("All tabs");
     await screenshot("codex-chat", 360);
-    await activate("Codex settings");
+    await until(
+      () =>
+        evaluate(
+          `document.querySelector('[aria-label="Browser scope"]')?.getAttribute('aria-expanded') === 'false' && !document.querySelector('[role="listbox"]')`,
+        ),
+      "Scope menu did not close",
+    );
+    await click("Codex settings");
+    await until(
+      () =>
+        evaluate(
+          `Boolean(document.querySelector('.codex-menu .assistant-access ul li'))`,
+        ),
+      "Codex tool menu did not finish opening",
+    );
     await screenshot("codex-settings", 420);
     assert.equal(
       await evaluate(
@@ -2082,6 +2096,13 @@ async function fixture() {
       ),
       true,
     );
+    // Resizing and opening the tool drawer can reposition the popover.
+    // Let the layout settle before targeting its combobox with the mouse.
+    await send("Runtime.evaluate", {
+      expression:
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+      awaitPromise: true,
+    });
     await click("Codex execution access");
     await click("Codex · Workspace write");
     await click("Daybreak access");

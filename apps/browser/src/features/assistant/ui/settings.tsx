@@ -1,3 +1,4 @@
+import { PythonSettings } from "./python-settings";
 import { WorkspaceSettings } from "./workspace-settings";
 import { programReadable } from "../domain/tools";
 import { useEffect, useState } from "react";
@@ -218,7 +219,11 @@ export function AssistantSettings() {
   if (!access) return <p>Loading tools…</p>;
   const { values, permissions } = access;
   const entries = format === "codex" ? codexTools(tools) : tools.entries();
-  const enabled = entries.filter((t) => selected(t.name, values));
+  const enabled = entries.filter(
+    (t) =>
+      selected(t.name, values) &&
+      (!t.name.startsWith("python_") || values.python),
+  );
   const filtered = entries.filter(
     (t) =>
       (filter === "all" ||
@@ -407,6 +412,7 @@ export function AssistantSettings() {
         network={values.workspaceNetwork}
         save={save}
       />
+      <PythonSettings installed={values.python} />
       <fieldset id="assistant-tools">
         <legend>
           Browser tools · {enabled.length} of {entries.length} enabled
@@ -469,6 +475,9 @@ export function AssistantSettings() {
                       <div className="assistant-line">
                         <Checkbox
                           aria-label={"Enable " + t.name}
+                          disabled={
+                            t.name.startsWith("python_") && !values.python
+                          }
                           checked={on}
                           onCheckedChange={(v) => {
                             void update(toggleTool(t.name, v === true));
@@ -489,13 +498,15 @@ export function AssistantSettings() {
                               ? "Review"
                               : "Routine"}{" "}
                           ·{" "}
-                          {!on
-                            ? "Disabled"
-                            : missing
-                              ? "Permission needed"
-                              : permission
-                                ? "Enabled in All tabs"
-                                : "Enabled"}
+                          {t.name.startsWith("python_") && !values.python
+                            ? "Install offline Python above"
+                            : !on
+                              ? "Disabled"
+                              : missing
+                                ? "Permission needed"
+                                : permission
+                                  ? "Enabled in All tabs"
+                                  : "Enabled"}
                         </small>
                         {permission && missing && on && (
                           <button

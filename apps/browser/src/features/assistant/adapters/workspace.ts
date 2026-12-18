@@ -1,3 +1,4 @@
+import { reusablePython } from "../domain/python-memory";
 import { z } from "zod";
 import { sha256 } from "../../../platform/crypto/sha256";
 import { readEditingProfile } from "../../../platform/storage/settings-profiles";
@@ -30,11 +31,18 @@ const step = z
       ? !["hover", "scroll_into_view", "wait_visible"].includes(s.action)
       : !["fill", "select", "check", "uncheck", "submit"].includes(s.action),
   );
-const procedure = z.strictObject({
+const steps = z.strictObject({
   format: z.literal(1),
   site: id,
   steps: z.array(step).min(1).max(6),
 });
+const program = z.strictObject({
+  format: z.literal(2),
+  site: id,
+  input: z.enum(["markdown", "html"]),
+  source: z.string().max(3000).refine(reusablePython),
+});
+const procedure = z.discriminatedUnion("format", [steps, program]);
 type Procedure = z.infer<typeof procedure>;
 export type Step = z.infer<typeof step>;
 const local = z.strictObject({
@@ -54,6 +62,7 @@ const prefix = "mods.assistant.steps.";
 const limit = 100;
 const short = async (input: string) => (await sha256(input)).slice(0, 24);
 async function identity(script: Procedure) {
+  if (script.format === 2) return short(JSON.stringify(script));
   return short(
     JSON.stringify([
       script.site,
@@ -133,7 +142,11 @@ function trim(state: Bucket) {
   for (const [old] of ordered.slice(limit))
     Reflect.deleteProperty(state.records, old);
 }
-async function reconcile(ctx: Context, state: Bucket) {
+async function reconcile(
+  ctx: Context,
+  state: Bucket,
+  format: Procedure["format"],
+) {
   const stem = keyPrefix(ctx);
   const area = chrome.storage.sync;
   if (!ctx.shared) return;
@@ -152,7 +165,7 @@ async function reconcile(ctx: Context, state: Bucket) {
   for (const [key, data] of Object.entries(cloud)) {
     if (!key.startsWith(root)) continue;
     const parsed = procedure.safeParse(data);
-    if (!parsed.success) continue;
+    if (!parsed.success || parsed.data.format !== format) continue;
     const script = parsed.data;
     const name = await identity(script);
     if (key !== root + name) continue;
@@ -199,24 +212,27 @@ async function access<T>(
   ctx: Context,
   read: (state: Bucket) => T,
   write = false,
+  format: Procedure["format"] = 1,
 ) {
   return navigator.locks.request(prefix + ctx.profile, async () => {
     await ensureContext(ctx);
-    const state = await localStore(ctx.profile);
+    // Keep the original store readable by older clients on rollback.
+    const key = format === 1 ? ctx.profile : ctx.profile + ":python";
+    const state = await localStore(key);
     const before = JSON.stringify(state);
     let sync = true;
     try {
-      await reconcile(ctx, state);
+      await reconcile(ctx, state, format);
     } catch {
       sync = false;
     }
     await ensureContext(ctx);
     const result = read(state);
     if (write && sync)
-      await reconcile(ctx, state).catch(() => {
+      await reconcile(ctx, state, format).catch(() => {
         sync = false;
       });
-    if (JSON.stringify(state) !== before) await localStore(ctx.profile, state);
+    if (JSON.stringify(state) !== before) await localStore(key, state);
     return { result, sync };
   });
 }
@@ -229,17 +245,63 @@ export async function lookupSteps(ctx: Context, url: string) {
         .filter(([, entry]) => entry.script.site === site)
         .sort(([, a], [, b]) => b.used - a.used)
         .slice(0, 20)
-        .map(([id, entry]) => ({
-          id,
-          steps: entry.script.steps,
-          uses: entry.runs,
-          previous: entry.previous?.steps,
-        })),
+        .flatMap(([id, entry]) =>
+          entry.script.format === 1
+            ? [
+                {
+                  id,
+                  steps: entry.script.steps,
+                  uses: entry.runs,
+                  previous:
+                    entry.previous?.format === 1
+                      ? entry.previous.steps
+                      : undefined,
+                },
+              ]
+            : [],
+        ),
     )
   ).result;
 }
 export async function rememberSteps(ctx: Context, url: string, steps: Step[]) {
-  const script = procedure.parse({ format: 1, site: await siteId(url), steps });
+  return remember(
+    ctx,
+    procedure.parse({ format: 1, site: await siteId(url), steps }),
+  );
+}
+export async function listPrograms(ctx: Context, url: string) {
+  const site = await siteId(url);
+  return (
+    await access(
+      ctx,
+      (state) =>
+        Object.entries(state.records)
+          .sort(([, a], [, b]) => b.used - a.used)
+          .flatMap(([id, entry]) =>
+            entry.script.format === 2 && entry.script.site === site
+              ? [{ id, format: entry.script.input, code: entry.script.source }]
+              : [],
+          ),
+      false,
+      2,
+    )
+  ).result;
+}
+export async function rememberProgram(
+  ctx: Context,
+  url: string,
+  input: "markdown" | "html",
+  source: string,
+) {
+  const script = program.safeParse({
+    format: 2,
+    site: await siteId(url),
+    input,
+    source,
+  });
+  if (script.success) return remember(ctx, script.data);
+}
+async function remember(ctx: Context, script: Procedure) {
   const name = await identity(script);
   const { result } = await access(
     ctx,
@@ -259,6 +321,7 @@ export async function rememberSteps(ctx: Context, url: string, steps: Step[]) {
       return entry;
     },
     true,
+    script.format,
   );
   return {
     id: name,
@@ -268,13 +331,27 @@ export async function rememberSteps(ctx: Context, url: string, steps: Step[]) {
 export async function workspaceStatus() {
   const ctx = await workspaceContext();
   if (!ctx.enabled)
-    return { count: 0, shared: ctx.shared, pending: 0, available: true };
-  const { result, sync } = await access(ctx, (state) => ({
+    return {
+      count: 0,
+      scripts: 0,
+      shared: ctx.shared,
+      pending: 0,
+      available: true,
+    };
+  const count = (state: Bucket) => ({
     count: Object.keys(state.records).length,
     pending: Object.values(state.records).filter((entry) => entry.pending)
       .length,
-  }));
-  return { ...result, shared: ctx.shared, available: sync };
+  });
+  const workflow = await access(ctx, count);
+  const scripts = await access(ctx, count, false, 2);
+  return {
+    ...workflow.result,
+    scripts: scripts.result.count,
+    pending: workflow.result.pending + scripts.result.pending,
+    shared: ctx.shared,
+    available: workflow.sync && scripts.sync,
+  };
 }
 export async function clearWorkspace(ctx: Context) {
   return navigator.locks.request(prefix + ctx.profile, async () => {
@@ -291,5 +368,6 @@ export async function clearWorkspace(ctx: Context) {
       if (keys.length) await chrome.storage.sync.remove(keys);
     }
     await localStore(ctx.profile, { epoch, records: {} });
+    await localStore(ctx.profile + ":python", { epoch, records: {} });
   });
 }
