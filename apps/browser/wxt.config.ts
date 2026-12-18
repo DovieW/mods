@@ -143,6 +143,10 @@ export default defineConfig({
       ]) {
         files.push({ absoluteSrc: resolve(name), relativeDest: name });
       }
+      files.push({
+        absoluteSrc: resolve("node_modules/@mozilla/readability/LICENSE.md"),
+        relativeDest: "third-party/readability-LICENSE",
+      });
       for (const library of [
         "mediabunny",
         "darkreader",

@@ -1,4 +1,4 @@
-export const captureModes = ["fast", "scroll"] as const;
+export const captureModes = ["auto", "fast", "scroll"] as const;
 export const captureOutputs = ["actions", "quiet", "editor"] as const;
 export type CaptureMode = (typeof captureModes)[number];
 export type CaptureOutput = (typeof captureOutputs)[number];
@@ -9,6 +9,7 @@ export type CropBox = { x: number; y: number; width: number; height: number };
 
 export type CapturePanel = {
   seconds?: number;
+  detail?: string;
   id: string;
   status: string;
   phase: "progress" | "ready" | "retry" | "error";

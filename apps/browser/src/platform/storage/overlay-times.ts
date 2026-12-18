@@ -1,6 +1,7 @@
 import { defaultOverlaySeconds } from "../../contracts/overlay";
 export const noticeKey = "mods.overlayTimes.v1";
 export const noticeLabels = {
+  markdown: "Page Markdown copy options",
   capture: "Full-page screenshot actions",
   captureError: "Capture errors and retry",
   dark: "Dark mode applied",

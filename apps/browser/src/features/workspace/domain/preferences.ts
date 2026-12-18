@@ -62,7 +62,7 @@ export const preferenceDefaults = {
   bookmarkSearchUrls: false,
   ...screenshotLabelDefaults,
   ...chatgptDefaults,
-  fullPageMode: "fast" as CaptureMode,
+  fullPageMode: "auto" as CaptureMode,
   fullPageOutput: "actions" as CaptureOutput,
   pins: ["copy-url", "copy-screenshot", "switch-to-last-tab", "pause-all-tabs"],
   popupItems: [] as string[],

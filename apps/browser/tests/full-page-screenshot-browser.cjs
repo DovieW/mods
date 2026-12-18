@@ -47,6 +47,9 @@ ${Array.from({ length: 10 }, (_, index) => `<div class="range">Selectable marker
         .length,
       1,
     );
+    // Reproduce the old saved shortcut in a test profile without changing
+    // the keys assigned in the user's Chrome profile.
+    visible.suggested_key = "Alt+Shift+S";
     // Playwright opens an extension page rather than clicking Chrome's toolbar.
     // Chrome requires activeTab or all-sites access for captureVisibleTab.
     manifest.host_permissions = ["<all_urls>"];
@@ -83,6 +86,12 @@ ${Array.from({ length: 10 }, (_, index) => `<div class="range">Selectable marker
     const settings = await context.newPage();
     await settings.goto(base + "/options.html#Screenshots");
     await settings.getByRole("combobox", { name: "Capture method" }).waitFor();
+    await settings.getByText(/Chrome currently uses/).waitFor();
+    if (process.env.MODS_UI_ARTIFACTS)
+      await settings.screenshot({
+        path: path.join(process.env.MODS_UI_ARTIFACTS, "capture-method.png"),
+        fullPage: true,
+      });
     // Exercise capturing immediately after foregrounding a tab loaded in the background.
     await settings.bringToFront();
     await source.goto(url);
@@ -370,12 +379,113 @@ ${Array.from({ length: 10 }, (_, index) => `<div class="range">Selectable marker
       execFileSync("pdftotext", [printFile, "-"], { encoding: "utf8" }),
       /Selectable marker 9/,
     );
+    // A web app with a stationary shell, sticky toolbar and late results.
+    // A viewport-only capture of the document cannot see the last section.
+    await source.goto(url + "/nested");
+    const startSize = await source.evaluate(() => {
+      document.documentElement.style.overflow = "hidden";
+      document.documentElement.style.filter = "opacity(1)";
+      const panel = document.createElement("main");
+      panel.style.cssText =
+        "position:fixed;inset:44px 25px 15px 85px;overflow:auto;border:2px solid white;background:#235fad";
+      const header = document.createElement("header");
+      header.style.cssText =
+        "position:sticky;top:0;height:36px;background:#00ee66";
+      panel.append(
+        header,
+        ...Array.from(document.querySelectorAll(".range")).slice(0, 3),
+      );
+      for (const other of document.querySelectorAll(".range")) other.remove();
+      document.body.append(panel);
+      panel.scrollTop = 112;
+      panel.addEventListener("scroll", () => {
+        if (panel.scrollTop < 200 || panel.childElementCount > 4) return;
+        const last = document.createElement("div");
+        last.className = "range";
+        panel.append(last);
+      });
+      return { width: panel.clientWidth, height: panel.scrollHeight };
+    });
+    assert.equal((await invoke("copy-full-page-screenshot")).ok, true);
+    await waitText("Full-page screenshot copied.");
+    assert.ok(
+      await shadowNode(
+        (node) =>
+          node.localName === "p" &&
+          node.children?.[0]?.nodeValue.endsWith("Main panel"),
+      ),
+    );
+    assert.deepEqual(
+      await source.evaluate(() => [
+        document.querySelector("main").scrollTop,
+        document.querySelector("header").style.top,
+      ]),
+      [112, "0px"],
+    );
+    const panelClipboard = Buffer.from((await paste()).bytes);
+    const panelImage = sharp(panelClipboard);
+    if (process.env.MODS_UI_ARTIFACTS)
+      await panelImage
+        .clone()
+        .toFile(path.join(process.env.MODS_UI_ARTIFACTS, "nested.png"));
+    const panelSize = await panelImage.metadata();
+    const scale = await source.evaluate(() => devicePixelRatio);
+    assert.equal(panelSize.width, Math.ceil(startSize.width * scale));
+    assert.equal(panelSize.height, Math.ceil((startSize.height + 600) * scale));
+    for (const [top, color] of [
+      [10, [0, 238, 102]],
+      [550, [35, 95, 173]],
+      [880, [136, 136, 136]],
+      [2390, [156, 65, 24]],
+    ]) {
+      const value = await panelImage
+        .clone()
+        .extract({
+          left: 100,
+          top: Math.floor(top * scale),
+          width: 1,
+          height: 1,
+        })
+        .removeAlpha()
+        .raw()
+        .toBuffer();
+      assert.deepEqual([...value], color, "scrolling panel row " + top);
+    }
+    await source.setViewportSize({ width: 320, height: 180 });
+    await source.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    const action = await waitText("Open crop editor");
+    await cdp.send("DOM.scrollIntoViewIfNeeded", { nodeId: action.nodeId });
+    const { model: box } = await cdp.send("DOM.getBoxModel", {
+      nodeId: action.nodeId,
+    });
+    assert.ok(
+      box.border[0] >= 0 &&
+        box.border[1] >= 0 &&
+        box.border[4] <= 320 &&
+        box.border[5] <= 180,
+    );
+    if (process.env.MODS_UI_ARTIFACTS)
+      await source.screenshot({
+        path: path.join(process.env.MODS_UI_ARTIFACTS, "panel.png"),
+      });
+    await source.setViewportSize({ width: 800, height: 600 });
+    console.log(
+      "Auto capture verified nested scrolling, sticky toolbar, lazy growth and a short viewport",
+    );
     await source.goto(url + "/large");
     assert.equal((await invoke("copy-full-page-fast")).ok, true);
     await waitText(
       "Full page captured. Open the crop editor to copy a smaller image or save the full PDF.",
     );
-    assert.equal((await paste()).text, printFile);
+    assert.ok(
+      panelClipboard.equals(Buffer.from((await paste()).bytes)),
+      "Oversized image preserves the clipboard",
+    );
     const [largeEditor] = await Promise.all([
       context.waitForEvent("page"),
       click("Open crop editor"),

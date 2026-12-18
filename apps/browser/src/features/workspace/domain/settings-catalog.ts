@@ -744,6 +744,11 @@ const settingsCatalog = {
     section: "Customize",
     search: [
       [
+        "overlay-markdown",
+        "Page Markdown copy options duration",
+        "clean plain text whole page timeout",
+      ],
+      [
         "overlay-capture",
         "Full-page screenshot actions duration",
         "capture timer progress cancel",

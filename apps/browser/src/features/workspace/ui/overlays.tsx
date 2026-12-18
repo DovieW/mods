@@ -11,6 +11,7 @@ const labels = {
 };
 type Key = keyof typeof labels;
 const owners: Record<Key, string> = {
+  markdown: "Page Markdown",
   dark: "Dark mode",
   slow: "Performance",
   tools: "WebMCP inspector",

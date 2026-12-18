@@ -1,25 +1,45 @@
+import { mountViewportPanel, panelLayout } from "../../../ui/viewport-panel";
 import type { CapturePanel } from "../../../contracts/full-page-screenshot";
 
-export type PanelWindow = Window & { __modsFullPagePanel?: HTMLElement };
+export type PanelWindow = Window & {
+  __modsFullPagePanel?: HTMLElement;
+  __modsPanelLife?: AbortController;
+  __modsCaptureRequest?: CapturePanel;
+};
 
 export function removeCapturePanel() {
   const page = window as PanelWindow;
-  page.__modsFullPagePanel?.remove();
+  page.__modsPanelLife?.abort();
+  delete page.__modsPanelLife;
+  delete page.__modsCaptureRequest;
   delete page.__modsFullPagePanel;
 }
 
 // Chrome serializes this function into the extension's isolated world.
-export function showCapturePanel(info: CapturePanel) {
+export function queueCapturePanel(info: CapturePanel) {
+  (window as PanelWindow).__modsCaptureRequest = info;
+}
+
+// Consume only the latest request in this document's isolated world.
+export function showCapturePanel() {
   const page = window as PanelWindow;
-  page.__modsFullPagePanel?.remove();
+  const info = page.__modsCaptureRequest;
+  if (!info) return;
+  renderPanel(page, info);
+}
+
+function renderPanel(page: PanelWindow, info: CapturePanel) {
+  removeCapturePanel();
+  const controller = new AbortController();
+  page.__modsPanelLife = controller;
   const host = document.createElement("div");
   page.__modsFullPagePanel = host;
-  host.style.cssText =
-    "all:initial;position:fixed;bottom:20px;right:20px;z-index:2147483647;color-scheme:dark";
+
   const shadow = host.attachShadow({ mode: "closed" });
   const style = new CSSStyleSheet();
   style.replaceSync(`
-    section { box-sizing:border-box; width:min(380px,calc(100vw - 40px)); background:#171c23; color:#eef3fa;
+    ${panelLayout}
+    section { width:380px; background:#171c23; color:#eef3fa;
       border:1px solid #566070; border-radius:10px; padding:14px; box-shadow:0 4px 24px #0006; font:14px/1.4 system-ui; }
     strong { font-size:15px; } p { margin:6px 0 10px; overflow-wrap:anywhere; }
     button,select { font:inherit; color:inherit; background:#232c37; border:1px solid #627184; border-radius:5px;
@@ -29,7 +49,7 @@ export function showCapturePanel(info: CapturePanel) {
     .controls button,.controls select { margin:0; }
     button:focus-visible,select:focus-visible { outline:2px solid #90c8ff; }
     button:disabled { opacity:.6; cursor:wait; } [data-close] { float:right; padding:0 6px; }
-    @media print { :host { display:none !important; } }
+
   `);
   shadow.adoptedStyleSheets = [style];
   const panel = document.createElement("section");
@@ -46,15 +66,24 @@ export function showCapturePanel(info: CapturePanel) {
   close.setAttribute("aria-label", "Dismiss screenshot actions");
   close.onclick = (event) => {
     if (event.isTrusted) {
-      host.remove();
-      if (page.__modsFullPagePanel === host) delete page.__modsFullPagePanel;
+      if (page.__modsFullPagePanel === host) removeCapturePanel();
     }
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const { signal } = controller;
+  signal.addEventListener(
+    "abort",
+    () => {
+      clearTimeout(timer);
+    },
+    { once: true },
+  );
+  document.addEventListener("visibilitychange", schedule, { signal });
   function schedule() {
     clearTimeout(timer);
     if (
       !info.seconds ||
+      document.hidden ||
       !host.isConnected ||
       host.matches(":hover") ||
       shadow.activeElement ||
@@ -63,8 +92,7 @@ export function showCapturePanel(info: CapturePanel) {
       return;
     timer = setTimeout(() => {
       if (page.__modsFullPagePanel !== host) return;
-      host.remove();
-      delete page.__modsFullPagePanel;
+      removeCapturePanel();
     }, info.seconds * 1000);
   }
   host.addEventListener("pointerenter", () => {
@@ -158,8 +186,15 @@ export function showCapturePanel(info: CapturePanel) {
     button("Save PDF & copy path", () => layout.value);
     button("Open crop editor", "editor");
   }
-  panel.append(close, title, status, controls);
+  panel.append(close, title, status);
+  if (info.detail) {
+    const detail = document.createElement("p");
+    detail.style.color = "#9eacbc";
+    detail.textContent = info.detail;
+    panel.append(detail);
+  }
+  panel.append(controls);
   shadow.append(panel);
-  document.documentElement.append(host);
+  mountViewportPanel(host, "right", signal);
   schedule();
 }

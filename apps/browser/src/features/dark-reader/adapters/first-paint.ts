@@ -1,6 +1,16 @@
 // The isolated world is shared by this extension's scripts in one document.
 const finish = Symbol.for("mods.autoDark.reveal");
-const world = globalThis as typeof globalThis & { [finish]?: () => void };
+const sample = Symbol.for("mods.autoDark.sample");
+const world = globalThis as typeof globalThis & {
+  [finish]?: () => void;
+  [sample]?: () => void;
+};
+
+// Drop only the temporary root colors. The cover stays in place while the
+// engine measures the site's real colors and prepares its first styles.
+export function exposeSiteColors() {
+  world[sample]?.();
+}
 export function revealPage() {
   world[finish]?.();
 }
@@ -34,21 +44,29 @@ function start(learned: boolean) {
   // brightness detection. A constructed sheet works even before <html> exists.
   revealPage();
   const sheet = new CSSStyleSheet({ media: "screen" });
-  sheet.replaceSync(
-    learned
-      ? `html:root,html:root body {
-    background-color:#181a1b!important; color:#e8e6e3!important; color-scheme:dark!important
-  }`
-      : `html:root::before {
-    content:""!important; position:fixed!important; inset:0!important;
+  const cover = `html:root::before {
+    content:""!important; display:block!important; position:fixed!important; inset:0!important;
     pointer-events:none!important; z-index:2147483647!important;
     background:rgba(13,17,23,.93)!important;
-  }`,
+  }`;
+  sheet.replaceSync(
+    cover +
+      (learned
+        ? `html:root,html:root body {
+    background-color:#181a1b!important; color:#e8e6e3!important; color-scheme:dark!important
+  }`
+        : ""),
   );
+  if (learned)
+    world[sample] = () => {
+      sheet.replaceSync(cover);
+      Reflect.deleteProperty(world, sample);
+    };
   document.adoptedStyleSheets.push(sheet);
   function remove() {
     clearTimeout(timer);
     Reflect.deleteProperty(world, finish);
+    Reflect.deleteProperty(world, sample);
     const index = document.adoptedStyleSheets.indexOf(sheet);
     if (index >= 0) document.adoptedStyleSheets.splice(index, 1);
   }

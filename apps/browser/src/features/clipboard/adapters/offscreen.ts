@@ -83,18 +83,25 @@ export function registerOffscreen() {
       url?: unknown;
       labelStyle?: unknown;
       snapshots?: unknown;
+      format?: unknown;
     };
     if (message.target !== "offscreen" || sender.id !== chrome.runtime.id)
       return;
     if (message.type === pageMarkdownMessage) {
       if (sender.url !== chrome.runtime.getURL("background.js")) return false;
+      const format =
+        message.format === "text" || message.format === "full"
+          ? message.format
+          : "clean";
       const snapshots = message.snapshots;
       if (!validPageSnapshots(snapshots)) {
         respond({ ok: false });
         return false;
       }
       void import("./page-markdown-converter")
-        .then(({ convertPages }) => ({ ok: copyText(convertPages(snapshots)) }))
+        .then(({ convertPages }) => ({
+          ok: copyText(convertPages(snapshots, format)),
+        }))
         .then(respond, () => {
           respond({ ok: false });
         });

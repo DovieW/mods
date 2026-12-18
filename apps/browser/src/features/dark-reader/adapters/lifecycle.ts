@@ -1,4 +1,4 @@
-import { revealPage, startedKnownTheme } from "./first-paint";
+import { exposeSiteColors, revealPage, startedKnownTheme } from "./first-paint";
 import { repairKey } from "../domain/repairs";
 import { siteStyle } from "../domain/sites";
 import type { Theme } from "../domain/theme";
@@ -13,6 +13,27 @@ import {
   autoDarkPermissionKey,
   readExcludedSites,
 } from "./automatic-settings";
+
+// A blocking script or deferred module can hold DOMContentLoaded long after
+// the app is visible. Watch only the parser's creation of the document body.
+async function waitForBody(signal: AbortSignal) {
+  if (document.querySelector("body") || document.readyState !== "loading")
+    return;
+  await new Promise<void>((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (document.querySelector("body")) done();
+    });
+    function done() {
+      observer.disconnect();
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    const timeout = setTimeout(done, 2000);
+    signal.addEventListener("abort", done, { once: true });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+}
 
 export async function applyDarkTheme(
   renderTheme: (theme: Theme, signal: AbortSignal, css: string) => () => void,
@@ -39,13 +60,20 @@ export async function applyDarkTheme(
       t.engine === "dynamicTheme" &&
       document.querySelector('meta[name="darkreader-lock"]');
     if (!locked) clear = renderTheme(t, lifecycle.signal, css);
-    revealPage();
     if (t.mode !== 1) {
+      revealPage();
       if (locked) stop();
       return false;
     }
     // Dark Reader may return before its styles settle, or leave an opaque
     // application surface white. Its own marker is not proof of a dark page.
+    if (
+      !locked &&
+      (t.engine === "cssFilter" ||
+        inspectPageBrightness(tailored, true) === "dark")
+    ) {
+      revealPage();
+    }
     if (!locked)
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 300);
@@ -59,7 +87,10 @@ export async function applyDarkTheme(
       return applied && initial === "bright";
     }
     const result = inspectPageBrightness(tailored, true);
-    if (result === "dark" && !locked) return true;
+    if (result === "dark" && !locked) {
+      revealPage();
+      return true;
+    }
     if (!tailored && result === "bright" && initial === "bright") {
       // Remove the dynamic engine first. Never invert an already dark page
       // or stack a filter over another extension.
@@ -71,7 +102,10 @@ export async function applyDarkTheme(
           lifecycle.signal,
           css,
         );
-        if (inverted()) return true;
+        if (inverted()) {
+          revealPage();
+          return true;
+        }
       }
       stop();
     } else if (locked || result === "bright") stop();
@@ -80,6 +114,7 @@ export async function applyDarkTheme(
   const stop = () => {
     if (lifecycle.signal.aborted) return;
     lifecycle.abort();
+    revealPage();
     Reflect.deleteProperty(globalThis, token);
     chrome.storage.onChanged.removeListener(settingsChanged);
     removeNotice?.();
@@ -126,31 +161,16 @@ export async function applyDarkTheme(
   }
   chrome.storage.onChanged.addListener(settingsChanged);
   try {
-    const allowed: unknown = await chrome.runtime.sendMessage({
-      type: "mods.auto-dark.allowed",
-    });
+    const [allowed, policy] = await Promise.all([
+      chrome.runtime.sendMessage<unknown, unknown>({
+        type: "mods.auto-dark.allowed",
+      }),
+      pagePolicy(location.hostname),
+      early ? waitForBody(lifecycle.signal) : undefined,
+    ]);
     lifecycle.signal.throwIfAborted();
-    const policy = await pagePolicy(location.hostname);
-    lifecycle.signal.throwIfAborted();
-    if (early) {
-      if (document.readyState === "loading")
-        await new Promise<void>((resolve) => {
-          document.addEventListener(
-            "DOMContentLoaded",
-            () => {
-              resolve();
-            },
-            {
-              once: true,
-            },
-          );
-        });
-      lifecycle.signal.throwIfAborted();
-      // Sample the site's own colors and render in the same task, without a
-      // light frame in between. A new native dark theme takes precedence.
-      revealPage();
-    }
-    const light = inspectPageBrightness(tailored);
+    if (early) exposeSiteColors();
+    let light = inspectPageBrightness(tailored);
     if (
       early &&
       allowed === true &&
@@ -158,18 +178,13 @@ export async function applyDarkTheme(
       !policy.force &&
       (light === "dark" || light === "unknown")
     ) {
-      // Release the toggle while a known site replaces its startup screen.
-      // The worker checks permissions and rules again before injection.
-      stop();
+      // A known site may now have its own dark theme or a temporary spinner.
+      // Keep the cover through the loading shell and recheck once.
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 750);
       });
-      if (
-        !Reflect.has(globalThis, token) &&
-        inspectPageBrightness(tailored) === "bright"
-      )
-        await chrome.runtime.sendMessage({ type: "mods.auto-dark.apply" });
-      return;
+      lifecycle.signal.throwIfAborted();
+      light = inspectPageBrightness(tailored);
     }
     initial = light;
     if (

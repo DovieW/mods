@@ -1035,6 +1035,10 @@ export function Options({
                     setOutput={(output) =>
                       void save("fullPageOutput", output).catch(fail)
                     }
+                    visibleShortcut={
+                      allActions.find(({ id }) => id === "copy-screenshot")
+                        ?.key ?? ""
+                    }
                     shortcut={
                       allActions.find(
                         ({ id }) => id === "copy-full-page-screenshot",

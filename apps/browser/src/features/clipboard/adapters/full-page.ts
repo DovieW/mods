@@ -19,7 +19,7 @@ import { createFullPageEngine } from "./full-page-engine";
 import { compactPng } from "./png-size";
 import { composeImage } from "./full-page-image";
 import { noticeKey, noticeTime } from "../../../platform/storage/overlay-times";
-import { removeCapturePanel, showCapturePanel } from "./full-page-panel";
+import { removeCapturePanel, queueCapturePanel } from "./full-page-panel";
 import {
   pruneCaptures,
   readCapture,
@@ -184,8 +184,15 @@ export function createFullPage(
           return;
         }
       }
-      const [injected] = await engine.execute(source, showCapturePanel, panel);
-      if (injected) return;
+      const [frame] = await engine.execute(source, queueCapturePanel, panel);
+      if (frame?.documentId) {
+        await chrome.scripting.executeScript({
+          target: { tabId: source.tab.id, documentIds: [frame.documentId] },
+          files: ["capture-panel.js"],
+          injectImmediately: true,
+        });
+        return;
+      }
     } catch {
       // Chrome can deny injection on protected pages.
     }
@@ -292,12 +299,9 @@ export function createFullPage(
       )
         abort();
     }
+    let scrolling = mode === "scroll";
     function tabActivated(info: chrome.tabs.OnActivatedInfo) {
-      if (
-        mode === "scroll" &&
-        info.windowId === tab.windowId &&
-        info.tabId !== tab.id
-      )
+      if (scrolling && info.windowId === tab.windowId && info.tabId !== tab.id)
         abort();
     }
     function tabRemoved(id: number) {
@@ -305,7 +309,7 @@ export function createFullPage(
     }
     function focusChanged(id: number) {
       if (
-        mode === "scroll" &&
+        scrolling &&
         id !== tab.windowId &&
         id !== chrome.windows.WINDOW_ID_NONE
       )
@@ -333,16 +337,27 @@ export function createFullPage(
         throw Error("Close a crop editor before starting another capture.");
       await check();
       await engine.execute(source, removeCapturePanel).catch(() => {});
-      if (mode === "scroll") {
-        const [frame] = await engine.execute(source, () => true);
-        if (frame?.documentId) source.documentId = frame.documentId;
+      const layout = await engine.measure(source);
+      scrolling ||= layout.nested || (mode === "auto" && layout.lazy);
+      const stitch = async () => {
+        scrolling = true;
+        await check();
         await show(source, {
           id,
           phase: "progress",
-          status: "Scrolling and capturing the full page…",
+          status: layout.nested
+            ? "Capturing the scrollable panel…"
+            : "Scrolling and capturing the full page…",
         });
-      }
-      const image = await engine[mode](source, check);
+        return engine.scroll(source, check);
+      };
+      const image = scrolling
+        ? await stitch()
+        : await engine.fast(source, check, layout).catch((error: unknown) => {
+            if (mode !== "auto" || signal.signal.aborted) throw error;
+            return stitch();
+          });
+      const detail = `${image.width} × ${image.height} px · ${layout.nested ? "Scroll and stitch · Main panel" : scrolling ? "Scroll and stitch" : "Fast"}`;
       await check();
       const result: Result = { id, source, at: Date.now(), phase: "ready" };
       await saveCapture(id, image);
@@ -393,13 +408,13 @@ export function createFullPage(
       }
       if (output === "editor") await openEditor(result);
       else if (output !== "quiet" || !copied)
-        await show(source, { id, phase: "ready", status });
+        await show(source, { id, phase: "ready", status, detail });
       else {
         await deleteResult(id);
         await engine.execute(source, removeCapturePanel).catch(() => {});
       }
     } catch (error) {
-      const retry = mode === "fast" && !signal.signal.aborted;
+      const retry = mode === "fast" && !scrolling && !signal.signal.aborted;
       await deleteResult(id).catch(() => {});
       if (retry) {
         const at = Date.now();

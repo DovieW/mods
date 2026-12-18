@@ -234,6 +234,7 @@ export function registerAutomaticDarkReader() {
       if (type === "mods.auto-dark.apply") {
         await chrome.scripting.executeScript({
           target,
+          injectImmediately: true,
           files: [darkScript(hostname)],
         });
         return true;

@@ -16,6 +16,7 @@ export function FullPageSettings({
   output,
   setMode,
   setOutput,
+  visibleShortcut,
   shortcut,
   editShortcut,
 }: {
@@ -23,6 +24,7 @@ export function FullPageSettings({
   output: CaptureOutput;
   setMode: (mode: CaptureMode) => void;
   setOutput: (output: CaptureOutput) => void;
+  visibleShortcut: string;
   shortcut: string;
   editShortcut: () => void;
 }) {
@@ -43,8 +45,8 @@ export function FullPageSettings({
     <fieldset className="settings-group">
       <legend>Full-page capture</legend>
       <p>
-        Run Fast full-page capture or Scroll and stitch full page from the
-        command palette. Use the options below to set what your shortcut does.
+        Choose how Capture full page works from the command palette, toolbar or
+        shortcut.
       </p>
       <div className="settings-field-grid">
         <div className="field">
@@ -53,6 +55,7 @@ export function FullPageSettings({
             id="full-page-capture-method"
             value={mode}
             options={[
+              ["auto", "Automatic"],
               ["fast", "Fast"],
               ["scroll", "Scroll and stitch"],
             ]}
@@ -80,9 +83,22 @@ export function FullPageSettings({
         </div>
       </div>
       <p className="muted">
-        Fast uses Chrome’s debugger briefly. Scroll and stitch can load content
-        that appears only as you scroll.
+        Automatic uses fast capture when possible and scrolls through long
+        panels or lazy-loaded content. Fast capture and retries for a clipped
+        image briefly use Chrome’s debugger.
       </p>
+      {!shortcut &&
+      visibleShortcut.replaceAll(" ", "").toLowerCase() === "alt+shift+s" ? (
+        <p>
+          Chrome currently uses <kbd>{visibleShortcut}</kbd> for the visible
+          area only. To use it for full pages, move the visible screenshot to{" "}
+          <kbd>Alt+S</kbd> first.
+        </p>
+      ) : visibleShortcut ? (
+        <p className="muted">
+          Visible area only <kbd>{visibleShortcut}</kbd>
+        </p>
+      ) : null}
       <div className="settings-actions">
         <span>
           {shortcut ? "Capture full page" : "Suggested shortcut"}{" "}

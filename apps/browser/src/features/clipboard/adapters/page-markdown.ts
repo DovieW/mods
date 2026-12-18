@@ -2,6 +2,7 @@ import type {
   CommandHandler,
   CommandContext,
 } from "../../../contracts/browser";
+import { listenerScope } from "../../../platform/chrome/listeners";
 import { commandError } from "../../../core/actions/errors";
 import { succeeded } from "../../../contracts/action-messages";
 import {
@@ -18,9 +19,10 @@ function targets({ selected, active }: CommandContext) {
 }
 
 export function createPageMarkdown(
-  chrome: Pick<BrowserPort, "scripting" | "tabs">,
+  chrome: Pick<BrowserPort, "scripting" | "tabs" | "runtime">,
   offscreen: OffscreenClient,
 ): CommandHandler {
+  let clearLast: (() => void) | undefined;
   return async (context, _granted, source) => {
     const { active, window } = context;
     const selected = targets(context);
@@ -53,6 +55,7 @@ export function createPageMarkdown(
 
     const { capturePageMarkdown } = await import("./page-markdown-capture");
     const snapshots: PageMarkdownSnapshot[] = [];
+    let activeDocument: string | undefined;
     let remaining = pageMarkdownLimits.characters;
     for (const tab of selected) {
       const frames = await chrome.scripting
@@ -68,7 +71,9 @@ export function createPageMarkdown(
               : "page_markdown_access",
           );
         });
-      const capture = frames.find(({ frameId }) => frameId === 0)?.result;
+      const main = frames.find(({ frameId }) => frameId === 0);
+      if (tab.id === active.id) activeDocument = main?.documentId;
+      const capture = main?.result;
       if (!capture) throw commandError("page_markdown_changed");
       if ("error" in capture) throw commandError(capture.error);
       remaining -= capture.snapshot.html.length;
@@ -103,5 +108,73 @@ export function createPageMarkdown(
         throw commandError("clipboard_failed");
       });
     if (!succeeded(response)) throw commandError("clipboard_failed");
+    clearLast?.();
+    if (!activeDocument) return;
+    // Hold only the last successful batch in memory. Navigation, a new copy,
+    // worker suspension or expiry invalidates the alternative formats.
+    const scope = listenerScope();
+    const ids = new Set(selected.map((tab) => tab.id));
+    const clear = () => {
+      clearTimeout(timer);
+      scope.dispose();
+      if (clearLast === clear) clearLast = undefined;
+    };
+    const timer = setTimeout(clear, 120_000);
+    clearLast = clear;
+    scope.listen(chrome.tabs.onRemoved, (id) => {
+      if (ids.has(id)) clear();
+    });
+    scope.listen(chrome.tabs.onUpdated, (id, change) => {
+      if (
+        ids.has(id) &&
+        (change.status === "loading" || change.url || change.discarded)
+      )
+        clear();
+    });
+    scope.listen(chrome.runtime.onMessage, (raw: unknown, sender, reply) => {
+      if (
+        sender.id !== chrome.runtime.id ||
+        sender.documentId !== activeDocument ||
+        sender.tab?.id !== active.id ||
+        sender.frameId !== 0 ||
+        sender.url !== active.url ||
+        !raw ||
+        typeof raw !== "object" ||
+        !("type" in raw) ||
+        raw.type !== "mods.page-copy" ||
+        !("format" in raw)
+      )
+        return;
+      const format = raw.format;
+      if (format !== "clean" && format !== "full" && format !== "text") return;
+      void chrome.tabs
+        .get(active.id)
+        .then((tab) => {
+          if (
+            !tab.active ||
+            tab.url !== active.url ||
+            tab.pendingUrl ||
+            clearLast !== clear
+          )
+            return false;
+          return offscreen.send(pageMarkdownMessage, { snapshots, format });
+        })
+        .then(
+          (data) => {
+            reply(succeeded(data));
+          },
+          () => {
+            reply(false);
+          },
+        );
+      return true;
+    });
+    await chrome.scripting
+      .executeScript({
+        target: { tabId: active.id, documentIds: [activeDocument] },
+        files: ["page-copy-notice.js"],
+        injectImmediately: true,
+      })
+      .catch(clear);
   };
 }

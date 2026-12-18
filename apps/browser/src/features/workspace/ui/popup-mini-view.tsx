@@ -193,6 +193,9 @@ export function PopupMiniView({
       case "full-page-screenshots":
         return (
           <>
+            {action("Capture full page", () =>
+              actions?.command("copy-full-page-screenshot"),
+            )}
             {action("Fast full-page capture", () =>
               actions?.command("copy-full-page-fast"),
             )}

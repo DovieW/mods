@@ -188,17 +188,67 @@ function fixture(url) {
     );
     assert.ok(single.includes("| Header \\| Pipe | Column Two |"));
     assert.ok(single.includes("```ts\nconst x = 7;"));
-    for (const text of [
-      "Whole-page header",
-      "Whole-page footer",
-      "Below the fold",
-      "Example chart",
-    ])
+    for (const text of ["Below the fold", "Example chart"])
       assert.ok(single.includes(text), text);
     assert.doesNotMatch(
       single,
       /Fake fixture password|Omitted draft text|Hidden fixture text|Script fixture text|Iframe fixture text|javascript:/,
     );
+    assert.doesNotMatch(single, /Whole-page (header|footer)/);
+    await source.evaluate(() => {
+      document.querySelector("nav").textContent = "New content";
+      document.documentElement.style.filter = "brightness(100%)";
+    });
+    await source.setViewportSize({ width: 320, height: 180 });
+    const notice = source.locator('[data-browser-mods-notice="Page copied"]');
+    await notice.waitFor();
+    await notice.hover();
+    const bounds = await notice.boundingBox();
+    assert.ok(
+      bounds.y >= 0 &&
+        bounds.y + bounds.height <= 180 &&
+        bounds.x >= 0 &&
+        bounds.x + bounds.width <= 320,
+      JSON.stringify(bounds),
+    );
+    if (process.env.MODS_NOTICE_SCREENSHOT)
+      await source.screenshot({ path: process.env.MODS_NOTICE_SCREENSHOT });
+    const session = await context.newCDPSession(source);
+    async function clickAction(name) {
+      const { root } = await session.send("DOM.getDocument", {
+        depth: -1,
+        pierce: true,
+      });
+      function find(node) {
+        if (
+          node.localName === "button" &&
+          node.children?.[0]?.nodeValue === name
+        )
+          return node;
+        return [...(node.children ?? []), ...(node.shadowRoots ?? [])]
+          .map(find)
+          .find(Boolean);
+      }
+      const node = find(root);
+      assert.ok(node, name);
+      await session.send("DOM.scrollIntoViewIfNeeded", { nodeId: node.nodeId });
+      const { model } = await session.send("DOM.getBoxModel", {
+        nodeId: node.nodeId,
+      });
+      const b = model.content;
+      await source.mouse.click((b[0] + b[4]) / 2, (b[1] + b[5]) / 2);
+      await source.waitForTimeout(120);
+      return clipboard();
+    }
+    const full = await clickAction("Copy full page");
+    assert.match(full, /Whole-page header/);
+    assert.match(full, /Whole-page footer/);
+    assert.doesNotMatch(full, /New content/);
+    const plain = await clickAction("Copy plain text");
+    assert.match(plain, /Some important text/);
+    assert.doesNotMatch(plain, /BEGIN WEB PAGE|Whole-page header|\*\*/);
+    assert.match(await clickAction("Copy clean Markdown"), /BEGIN WEB PAGE/);
+    await source.setViewportSize({ width: 1100, height: 800 });
     assert.equal(await run(options), undefined);
 
     await select(primary, secondary);
@@ -216,12 +266,25 @@ function fixture(url) {
     assert.equal((await run()).code, "page_markdown_multiple_access");
     assert.equal(await clipboard(), multiple);
 
+    await select(primary);
+    await source.evaluate(() => {
+      document.body.innerHTML =
+        '<textarea aria-label="Paste test"></textarea><div class="sidebar">Sidebar promotions</div><div class="article-content"><h1>Feature story</h1>' +
+        "<p>In this feature, the first paragraph runs for several sentences, with punctuation, details and narrative to help readers understand the subject. The next paragraph will provide more context, with additional examples.</p>".repeat(
+          6,
+        ) +
+        '</div><div class="related">Related stories</div>';
+    });
+    assert.deepEqual(await run(), { ok: true });
+    const article = await clipboard();
+    assert.match(article, /first paragraph/);
+    assert.doesNotMatch(article, /Sidebar promotions|Related stories/);
     await second.evaluate(() => {
       document.querySelector("main").textContent = "x".repeat(4_000_001);
     });
     await select(primary, secondary);
     assert.equal((await run()).code, "page_markdown_limit");
-    assert.equal(await clipboard(), multiple);
+    assert.equal(await clipboard(), article);
     console.log(
       `Page Markdown copied one tab in ${Math.round(singleMs)} ms and two tabs in ${Math.round(batchMs)} ms. Selection order, boundaries, access and size checks passed.`,
     );

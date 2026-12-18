@@ -1,3 +1,4 @@
+import { scrollMetrics, moveViewport, restoreViewport } from "./scroll-target";
 import { limits } from "../../../contracts/full-page-screenshot";
 import { attachDebugger } from "../../../platform/chrome/debugger-session";
 import type { Tab } from "../../../contracts/browser";
@@ -12,40 +13,7 @@ type PageMetrics = {
   cssContentSize: { width: number; height: number; x: number; y: number };
 };
 
-function scrollMetrics() {
-  const root = document.scrollingElement ?? document.documentElement;
-  return {
-    x: window.scrollX,
-    y: window.scrollY,
-    width: Math.max(root.scrollWidth, document.documentElement.clientWidth),
-    height: Math.max(root.scrollHeight, document.documentElement.clientHeight),
-    viewportWidth: document.documentElement.clientWidth,
-    viewportHeight: document.documentElement.clientHeight,
-    scale: window.devicePixelRatio,
-  };
-}
-
-async function moveViewport(x: number, y: number) {
-  const host = (window as PanelWindow).__modsFullPagePanel;
-  // Keep Cancel clickable while excluding the panel from the captured pixels.
-  if (host) host.style.opacity = "0";
-  window.scrollTo({ left: x, top: y, behavior: "instant" });
-  await new Promise<void>((resolve) => setTimeout(resolve, 90));
-  return {
-    x: window.scrollX,
-    y: window.scrollY,
-    viewportWidth: document.documentElement.clientWidth,
-    viewportHeight: document.documentElement.clientHeight,
-    bitmapWidth: window.innerWidth,
-    bitmapHeight: window.innerHeight,
-  };
-}
-
-function restoreViewport(x: number, y: number) {
-  window.scrollTo({ left: x, top: y, behavior: "instant" });
-  const host = (window as PanelWindow).__modsFullPagePanel;
-  if (host) host.style.opacity = "";
-}
+class ClippedViewport extends Error {}
 
 function revealProgress() {
   const host = (window as PanelWindow).__modsFullPagePanel;
@@ -80,17 +48,23 @@ export function createFullPageEngine(chrome: BrowserPort) {
     }
   }
 
-  async function fast(owner: Owner, check: Check): Promise<FullPageImage> {
+  async function measure(owner: Owner, prepare = false) {
+    const [source] = await execute(owner, scrollMetrics, prepare);
+    if (!source?.result || !source.documentId)
+      throw Error("Chrome cannot measure this page.");
+    owner.documentId = source.documentId;
+    if ("error" in source.result) throw Error(source.result.error);
+    return source.result;
+  }
+  async function fast(
+    owner: Owner,
+    check: Check,
+    layout: Awaited<ReturnType<typeof measure>>,
+  ): Promise<FullPageImage> {
     // Lay out the capture grid in CSS coordinates, using an estimate of
     // the compositor scale to keep each request within the pixel budget.
-    const [[source], zoom] = await Promise.all([
-      execute(owner, scrollMetrics),
-      chrome.tabs.getZoom(owner.tab.id),
-    ]);
-    if (!source?.result || !source.documentId)
-      throw Error("Chrome cannot capture this page.");
-    owner.documentId = source.documentId;
-    const scale = source.result.scale;
+    const zoom = await chrome.tabs.getZoom(owner.tab.id);
+    const scale = layout.scale;
     const clipScale = zoom / scale;
     return attach(owner.tab, async (target) => {
       // Populate the compositor surface before requesting a clip that resizes
@@ -106,6 +80,15 @@ export function createFullPageEngine(chrome: BrowserPort) {
         target,
         "Page.getLayoutMetrics",
       )) as PageMetrics;
+      if (
+        layout.nested ||
+        size.width + 1 < layout.width ||
+        (layout.height > layout.viewportHeight &&
+          size.height + 1 < layout.height)
+      )
+        throw Error(
+          "Chrome returned only part of the document. Try scroll and stitch.",
+        );
       const width = Math.ceil(size.width * scale);
       const height = Math.ceil(size.height * scale);
       validateSize(width, height);
@@ -177,28 +160,49 @@ export function createFullPageEngine(chrome: BrowserPort) {
         }
       }
       await check();
+      const end = await measure(owner);
+      if (
+        end.nested ||
+        end.height > layout.height + 1 ||
+        end.width > layout.width + 1 ||
+        (await chrome.tabs.getZoom(owner.tab.id)) !== zoom
+      )
+        throw Error("Content changed during capture. Try scroll and stitch.");
       return { width: outputWidth, height: outputHeight, tiles };
     });
   }
 
   async function scroll(owner: Owner, check: Check): Promise<FullPageImage> {
-    const [source] = await execute(owner, scrollMetrics);
-    if (!source?.result || !source.documentId)
-      throw Error("Chrome cannot scroll this page.");
-    owner.documentId = source.documentId;
-    const metrics = source.result;
-    const { viewportWidth, viewportHeight, scale } = metrics;
-    if (viewportWidth < 1 || viewportHeight < 1)
-      throw Error("The page has no visible viewport.");
-    const width = Math.ceil(metrics.width * scale);
-    const height = Math.ceil(metrics.height * scale);
-    validateSize(width, height);
-    const tiles: CaptureTile[] = [];
-    let bytes = 0;
-    let nextGrab = 0;
     try {
+      return await stitch(owner, check);
+    } catch (error) {
+      if (!(error instanceof ClippedViewport)) throw error;
+      await check();
+      // If the browser cropped the visible surface, scaling each partial
+      // image would silently skip rows. Retry with explicit viewport clips.
+      return attach(owner.tab, async (target) => stitch(owner, check, target));
+    }
+  }
+
+  async function stitch(
+    owner: Owner,
+    check: Check,
+    targetTab?: chrome.debugger.Debuggee,
+  ): Promise<FullPageImage> {
+    const zoom = targetTab ? await chrome.tabs.getZoom(owner.tab.id) : 1;
+    try {
+      const metrics = await measure(owner, true);
+      const { viewportWidth, viewportHeight, scale } = metrics;
+      if (viewportWidth < 1 || viewportHeight < 1)
+        throw Error("The page has no visible viewport.");
+      const width = Math.ceil(metrics.width * scale);
+      let height = Math.ceil(metrics.height * scale);
+      validateSize(width, height);
+      const tiles: CaptureTile[] = [];
+      let bytes = 0;
+      let nextGrab = 0;
       for (let top = 0; top < metrics.height;) {
-        let bottom = Math.min(top + viewportHeight, metrics.height);
+        let bottom = metrics.height;
         for (let left = 0; left < metrics.width;) {
           const delay = nextGrab - Date.now();
           if (delay > 0)
@@ -208,9 +212,31 @@ export function createFullPageEngine(chrome: BrowserPort) {
           const point = moved?.result;
           if (!point)
             throw Error("The page changed its scroll layout during capture.");
+          if (
+            point.width !== metrics.width ||
+            point.height < metrics.height ||
+            point.scale !== scale ||
+            point.viewportWidth !== viewportWidth ||
+            point.viewportHeight < 1 ||
+            point.offsetX < -1 ||
+            point.offsetY < -1 ||
+            point.offsetX + viewportWidth > point.bitmapWidth + 1 ||
+            point.offsetY + point.viewportHeight > point.bitmapHeight + 1
+          )
+            throw Error(
+              "The scrolling area changed during capture. Retry when the page is stable.",
+            );
+          if (point.height > metrics.height) {
+            metrics.height = point.height;
+            height = Math.ceil(metrics.height * scale);
+            validateSize(width, height);
+          }
+          // Chrome can dismiss its debugger banner mid-capture, making the
+          // viewport taller. Use the measured extent of this row. Horizontal
+          // neighbors must still cover the whole height of the first tile.
           if (left === 0)
             bottom = Math.min(
-              bottom,
+              metrics.height,
               Math.floor(point.y + point.viewportHeight),
             );
           const right = Math.min(
@@ -228,15 +254,36 @@ export function createFullPageEngine(chrome: BrowserPort) {
           )
             throw Error("The page changed its scroll layout during capture.");
           await check();
-          nextGrab = Date.now() + 510;
-          const url = await chrome.tabs.captureVisibleTab(owner.tab.windowId, {
-            format: "png",
-          });
+          let capture: Blob;
+          if (targetTab) {
+            const reply = (await chrome.debugger.sendCommand(
+              targetTab,
+              "Page.captureScreenshot",
+              {
+                format: "png",
+                fromSurface: true,
+                captureBeyondViewport: true,
+                clip: {
+                  x: point.scrollX * zoom,
+                  y: point.scrollY * zoom,
+                  width: point.bitmapWidth * zoom,
+                  height: point.bitmapHeight * zoom,
+                  scale: 1,
+                },
+              },
+            )) as { data: string };
+            capture = await decodeCapture(reply.data);
+          } else {
+            nextGrab = Date.now() + 510;
+            const url = await chrome.tabs.captureVisibleTab(
+              owner.tab.windowId,
+              { format: "png" },
+            );
+            capture = await (await fetch(url)).blob();
+          }
           await check();
           await execute(owner, revealProgress);
-          const bitmap = await createImageBitmap(
-            await (await fetch(url)).blob(),
-          );
+          const bitmap = await createImageBitmap(capture);
           const x = Math.round(left * scale);
           const y = Math.round(top * scale);
           const w =
@@ -247,8 +294,16 @@ export function createFullPageEngine(chrome: BrowserPort) {
           try {
             const ratioX = bitmap.width / point.bitmapWidth;
             const ratioY = bitmap.height / point.bitmapHeight;
-            const sx = Math.max(0, (left - point.x) * ratioX);
-            const sy = Math.max(0, (top - point.y) * ratioY);
+            if (
+              Math.abs(ratioX - ratioY) *
+                Math.min(point.bitmapHeight, point.bitmapWidth) >
+              2
+            )
+              throw new ClippedViewport(
+                "Chrome cropped the visible area. Resize the window and try again.",
+              );
+            const sx = Math.max(0, (point.offsetX + left - point.x) * ratioX);
+            const sy = Math.max(0, (point.offsetY + top - point.y) * ratioY);
             const { target, context } = canvas(w, h);
             context.drawImage(
               bitmap,
@@ -275,11 +330,12 @@ export function createFullPageEngine(chrome: BrowserPort) {
         }
         top = bottom;
       }
-      const [end] = await execute(owner, scrollMetrics);
+      const end = await measure(owner);
       if (
-        end?.result?.height !== metrics.height ||
-        end.result.width !== metrics.width ||
-        end.result.scale !== scale
+        end.height !== metrics.height ||
+        end.nested !== metrics.nested ||
+        end.width !== metrics.width ||
+        end.scale !== scale
       )
         throw Error(
           "The page changed size during capture. Try again after it finishes loading.",
@@ -287,12 +343,10 @@ export function createFullPageEngine(chrome: BrowserPort) {
       await check();
       return { width, height, tiles };
     } finally {
-      await execute(owner, restoreViewport, metrics.x, metrics.y).catch(
-        () => {},
-      );
+      await execute(owner, restoreViewport).catch(() => {});
     }
   }
-  return { attach, execute, fast, scroll };
+  return { attach, execute, measure, fast, scroll };
 }
 
 function validateSize(width: number, height: number) {

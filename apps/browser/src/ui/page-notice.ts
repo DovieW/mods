@@ -1,14 +1,12 @@
+import { mountViewportPanel, panelLayout } from "./viewport-panel";
 import { defaultOverlaySeconds } from "../contracts/overlay";
 import {
   readNoticeTime,
   type NoticeType,
 } from "../platform/storage/overlay-times";
 const css = `
-  :host { all: initial; position: fixed; inset: auto 18px 18px auto; z-index: 2147483647;
-    max-width: calc(100vw - 36px); color: #e6edf3; color-scheme: dark;
-    font: 14px/1.45 system-ui, sans-serif; }
-  :host([data-side="left"]) { inset: auto auto 18px 18px; }
-  section { box-sizing: border-box; width: 340px; max-width: 100%; padding: 14px 16px;
+  ${panelLayout}
+  section { box-sizing: border-box; width: 340px; padding: 14px 16px;
     background: #161b22; border: 1px solid #30363d; border-radius: 14px;
     box-shadow: 0 8px 24px #0005; overflow-wrap: anywhere; }
   strong { display: block; padding-right: 26px; }
@@ -21,7 +19,11 @@ const css = `
   button.close { position: absolute; right: 10px; top: 9px; padding: 3px 9px; }
 `;
 
-type Action = { label: string; run: () => Promise<void> | void };
+type Action = {
+  label: string;
+  run: () => Promise<void> | void;
+  success?: string;
+};
 
 export function pageNotice(
   type: NoticeType,
@@ -55,7 +57,7 @@ export function pageNotice(
   close.addEventListener("click", (event) => {
     if (event.isTrusted) onDismiss();
   });
-  for (const { label, run } of actions) {
+  for (const { label, run, success } of actions) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = label;
@@ -64,7 +66,11 @@ export function pageNotice(
       busy++;
       schedule();
       button.disabled = true;
-      void Promise.resolve(run())
+      void Promise.resolve()
+        .then(run)
+        .then(() => {
+          if (success) text.textContent = success;
+        })
         .catch((reason: unknown) => {
           text.textContent =
             reason instanceof Error
@@ -130,13 +136,12 @@ export function pageNotice(
     .catch(() => defaultOverlaySeconds)
     .then((time) => {
       if (signal.aborted || !time) return;
-      document.documentElement.append(host);
+      mountViewportPanel(host, side, signal);
       seconds = time;
       schedule();
     });
   return () => {
     controller.abort();
     clearTimeout(timer);
-    host.remove();
   };
 }

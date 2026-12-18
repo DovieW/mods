@@ -239,11 +239,48 @@ const amazon =
           sample,
       }),
     );
+    // Delay a parser-blocking script with a full-viewport white panel
+    // already present. Protection must cover the panel at every frame.
+    await page.route("https://accounts.google.com/hold.js", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await route.fulfill({ contentType: "text/javascript", body: "void 0" });
+    });
+    await page.route("https://accounts.google.com/slow", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><style>body{background:white}main{position:fixed;inset:0;background:white}</style><body><main>Loading app</main><script>
+      window.flashes=0;window.paints=0;
+      function watch(){
+        const cover=getComputedStyle(document.documentElement,"::before");
+        const color=getComputedStyle(document.querySelector("main")).backgroundColor;
+        if(cover.content==="none" && color==="rgb(255, 255, 255)") window.flashes++;
+        if(++window.paints<180) requestAnimationFrame(watch);
+      }
+      requestAnimationFrame(watch)
+      </script><script src="/hold.js"></script>`,
+      }),
+    );
+    await page.goto("https://accounts.google.com/slow", {
+      waitUntil: "commit",
+    });
+    await page.waitForFunction(
+      () =>
+        document.documentElement.hasAttribute("data-darkreader-mode") &&
+        getComputedStyle(document.documentElement, "::before").content ===
+          "none",
+    );
+    assert.equal(await page.evaluate(() => document.readyState), "loading");
+    await page.waitForLoadState("load");
+    assert.ok((await page.evaluate(() => window.paints)) > 1);
+    assert.equal(await page.evaluate(() => window.flashes), 0);
     for (const night of [false, true]) {
       await page.goto(
         "https://accounts.google.com/revisit" + (night ? "night" : ""),
       );
-      assert.equal(await page.evaluate(() => window.early), "rgba(0, 0, 0, 0)");
+      assert.equal(
+        await page.evaluate(() => window.early),
+        "rgba(13, 17, 23, 0.93)",
+      );
       assert.equal(await page.evaluate(() => window.base), "rgb(24, 26, 27)");
       await page.waitForFunction(
         (night) =>
