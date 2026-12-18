@@ -3,6 +3,10 @@ Desktop Mods
 
 Run the installed mods command to open Desktop Mods. Use mods doctor --json to check local integrations.
 
+### Browser Assistant
+
+Browser Mods can ask Desktop Mods to wait for, hover over, scroll to or click one control on an authorized foreground Chrome tab. The native host starts the bundled Playwright Core transport for one operation. It talks to the extension over the existing native messaging channel. It never launches a second browser, opens a debugging port or requests provider credentials. Switching tabs or navigating interrupts the operation. Regular page actions still work without Desktop Mods.
+
 ### Instant Menu on Kubuntu
 
 Open Instant Menu from the catalog or the existing Instant Connect launcher.

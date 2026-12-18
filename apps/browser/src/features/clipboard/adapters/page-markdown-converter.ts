@@ -96,6 +96,7 @@ function convertPage(
   page: PageMarkdownSnapshot,
   captured: string,
   format: PageCopyFormat = "clean",
+  bodyOnly = false,
 ) {
   const url = webUrl(page.url);
   if (!url) throw Error("Unsupported page URL");
@@ -121,11 +122,18 @@ function convertPage(
   }
   for (const link of fragment.querySelectorAll("a[href]")) {
     const href = webUrl(link.getAttribute("href") ?? "", base);
-    if (href) link.setAttribute("href", href);
+    if (href && bodyOnly) {
+      const destination = new URL(href);
+      destination.search = "";
+      destination.hash = "";
+      link.setAttribute("href", destination.href);
+      link.removeAttribute("title");
+    } else if (href) link.setAttribute("href", href);
     else link.removeAttribute("href");
   }
   if (format === "text") return plainText(fragment);
   convertTables(fragment);
+  if (bodyOnly) return converter.turndown(fragment);
   const canonical = page.canonical && webUrl(page.canonical, base);
   const metadata = [
     ["Site", page.site],
@@ -149,6 +157,10 @@ function convertPage(
     body || "[No extractable page text.]",
     "<!-- END WEB PAGE -->",
   ].join("\n\n");
+}
+
+export function readBody(page: PageMarkdownSnapshot) {
+  return convertPage(page, "", "clean", true);
 }
 
 export function convertPages(

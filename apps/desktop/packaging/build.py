@@ -87,9 +87,13 @@ def build(root):
     # Preserve the two command names, with a single embedded runtime.
     shutil.copy2(root / ("mods" + EXE), root / ("screenshot-tools" + EXE))
     run("bun", "build", "--compile", "--no-compile-autoload-dotenv", "--no-compile-autoload-bunfig",
+        "--external=chromium-bidi/*",  # Only Playwright's CDP transport is bundled.
         *(["--windows-hide-console"] if WINDOWS else []), PACK / "companion.ts",
         "--outfile", root / ("browser-mods-ai" + EXE))
     for source, name in [(BROWSER / "node_modules/openai/LICENSE", "OpenAI-LICENSE.txt"),
+                         (BROWSER / "node_modules/playwright-core/LICENSE", "Playwright-LICENSE.txt"),
+                         (BROWSER / "node_modules/playwright-core/NOTICE", "Playwright-NOTICE.txt"),
+                         (BROWSER / "node_modules/playwright-core/ThirdPartyNotices.txt", "Playwright-ThirdPartyNotices.txt"),
                          (BROWSER / "node_modules/ws/LICENSE", "ws-LICENSE.txt"),
                          (BROWSER / "node_modules/@doview/kol-speech/LICENSE", "Kol-speech-LICENSE.txt"),
                          (OCR / "node_modules/openai/LICENSE", "screenshot-OpenAI-LICENSE.txt"),

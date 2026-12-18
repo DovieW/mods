@@ -2482,3 +2482,11 @@ button.bookmark-more:is(:hover, [aria-expanded="true"]) {
 .overlay-row span {
   color: var(--muted, #9baabd);
 }
+
+.assistant-settings-tools {
+  max-block-size: min(50dvh, 30rem);
+  overflow: auto;
+  scrollbar-gutter: stable;
+  padding-inline: 5px;
+  scroll-padding-block: 8px;
+}

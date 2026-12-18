@@ -49,6 +49,7 @@ export function catalog(
   addModTools(tools, scope, windowId);
   return {
     ...tools,
+    hostFor: (tab: string) => scope.hostFor(tab),
     meetingInstructions: meetingInstructions(meeting),
     mode,
     hasCurrent: scope.hasCurrent,

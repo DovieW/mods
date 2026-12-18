@@ -80,6 +80,7 @@ import {
   MessageScroller,
   PromptInput,
   ToolActivity,
+  updateActivity,
   type Activity,
   type Message,
 } from "./chat-elements";
@@ -513,10 +514,7 @@ function Assistant({
                 });
               },
               activity(event) {
-                setActivities((items) => [
-                  ...items.filter((item) => item.id !== event.id),
-                  event,
-                ]);
+                setActivities((items) => updateActivity(items, event));
               },
               review: setReview,
               reasoning(summary) {
@@ -754,7 +752,7 @@ function Assistant({
             ) : !recent.length ? (
               <p>No recent runs.</p>
             ) : (
-              <ul>
+              <ul tabIndex={0} aria-label="Recent tool activity">
                 {recent.map((entry, index) => {
                   const label = Object.hasOwn(commands, entry.action)
                     ? commands[entry.action as keyof typeof commands]
@@ -781,7 +779,11 @@ function Assistant({
               Open all logs
             </a>
           </details>
-          <ul>
+          <ul
+            className="assistant-tool-scroll"
+            tabIndex={0}
+            aria-label="Available browser tools"
+          >
             {catalogEntries
               .filter((tool) =>
                 (tool.name + " " + tool.group + " " + tool.description)

@@ -1,11 +1,11 @@
 {
   "name": "browser-mods",
   "private": true,
-  "version": "0.26.4",
+  "version": "0.26.5",
   "scripts": {
     "test": "node --test tests/*.test.cjs",
     "check": "npm run typecheck && npm run lint && npm run architecture",
-    "test:browser": "node tests/assistant-settings-browser.cjs && node tests/auto-discard-browser.cjs && node tests/oryx-browser.cjs && node tests/sort-tabs-browser.cjs && node tests/browser.cjs && node tests/media-browser.cjs && node tests/playback-speed-browser.cjs && node tests/clipboard-browser.cjs && node tests/options-browser.cjs && node tests/workspace-browser.cjs && node tests/launcher-browser.cjs && node tests/playlist-browser.cjs && node tests/rdp-browser.cjs && node tests/reload-browser.cjs && node tests/link-rules-browser.cjs && node tests/middle-click-search-browser.cjs && node tests/tab-discarder-browser.cjs && node tests/quick-bookmark-browser.cjs && node tests/domain-warning-browser.cjs && node tests/performance-browser.cjs && node tests/popup-mini-views-browser.cjs && node tests/chatgpt-screenshot-browser.cjs && node tests/chatgpt-markdown-browser.cjs && node tests/page-markdown-browser.cjs && node tests/page-images-browser.cjs && node tests/voice-notes-browser.cjs && node tests/full-page-screenshot-browser.cjs && node tests/rule-manager-browser.cjs && node tests/roadmap-browser.cjs && node tests/page-rules-browser.cjs && node tests/document-rewrite-browser.cjs && node tests/extension-tools-browser.cjs && node tests/page-observers-browser.cjs && node tests/mono-root-browser.cjs && node tests/mixed-workflows-browser.cjs && node tests/site-dark-browser.cjs && node tests/meetings-browser.cjs && node tests/feature-batch-browser.cjs && node tests/new-tab-browser.cjs && node tests/settings-profiles-browser.cjs && node tests/assistant-browser.cjs && node tests/agent-access-browser.cjs && node tests/website-time-browser.cjs && node tests/pause-restored-tabs-browser.cjs && node tests/desktop-connection-browser.cjs && node tests/home-dictation-browser.cjs",
+    "test:browser": "node tests/assistant-settings-browser.cjs && node tests/auto-discard-browser.cjs && node tests/oryx-browser.cjs && node tests/sort-tabs-browser.cjs && node tests/browser.cjs && node tests/media-browser.cjs && node tests/playback-speed-browser.cjs && node tests/clipboard-browser.cjs && node tests/options-browser.cjs && node tests/workspace-browser.cjs && node tests/launcher-browser.cjs && node tests/playlist-browser.cjs && node tests/rdp-browser.cjs && node tests/reload-browser.cjs && node tests/link-rules-browser.cjs && node tests/middle-click-search-browser.cjs && node tests/tab-discarder-browser.cjs && node tests/quick-bookmark-browser.cjs && node tests/domain-warning-browser.cjs && node tests/performance-browser.cjs && node tests/popup-mini-views-browser.cjs && node tests/chatgpt-screenshot-browser.cjs && node tests/chatgpt-markdown-browser.cjs && node tests/page-markdown-browser.cjs && node tests/page-images-browser.cjs && node tests/voice-notes-browser.cjs && node tests/full-page-screenshot-browser.cjs && node tests/rule-manager-browser.cjs && node tests/roadmap-browser.cjs && node tests/page-rules-browser.cjs && node tests/document-rewrite-browser.cjs && node tests/extension-tools-browser.cjs && node tests/page-observers-browser.cjs && node tests/mono-root-browser.cjs && node tests/mixed-workflows-browser.cjs && node tests/site-dark-browser.cjs && node tests/meetings-browser.cjs && node tests/feature-batch-browser.cjs && node tests/new-tab-browser.cjs && node tests/settings-profiles-browser.cjs && node tests/assistant-browser.cjs && node tests/assistant-workspace-browser.cjs && node tests/agent-access-browser.cjs && node tests/website-time-browser.cjs && node tests/pause-restored-tabs-browser.cjs && node tests/desktop-connection-browser.cjs && node tests/home-dictation-browser.cjs",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/native-ai",
     "lint": "eslint src",
@@ -29,6 +29,7 @@
     "fallow": "3.52.0",
     "knip": "^6.45.1",
     "playwright": "^1.63.0",
+    "playwright-core": "1.63.0",
     "prettier": "^3.10.1",
     "sharp": "^0.35.5",
     "typescript": "^6.0.3",

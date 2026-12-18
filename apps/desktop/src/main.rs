@@ -308,6 +308,14 @@ fn main() -> ExitCode {
                         ExitCode::FAILURE
                     };
                 }
+                if *value == json!({"action":"browser-playwright","protocol":1}) {
+                    drop(input);
+                    return if openai::serve_playwright().is_ok() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::FAILURE
+                    };
+                }
                 if value["action"] == "browser-agent" && value["protocol"] == 1 {
                     drop(input);
                     return match browser_agent::serve(value) {

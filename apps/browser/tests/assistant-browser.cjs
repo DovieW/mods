@@ -246,6 +246,56 @@ async function fixture() {
           assert.deepEqual(JSON.parse(result.output), { number: 17 });
           responsive.push(programOutput, message("probe", "17"));
         }
+      } else if (chat.topic === "Use the catalog then send the note") {
+        const results = input.filter(
+          (item) => item.type === "function_call_output",
+        );
+        const data = (id) => {
+          const output = JSON.parse(
+            results.find((r) => r.call_id === id).output,
+          );
+          assert(output.ok, output.error);
+          return output.data;
+        };
+        if (!chat.step) {
+          responsive.push(
+            call("findButtons", "page_elements", {
+              tab: "current",
+              category: "buttons",
+              offset: null,
+              query: null,
+            }),
+          );
+          for (let index = 0; index < 10; index++)
+            responsive.push(
+              call("headings" + index, "page_elements", {
+                tab: "current",
+                category: "headings",
+                offset: null,
+                query: null,
+              }),
+            );
+        } else if (chat.step === 1) {
+          const { items } = data("findButtons");
+          chat.send = items.find((i) => i.label === "Send").ref;
+          responsive.push(
+            call("lookup", "page_submit_search", {
+              tab: "current",
+              ref: items.find((i) => i.label === "Search").ref,
+            }),
+          );
+        } else if (chat.step === 2) {
+          assert.equal(data("lookup").submitted, true);
+          responsive.push(
+            call("send", "page_click_button", {
+              tab: "current",
+              ref: chat.send,
+            }),
+          );
+        } else {
+          assert.equal(data("send").submitted, true);
+          responsive.push(message("sent", "The test send was requested once."));
+        }
       } else if (chat.topic === "Visual lookup") {
         if (!chat.step)
           responsive.push(
@@ -1439,6 +1489,12 @@ async function fixture() {
     );
     await waitForText("Completed");
     await screenshot("assistant-device-activity", 360);
+    assert.equal(
+      await evaluate(
+        `(()=>{const list=document.querySelector('.assistant-tools > ul');return list.tabIndex===0&&list.scrollHeight>list.clientHeight&&list.clientHeight<=290;})()`,
+      ),
+      true,
+    );
     await click("Close tools");
 
     await click("New chat");
@@ -1716,6 +1772,50 @@ async function fixture() {
         .length,
       2,
     );
+    await source.bringToFront();
+    await source.evaluate(() => {
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<form action="/search" method=post role=search><input name=q type=search value="unlisted query"><input type=hidden name=csrf value="unlisted challenge"><button>Search</button></form><form action="/mail" method=post><input name=note value="review only"><button>Send</button></form>',
+      );
+      window.operations = [];
+      document.addEventListener("submit", (event) => {
+        event.preventDefault();
+        window.operations.push(event.submitter.textContent);
+      });
+    });
+    await click("New chat");
+    await prompt("Use the catalog then send the note");
+    await waitForText("Review proposed actions");
+    assert.deepEqual(await source.evaluate(() => window.operations), [
+      "Search",
+    ]);
+    await waitForText("review only");
+    await activate("Approve action");
+    await waitForText("The test send was requested once.");
+    assert.deepEqual(await source.evaluate(() => window.operations), [
+      "Search",
+      "Send",
+    ]);
+    await evaluate(`document.querySelector('[data-slot="ai-tool"]').open=true`);
+    await until(
+      () =>
+        evaluate(
+          `(()=>{const list=document.querySelector('[aria-label="Tool call history"]'); return list.scrollHeight>list.clientHeight&&list.clientHeight<=240&&list.scrollTop>0;})()`,
+        ),
+      "Activity did not remain scrollable",
+    );
+    const history = await evaluate(
+      `document.querySelector('[aria-label="Tool call history"]').innerText`,
+    );
+    assert.match(history, /visible controls/);
+    assert.match(history, /localhost/);
+    assert.match(history, /1 item/);
+    assert.doesNotMatch(history, /unlisted|review only/);
+    await screenshot("assistant-tool-calls", 360);
+    await evaluate(
+      `document.querySelector('[data-slot="ai-tool"]').open=false`,
+    );
     await click("Assistant permission mode");
     await click("Manual approval");
     const diagnostic = fixtureServer.compatibility;
@@ -1881,6 +1981,19 @@ async function fixture() {
             if(id==="visual"){
               const [metadata,image]=result.contentItems;
               fixture.capture=[metadata.text.slice(0,180),image?.type,image?.imageUrl?.startsWith("data:image/jpeg;base64,"),metadata.text.length<500];
+              return invoke("codex-buttons","page_elements",{tab:"current",category:"buttons",query:null,offset:null});
+            }
+            if(id==="codex-buttons"){
+              const buttons=JSON.parse(result.contentItems[0].text).data.items;
+              fixture.send=buttons.find(item=>item.label==="Send").ref;
+              return invoke("codex-query","page_submit_search",{tab:"current",ref:buttons.find(item=>item.label==="Search").ref});
+            }
+            if(id==="codex-query"){
+              if(!JSON.parse(result.contentItems[0].text).data.submitted)throw Error("No search");
+              return invoke("codex-send","page_click_button",{tab:"current",ref:fixture.send});
+            }
+            if(id==="codex-send"){
+              if(!JSON.parse(result.contentItems[0].text).data.submitted)throw Error("No submission");
               return invoke("lookup","browser_list_tabs",{query:"/south",offset:null});
             }
             if(id==="lookup"){
@@ -1914,6 +2027,7 @@ async function fixture() {
             if (method === "thread/start" && params.dynamicTools.some(tool => tool.name === "page_screenshot") && params.developerInstructions.includes("page_screenshot")) rpc({id,result:{thread:{id:thread}}});
             if (method === "thread/turns/list") rpc({id,result:{data:[{items}]}});
             if (method === "turn/start") {
+              if(params.sandboxPolicy?.networkAccess!==false)throw Error("Unexpected Codex network access");
               if (params.cyberAccessProgram !== "daybreakBlue") throw Error("Daybreak selection was lost");
               if (params.sandboxPolicy?.type !== "workspaceWrite") throw Error("Execution selection was lost");
               items.push({type:"userMessage",content:params.input});
@@ -1962,6 +2076,12 @@ async function fixture() {
     await screenshot("codex-chat", 360);
     await activate("Codex settings");
     await screenshot("codex-settings", 420);
+    assert.equal(
+      await evaluate(
+        `(()=>{const list=document.querySelector('.codex-menu .assistant-access ul');list.parentElement.open=true; const works=list.tabIndex===0&&list.scrollHeight>list.clientHeight&&list.clientHeight<=290;list.parentElement.open=false;return works;})()`,
+      ),
+      true,
+    );
     await click("Codex execution access");
     await click("Codex · Workspace write");
     await click("Daybreak access");
@@ -1970,6 +2090,8 @@ async function fixture() {
     await click("Auto-approve browser actions");
     await click("Browser tool approvals");
     await click("Ask for browser actions");
+    await click("Browser tool approvals");
+    await click("Auto-approve browser actions");
     await click("Close codex settings");
     await click("Dictate");
     await waitForText("Recording…");
@@ -1996,7 +2118,20 @@ async function fixture() {
     await waitForText("Grant all sites and retry");
     await screenshot("capture-access", 360);
     await click("Grant all sites and retry");
+    await waitForText("Review proposed actions");
+    assert.deepEqual(await source.evaluate(() => window.operations), [
+      "Search",
+      "Send",
+      "Search",
+    ]);
+    await activate("Approve action");
     await waitForText("Codex read the test page.");
+    assert.deepEqual(await source.evaluate(() => window.operations), [
+      "Search",
+      "Send",
+      "Search",
+      "Send",
+    ]);
     assert.deepEqual(await evaluate("window.codexFixture.preferences"), [
       "high",
       "priority",

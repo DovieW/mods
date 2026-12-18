@@ -131,6 +131,38 @@ export function createScope(
       throw Error("This tab is discarded or frozen. Its page is unavailable.");
     return { ...tab, id: tab.id };
   }
+  // Only an action in this turn can unlock one same-origin continuation.
+  // Previews keep their document ID and can never follow along.
+  async function follow(ref: string, expectedId: number) {
+    const name =
+      ref === "current" ? current : ref === "previous" ? previous : ref;
+    const prior = name ? handles.get(name) : undefined;
+    if (
+      !name ||
+      !prior?.url ||
+      prior.id !== expectedId ||
+      names.get(prior.id) !== name
+    )
+      throw Error("No pending action for this tab.");
+    const tab = await chrome.tabs.get(prior.id);
+    signal.throwIfAborted();
+    if (
+      !tab.active ||
+      tab.incognito ||
+      tab.windowId !== prior.windowId ||
+      tab.pendingUrl ||
+      tab.discarded ||
+      tab.frozen ||
+      !tab.url ||
+      !publicUrl(tab.url) ||
+      new URL(tab.url).origin !== new URL(prior.url).origin
+    )
+      throw Error(
+        "The tab changed site, is not active, or is still navigating. Wait or ask the user to continue.",
+      );
+    handles.set(name, { ...prior, url: tab.url });
+    return resolve(name, true);
+  }
   function snapshot() {
     return { current, ...(previous ? { previous } : {}), tabs: [...handles] };
   }
@@ -140,7 +172,14 @@ export function createScope(
     hasPrevious: Boolean(previous),
     currentIsWeb: Boolean(publicUrl(initial?.url)),
     list,
+    follow,
     remember,
+    hostFor(ref: string) {
+      const name =
+        ref === "current" ? current : ref === "previous" ? previous : ref;
+      const url = name && handles.get(name)?.url;
+      return url ? URL.parse(publicUrl(url) ?? "")?.hostname : undefined;
+    },
     resolve,
     snapshot,
   };

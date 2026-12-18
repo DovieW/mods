@@ -176,6 +176,12 @@ export function MessageScroller({
   );
 }
 
+export function updateActivity(items: Activity[], event: Activity) {
+  const index = items.findIndex((item) => item.id === event.id);
+  return index < 0
+    ? [...items, event]
+    : items.map((item, i) => (i === index ? event : item));
+}
 export function ToolActivity({
   items,
   hosts,
@@ -183,9 +189,19 @@ export function ToolActivity({
   items: Activity[];
   hosts: string[];
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  const follow = useRef(true);
+  function reveal() {
+    const el = list.current;
+    if (el && follow.current && el.clientHeight) el.scrollTop = el.scrollHeight;
+  }
+  useEffect(() => {
+    if (!items.length) follow.current = true;
+    reveal();
+  }, [items]);
   if (!items.length) return null;
   return (
-    <details data-slot="ai-tool">
+    <details data-slot="ai-tool" onToggle={reveal}>
       <summary>
         <ChevronRight size={14} className="assistant-chevron" />
         <Wrench size={14} />
@@ -198,9 +214,20 @@ export function ToolActivity({
           </small>
         )}
       </summary>
-      <ul>
+      <ul
+        ref={list}
+        className="assistant-tool-scroll"
+        tabIndex={0}
+        aria-label="Tool call history"
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          if (el.clientHeight)
+            follow.current =
+              el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+        }}
+      >
         {items.map((item) => (
-          <li key={item.id}>
+          <li key={item.id} data-status={item.status}>
             {item.status === "done" ? (
               <Check size={14} />
             ) : item.status === "error" ? (
@@ -211,7 +238,19 @@ export function ToolActivity({
               <LoaderCircle size={14} className="assistant-spin" />
             )}
             <div>
-              <strong>{item.name.replaceAll("_", " ")}</strong>
+              <strong title={item.name}>
+                {item.name.replaceAll("_", " ")}
+              </strong>
+              <span className="assistant-call-state">
+                {
+                  {
+                    done: "Done",
+                    error: "Stopped",
+                    running: "Running",
+                    review: "Review",
+                  }[item.status]
+                }
+              </span>
               {item.detail && <small>{item.detail}</small>}
             </div>
           </li>

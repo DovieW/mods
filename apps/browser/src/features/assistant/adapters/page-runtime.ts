@@ -18,6 +18,7 @@ export async function runPage(
   type State = {
     run: string;
     sequence: number;
+    prefix: string;
     elements: Map<string, WeakRef<Element>>;
     refs: WeakMap<Element, string>;
     outline?: HTMLElement;
@@ -29,6 +30,10 @@ export async function runPage(
     state = {
       run: runId,
       sequence: 0,
+      prefix:
+        runId.slice(0, 12) +
+        "-" +
+        crypto.getRandomValues(new Uint32Array(2)).join("-"),
       elements: new Map(),
       refs: new WeakMap(),
     };
@@ -59,7 +64,7 @@ export async function runPage(
   function reference(element: Element) {
     let ref = session.refs.get(element);
     if (!ref) {
-      ref = `${runId}-${++session.sequence}`;
+      ref = `${session.prefix}-${++session.sequence}`;
       session.refs.set(element, ref);
       session.elements.set(ref, new WeakRef(element));
       if (session.elements.size > 1600) {
@@ -470,6 +475,36 @@ export async function runPage(
   }
 
   switch (operation) {
+    case "wait": {
+      const selector =
+        args.category === "buttons"
+          ? "button,[role=button],summary,input[type=button],input[type=submit]"
+          : args.category === "fields"
+            ? "input:not([type=hidden]):not([type=password]),textarea,select"
+            : args.category === "headings"
+              ? "h1,h2,h3,h4,h5,h6,[role=heading]"
+              : "";
+      const deadline = performance.now() + Math.min(8000, args.amount ?? 3000);
+      do {
+        if (location.href !== expectedUrl)
+          return { error: "Page changed while waiting." };
+        if (!selector && document.readyState !== "loading")
+          return { ready: true };
+        if (selector) {
+          const match = Array.from(document.querySelectorAll(selector))
+            .slice(0, 500)
+            .find(
+              (el) =>
+                visible(el) &&
+                (!args.query ||
+                  label(el).toLowerCase().includes(args.query.toLowerCase())),
+            );
+          if (match) return { ready: true, element: describe(match) };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 125));
+      } while (performance.now() < deadline);
+      return { error: "Timed out waiting for the page. Inspect it again." };
+    }
     case "identity":
       return { title: tidy(document.title), origin: location.origin };
     case "selection": {
@@ -489,7 +524,8 @@ export async function runPage(
         headings: "h1,h2,h3,h4,h5,h6,[role=heading]",
         links: "a[href]",
         images: "img",
-        buttons: "button,[role=button],summary,input[type=submit]",
+        buttons:
+          "button,[role=button],summary,input[type=button],input[type=submit]",
         fields: "input:not([type=hidden]):not([type=password]),textarea,select",
         tables: "table",
         options: "select",
@@ -608,41 +644,6 @@ export async function runPage(
     // fragments inside the browser and exclude executable schemes.
     if (url) return { link: element.href, label: label(element) };
   }
-  if (
-    operation === "field" &&
-    (element instanceof HTMLTextAreaElement ||
-      element instanceof HTMLInputElement)
-  ) {
-    const type =
-      element instanceof HTMLInputElement ? element.type : "textarea";
-    const identity = [
-      element.name,
-      element.id,
-      element.autocomplete,
-      label(element),
-    ].join(" ");
-    if (
-      !["text", "search", "textarea"].includes(type) ||
-      /password|token|secret|credit|card|otp|code|login|account|auth|credential|pay/i.test(
-        identity,
-      ) ||
-      element.disabled ||
-      element.readOnly
-    )
-      return { error: "This field requires manual entry." };
-    const prototype =
-      element instanceof HTMLInputElement
-        ? HTMLInputElement.prototype
-        : HTMLTextAreaElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")?.set?.call(
-      element,
-      args.value ?? "",
-    );
-    element.dispatchEvent(
-      new InputEvent("input", { bubbles: true, composed: true }),
-    );
-    return { filled: true };
-  }
   if (operation === "options" && element instanceof HTMLSelectElement)
     return {
       options: Array.from(element.options)
@@ -652,88 +653,6 @@ export async function runPage(
           disabled: option.disabled,
         })),
     };
-  if (
-    operation === "select" &&
-    element instanceof HTMLSelectElement &&
-    !element.disabled
-  ) {
-    const matches = Array.from(element.options).filter(
-      (option) =>
-        tidy(option.label) === args.value &&
-        !option.disabled &&
-        !option.closest("optgroup[disabled]"),
-    );
-    if (matches.length !== 1 || !matches[0])
-      return { error: "Choose a unique enabled option label." };
-    element.selectedIndex = matches[0].index;
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-    element.dispatchEvent(new Event("change", { bubbles: true }));
-    return { selected: tidy(matches[0].label) };
-  }
-  if (operation === "search_preview" || operation === "search_submit") {
-    if (
-      !(
-        element instanceof HTMLButtonElement ||
-        element instanceof HTMLInputElement
-      ) ||
-      element.type !== "submit" ||
-      element.disabled ||
-      !element.form
-    )
-      return { error: "Choose a visible search submit button." };
-    const form = element.form;
-    const controls = Array.from(form.elements);
-    const method = element.getAttribute("formmethod") || form.method;
-    const destination = URL.parse(
-      element.hasAttribute("formaction") ? element.formAction : form.action,
-    );
-    if (
-      method.toLowerCase() !== "get" ||
-      destination?.origin !== location.origin ||
-      (element.getAttribute("formtarget") || form.target || "_self") !==
-        "_self" ||
-      controls.some(
-        (control) =>
-          control instanceof HTMLInputElement &&
-          (!["search", "text", "submit", "button", "reset"].includes(
-            control.type,
-          ) ||
-            /password|token|secret|credit|otp|login|credential|auth/i.test(
-              control.name,
-            )),
-      ) ||
-      !controls.some(
-        (control) =>
-          control instanceof HTMLInputElement &&
-          (control.type === "search" ||
-            control.name === "q" ||
-            control.name === "search"),
-      )
-    )
-      return { error: "This form requires manual submission." };
-    const address = new URL(destination.href);
-    address.search = new URLSearchParams(
-      Array.from(new FormData(form, element), ([name, value]) => [
-        name,
-        typeof value === "string" ? value : "",
-      ]),
-    ).toString();
-    const target = address.href;
-    if (operation === "search_preview") return { searchTarget: target };
-    if (target !== args.value)
-      return { error: "The search changed during review." };
-    form.requestSubmit(element);
-    return { submitted: true };
-  }
-  if (
-    operation === "click" &&
-    element instanceof HTMLButtonElement &&
-    !element.disabled &&
-    element.type === "button"
-  ) {
-    element.click();
-    return { clicked: true };
-  }
   if (element instanceof HTMLMediaElement) {
     if (operation === "media_speed" && args.amount !== undefined)
       element.playbackRate = args.amount;

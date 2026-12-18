@@ -547,3 +547,49 @@ body,
   text-overflow: ellipsis;
   overflow: hidden;
 }
+
+/* Leave room for the composer and the current reply even on long runs. */
+.assistant-tools {
+  max-block-size: min(51dvh, 28rem);
+  overflow: auto;
+  box-sizing: border-box;
+}
+.assistant-tool-scroll,
+.assistant-device-activity ul {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.assistant-access .assistant-tool-scroll,
+.assistant-tools > .assistant-tool-scroll {
+  block-size: min(32dvh, 17rem);
+  list-style: none;
+  padding-inline: 0;
+}
+[data-slot="ai-tool"] .assistant-tool-scroll {
+  max-block-size: min(30dvh, 15rem);
+}
+[data-slot="ai-tool"] .assistant-tool-scroll:has(li:nth-child(5)) {
+  block-size: min(30dvh, 15rem);
+}
+.assistant-tool-scroll:focus-visible {
+  outline: 2px solid #79c0ff;
+  outline-offset: -2px;
+}
+.assistant-call-state {
+  margin-inline-start: 0.5em;
+  font-size: 11px;
+  color: var(--a-muted);
+}
+[data-status="error"] .assistant-call-state {
+  color: #ff938e;
+}
+[data-status="review"] .assistant-call-state {
+  color: #e3b341;
+}
+[data-slot="ai-tool"] li small {
+  line-height: 1.45;
+  margin-block-start: 2px;
+  color: #b3bec9;
+}

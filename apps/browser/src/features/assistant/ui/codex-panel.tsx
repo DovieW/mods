@@ -2,6 +2,7 @@ import type { MeetingLink } from "../../../contracts/meeting";
 import { liveQuestion } from "../adapters/meetings";
 import { Checkbox } from "../../../ui/checkbox";
 import { ScreenshotAccess, useScreenshotRetry } from "./screenshot-access";
+import { activityDetail } from "../domain/activity";
 import { toolText } from "../domain/tools";
 import { codexPrompt, codexDefinition } from "../domain/instructions";
 import { allowed, controls } from "../adapters/controls";
@@ -49,6 +50,7 @@ import {
   MessageScroller,
   PromptInput,
   ToolActivity,
+  updateActivity,
   type Activity,
   type Message,
 } from "./chat-elements";
@@ -477,10 +479,7 @@ export function CodexPanel({
       c.signal.addEventListener("abort", disconnected, { once: true });
       let pending = Promise.resolve();
       function record(activity: Activity) {
-        setItems((before) => [
-          ...before.filter(({ id: old }) => old !== activity.id),
-          activity,
-        ]);
+        setItems((before) => updateActivity(before, activity));
       }
       notify.current = (event) => {
         const p = event.params;
@@ -570,7 +569,16 @@ export function CodexPanel({
                 usedBytes < 420_000
               ) {
                 seen.add(callId);
-                record({ id: callId, name: tool, status: "running" });
+                record({
+                  id: callId,
+                  name: tool,
+                  status: "running",
+                  detail: activityDetail(
+                    entry,
+                    call.data.arguments,
+                    tools.hostFor,
+                  ),
+                });
                 try {
                   const run = async () => {
                     const prepared = await entry.run(call.data.arguments, {
@@ -579,9 +587,19 @@ export function CodexPanel({
                     if (!("preview" in prepared)) return prepared;
                     if (
                       settings.permission !== "full" ||
-                      tool === "page_devtools_inspect"
+                      prepared.requiresConfirmation
                     ) {
-                      record({ id: callId, name: tool, status: "review" });
+                      record({
+                        id: callId,
+                        name: tool,
+                        status: "review",
+                        detail: activityDetail(
+                          entry,
+                          call.data.arguments,
+                          tools.hostFor,
+                          "review",
+                        ),
+                      });
                       const allowed = await new Promise<boolean>((resolve) => {
                         const decline = () => {
                           decide(false);
@@ -634,7 +652,14 @@ export function CodexPanel({
                 id: callId,
                 name: tool,
                 status: result.ok ? "done" : "error",
-                ...(!result.ok ? { detail: result.error } : {}),
+                detail: entry
+                  ? activityDetail(
+                      entry,
+                      call.data.arguments,
+                      tools.hostFor,
+                      result,
+                    )
+                  : "Unavailable tool.",
               });
               c.post({
                 id: requestId,
@@ -688,7 +713,7 @@ export function CodexPanel({
                   ? {
                       type: "workspaceWrite",
                       writableRoots: [],
-                      networkAccess: true,
+                      networkAccess: policy.values.workspaceNetwork,
                       excludeTmpdirEnvVar: false,
                       excludeSlashTmp: false,
                     }
@@ -1042,9 +1067,10 @@ export function CodexPanel({
               <details className="assistant-access">
                 <summary>Tools and site access</summary>
                 <p>
-                  Browser actions use your selected approval mode. Site access
-                  and DevTools inspection still require approval. Command and
-                  file access follows the Codex execution setting.
+                  In Full mode, searches and filters can run automatically.
+                  Sending, ordering and other external changes still need
+                  approval. Handle sign-in and security prompts in Chrome.
+                  Command and file access follow the Codex execution setting.
                 </p>
                 <button
                   type="button"
@@ -1079,7 +1105,11 @@ export function CodexPanel({
                 >
                   Manage tools
                 </a>
-                <ul>
+                <ul
+                  className="assistant-tool-scroll"
+                  tabIndex={0}
+                  aria-label="Available browser tools"
+                >
                   {codexTools(
                     catalog(
                       windowId,

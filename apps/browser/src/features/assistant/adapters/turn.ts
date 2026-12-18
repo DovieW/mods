@@ -1,3 +1,4 @@
+import { activityDetail, activityFailure } from "../domain/activity";
 import { controls, allowed } from "./controls";
 import type {
   ResponseInput,
@@ -301,7 +302,12 @@ export async function runTurn(
             return JSON.stringify(fail("Hosted programs can only read."));
           programCalls++;
         }
-        events.activity({ id: callId, name: entry.name, status: "running" });
+        events.activity({
+          id: callId,
+          name: entry.name,
+          status: "running",
+          detail: activityDetail(entry, args, tools.hostFor),
+        });
         async function execute() {
           await checkProfile();
           if (entry.access === "review") {
@@ -336,7 +342,7 @@ export async function runTurn(
           id: callId,
           name: entry.name,
           status: result.ok ? "done" : "error",
-          ...(result.ok ? {} : { detail: result.error }),
+          detail: activityDetail(entry, args, tools.hostFor, result),
         });
         return result.ok && result.imageUrl
           ? [
@@ -506,8 +512,18 @@ export async function runTurn(
           events.activity({
             id: call.callId,
             name: call.name,
-            status: "review",
-            detail: change.preview,
+            status:
+              permissionMode === "full" && !change.requiresConfirmation
+                ? "running"
+                : "review",
+            detail: activityDetail(
+              registeredTool,
+              args,
+              tools.hostFor,
+              permissionMode === "full" && !change.requiresConfirmation
+                ? undefined
+                : "review",
+            ),
           });
         } catch (error) {
           signal.throwIfAborted();
@@ -520,7 +536,7 @@ export async function runTurn(
             id: call.callId,
             name: call.name,
             status: "error",
-            detail: message,
+            detail: activityFailure(message),
           });
         }
       }
@@ -552,7 +568,8 @@ export async function runTurn(
       restoring = undefined;
       const allow =
         proposals.length &&
-        (permissionMode === "full" ||
+        ((permissionMode === "full" &&
+          !proposals.some(({ change }) => change.requiresConfirmation)) ||
           (await review(
             proposals.map(({ change }) => change.preview),
             signal,
@@ -584,7 +601,7 @@ export async function runTurn(
                 ? item.rawItem.name
                 : "Unknown tool",
             status: "error",
-            detail: message,
+            detail: activityFailure(message),
           });
         }
       }

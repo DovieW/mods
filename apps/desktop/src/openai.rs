@@ -79,7 +79,7 @@ fn companion() -> Result<PathBuf, &'static str> {
     Ok(path)
 }
 
-fn launch(output: Stdio) -> Result<Child, &'static str> {
+fn launch(output: Stdio, playwright: bool) -> Result<Child, &'static str> {
     let path = companion()?;
     let start_dir = path.parent().ok_or("helper_missing")?;
     let mut command = Command::new(&path);
@@ -89,6 +89,9 @@ fn launch(output: Stdio) -> Result<Child, &'static str> {
         .stdin(Stdio::piped())
         .stdout(output)
         .stderr(Stdio::null());
+    if playwright {
+        command.arg("--desktop-browser-actions");
+    }
     // Only platform certificate and local audio discovery settings are inherited.
     for name in [
         "APPDATA",
@@ -126,7 +129,7 @@ fn start(output: Stdio, request: &Value) -> Result<Child, &'static str> {
     } else {
         api_key(request["action"].as_str().unwrap_or(""))?
     };
-    let mut child = launch(output)?;
+    let mut child = launch(output, false)?;
     let sent = child.stdin.as_mut().is_some_and(|input| {
         crate::respond(input, &json!({"apiKey": api_key, "request": request})).is_ok()
     });
@@ -166,7 +169,17 @@ pub fn request(value: &Value) -> Option<Value> {
 }
 
 pub fn serve(request: &Value) -> io::Result<()> {
-    let mut child = match start(Stdio::inherit(), request) {
+    relay(start(Stdio::inherit(), request), "meeting_lost")
+}
+
+// The configured extension invokes a single approved operation. No provider
+// credentials, API calls or extension-supplied process arguments are involved.
+pub fn serve_playwright() -> io::Result<()> {
+    relay(launch(Stdio::inherit(), true), "browser_action_lost")
+}
+
+fn relay(started: Result<Child, &'static str>, lost: &str) -> io::Result<()> {
+    let mut child = match started {
         Ok(child) => child,
         Err(code) => {
             return crate::respond(io::stdout().lock(), &json!({"event":"error","code":code}))
@@ -186,10 +199,7 @@ pub fn serve(request: &Value) -> io::Result<()> {
     });
     let status = child.wait()?;
     if !status.success() {
-        crate::respond(
-            io::stdout().lock(),
-            &json!({"event":"error","code":"meeting_lost"}),
-        )?;
+        crate::respond(io::stdout().lock(), &json!({"event":"error","code":lost}))?;
     }
     Ok(())
 }

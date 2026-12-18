@@ -13,6 +13,8 @@ export const libraryPermissions = new Map<
 const key = "mods.assistant.controls.v1";
 const schema = z.object({
   programmatic: z.boolean().default(true),
+  memory: z.boolean().default(true),
+  workspaceNetwork: z.boolean().default(false),
   disabled: z.array(z.string()).default([]),
   enabledLibrary: z.array(z.string()).default([]),
   api: z.string().max(32000).default(""),
@@ -37,6 +39,7 @@ export function selected(name: string, values: Controls) {
     : !values.disabled.includes(name);
 }
 export function allowed(name: string, mode: ScopeMode, state: Access) {
+  if (name.startsWith("workflow_") && !state.values.memory) return false;
   const permission = libraryPermissions.get(name);
   return (
     selected(name, state.values) &&

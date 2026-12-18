@@ -1,3 +1,4 @@
+import { WorkspaceSettings } from "./workspace-settings";
 import { programReadable } from "../domain/tools";
 import { useEffect, useState } from "react";
 import { zodResponsesFunction } from "openai/helpers/zod";
@@ -401,6 +402,11 @@ export function AssistantSettings() {
           </button>
         </details>
       )}
+      <WorkspaceSettings
+        enabled={values.memory}
+        network={values.workspaceNetwork}
+        save={save}
+      />
       <fieldset id="assistant-tools">
         <legend>
           Browser tools · {enabled.length} of {entries.length} enabled
@@ -434,81 +440,89 @@ export function AssistantSettings() {
           />
         </div>
         {!groups.length && <p>No matching tools.</p>}
-        {groups.map((group) => (
-          <section key={group}>
-            <h3>{group}</h3>
-            {group === "Browser library" && (
-              <p>
-                Requires All tabs and Chrome permission. History omits URL
-                queries and fragments. Disabling a tool keeps the permission
-                available to other mods.
-              </p>
-            )}
-            {filtered
-              .filter((t) => t.group === group)
-              .map((t) => {
-                const permission = libraryPermissions.get(t.name);
-                const missing = permission && !permissions.includes(permission);
-                const on = enabled.includes(t);
-                const open = expanded === t.name;
-                return (
-                  <div className="assistant-tool" key={t.name}>
-                    <div className="assistant-line">
-                      <Checkbox
-                        aria-label={"Enable " + t.name}
-                        checked={on}
-                        onCheckedChange={(v) => {
-                          void update(toggleTool(t.name, v === true));
-                        }}
-                      />
-                      <button
-                        aria-expanded={open}
-                        onClick={() => {
-                          setExpanded(open ? "" : t.name);
-                        }}
-                      >
-                        {open ? "▾" : "▸"} {t.name}
-                      </button>
-                      <small>
-                        {t.access === "read"
-                          ? "Read only"
-                          : t.access === "review"
-                            ? "Review"
-                            : "Routine"}{" "}
-                        ·{" "}
-                        {!on
-                          ? "Disabled"
-                          : missing
-                            ? "Permission needed"
-                            : permission
-                              ? "Enabled in All tabs"
-                              : "Enabled"}
-                      </small>
-                      {permission && missing && on && (
+        <div
+          className="assistant-settings-tools"
+          role="region"
+          tabIndex={0}
+          aria-label="Browser tool permissions"
+        >
+          {groups.map((group) => (
+            <section key={group}>
+              <h3>{group}</h3>
+              {group === "Browser library" && (
+                <p>
+                  Requires All tabs and Chrome permission. History omits URL
+                  queries and fragments. Disabling a tool keeps the permission
+                  available to other mods.
+                </p>
+              )}
+              {filtered
+                .filter((t) => t.group === group)
+                .map((t) => {
+                  const permission = libraryPermissions.get(t.name);
+                  const missing =
+                    permission && !permissions.includes(permission);
+                  const on = enabled.includes(t);
+                  const open = expanded === t.name;
+                  return (
+                    <div className="assistant-tool" key={t.name}>
+                      <div className="assistant-line">
+                        <Checkbox
+                          aria-label={"Enable " + t.name}
+                          checked={on}
+                          onCheckedChange={(v) => {
+                            void update(toggleTool(t.name, v === true));
+                          }}
+                        />
                         <button
-                          onClick={() =>
-                            void grant(permission).then((ok) => {
-                              setNotice(
-                                ok
-                                  ? "Permission granted."
-                                  : "Permission declined.",
-                              );
-                            })
-                          }
+                          aria-expanded={open}
+                          onClick={() => {
+                            setExpanded(open ? "" : t.name);
+                          }}
                         >
-                          Allow {permission}
+                          {open ? "▾" : "▸"} {t.name}
                         </button>
+                        <small>
+                          {t.access === "read"
+                            ? "Read only"
+                            : t.access === "review"
+                              ? "Review"
+                              : "Routine"}{" "}
+                          ·{" "}
+                          {!on
+                            ? "Disabled"
+                            : missing
+                              ? "Permission needed"
+                              : permission
+                                ? "Enabled in All tabs"
+                                : "Enabled"}
+                        </small>
+                        {permission && missing && on && (
+                          <button
+                            onClick={() =>
+                              void grant(permission).then((ok) => {
+                                setNotice(
+                                  ok
+                                    ? "Permission granted."
+                                    : "Permission declined.",
+                                );
+                              })
+                            }
+                          >
+                            Allow {permission}
+                          </button>
+                        )}
+                      </div>
+                      <p className="muted">{t.description}</p>
+                      {open && (
+                        <Definition key={format} entry={t} format={format} />
                       )}
                     </div>
-                    <p className="muted">{t.description}</p>
-                    {open && (
-                      <Definition key={format} entry={t} format={format} />
-                    )}
-                  </div>
-                );
-              })}
-          </section>
-        ))}
+                  );
+                })}
+            </section>
+          ))}
+        </div>
       </fieldset>
     </div>
   );

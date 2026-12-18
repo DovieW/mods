@@ -7,6 +7,7 @@ export function toolText(result: ToolResult) {
 }
 export type PreparedChange = {
   preview: string;
+  requiresConfirmation?: boolean;
   version?: string;
   check: () => Promise<void>;
   apply: () => Promise<unknown>;
