@@ -44,15 +44,6 @@ internal fun VaultSyncScreen(enabled: Boolean, onEnabled: ((Boolean) -> Unit)? =
         }
         return
     }
-    var legacy by rememberSaveable { mutableStateOf(false) }
-    if (legacy) {
-        BackHandler { legacy = false }
-        Column {
-            TextButton(onClick = { legacy = false }) { Text("Back to native sync") }
-            TermuxVaultScreen(true)
-        }
-        return
-    }
     val context = LocalContext.current
     val client = context.mods.nativeVaults
     val key by client.publicKey.collectAsStateWithLifecycle()
@@ -127,7 +118,6 @@ internal fun VaultSyncScreen(enabled: Boolean, onEnabled: ((Boolean) -> Unit)? =
                     }
                     TextButton({ page = "Search" }) { Text("Manage local folders") }
                     TextButton({ page = "Add"; keyOpen = true }) { Text("GitHub SSH key") }
-                    TextButton({ legacy = true }) { Text("Existing Termux vaults") }
                     if (onEnabled != null) Toggle("Enable Obsidian", enabled, idle, onEnabled)
                 }
             } else {

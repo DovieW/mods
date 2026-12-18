@@ -2,9 +2,7 @@ package com.doview.androidmods.obsidian
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class GitHubVaultTest {
     @Test fun acceptsGitHubLinksAndShorthand() {
@@ -19,9 +17,5 @@ class GitHubVaultTest {
             "team/notes?key=x", "https://github.com/team/notes/tree/main", "team/notes;ls", "-o/team")) {
             assertNull(githubRepository(input))
         }
-        for (name in listOf("", " ", ".", "../other", "--skip-pause", ".hidden", "test\n", "x.", "x ", "a".repeat(81))) {
-            assertFalse(validVaultFolder(name))
-        }
-        assertTrue(validVaultFolder("Test's Notes"))
     }
 }
