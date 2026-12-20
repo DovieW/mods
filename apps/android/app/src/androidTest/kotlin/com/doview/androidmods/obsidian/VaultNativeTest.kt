@@ -54,6 +54,42 @@ class VaultNativeTest {
         } finally { store.deleteEntry(alias) }
     }
 
+    @Test fun recoverAfterDeviceSettingsAreUntracked() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "vault-legacy-settings")
+        root.deleteRecursively()
+        try {
+            val origin = File(root, "origin")
+            val path = ".obsidian/plugins/obsidian-git/data.json"
+            val notes = TestNotes()
+            val client = VaultGit(File(root, "client"), URIish(origin.toURI().toString()))
+            Git.init().setDirectory(origin).setInitialBranch("main").call().use { git ->
+                File(origin, path).apply { parentFile!!.mkdirs() }.writeText("{}")
+                File(origin, "test.md").writeText("before")
+                git.add().addFilepattern(".").call()
+                val old = git.commit().setMessage("legacy").setAuthor("Test", "test@example.invalid")
+                    .setCommitter("Test", "test@example.invalid").call()
+                val failure = runCatching { client.sync(notes) }.exceptionOrNull()
+                check(failure is VaultProblem && path in failure.message.orEmpty())
+                check(notes.files.isEmpty())
+                client.read { db ->
+                    val ref = db.updateRef("refs/mods/synced")
+                    ref.setNewObjectId(old)
+                    check(ref.update() == org.eclipse.jgit.lib.RefUpdate.Result.NEW)
+                }
+                notes.files["test.md"] = "before"
+                check(runCatching { client.sync(notes) }.exceptionOrNull() is VaultProblem)
+                git.rm().addFilepattern(path).call()
+                File(origin, "test.md").writeText("after")
+                git.add().addFilepattern(".").call()
+                git.commit().setMessage("untrack").setAuthor("Test", "test@example.invalid")
+                    .setCommitter("Test", "test@example.invalid").call()
+                client.sync(notes)
+                check(notes.files == mapOf("test.md" to "after"))
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun syncBetweenVaults() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "vault-roundtrip")

@@ -106,8 +106,8 @@ android {
         applicationId = "com.doview.dictation"
         minSdk = 26
         targetSdk = 36
-        versionCode = 216
-        versionName = "0.8.11"
+        versionCode = 217
+        versionName = "0.8.12"
         ndk.abiFilters += providers.gradleProperty("modsAbi").orNull?.let(::listOf)
             ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

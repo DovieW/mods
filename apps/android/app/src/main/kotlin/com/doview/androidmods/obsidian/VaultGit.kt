@@ -52,7 +52,7 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
         return name
     }
 
-    private fun tree(repo: Repository, commit: ObjectId?): Map<String, NoteBlob> {
+    private fun tree(repo: Repository, commit: ObjectId?, historical: Boolean = false): Map<String, NoteBlob> {
         if (commit == null) return emptyMap()
         return TreeWalk(repo).use { walk ->
             walk.addTree(RevWalk(repo).use { it.parseCommit(commit).tree })
@@ -61,8 +61,12 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                 while (walk.next()) {
                     val path = walk.pathString
                     checkNotePath(path)
-                    if (privateVaultFile(path))
-                        throw VaultProblem("Git tracks a device-only file. Review that path on a computer before sync.")
+                    if (privateVaultFile(path)) {
+                        // Older versions synced plugin settings. Never restore them from the
+                        // merge base, but still require a clean incoming tree before writing.
+                        if (historical) continue
+                        throw VaultProblem("Sync paused. On a computer, stop tracking $path in Git, keep the local copy and push the change. Then retry.")
+                    }
                     val mode = walk.getFileMode(0)
                     if (mode != FileMode.REGULAR_FILE && mode != FileMode.EXECUTABLE_FILE)
                         throw VaultProblem("Vaults with symbolic links or submodules cannot sync.")
@@ -106,7 +110,7 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
             repo.config.setBoolean("fetch", null, "autoGC", false)
             val baseRef = "refs/mods/synced"
             val previous = repo.resolve(baseRef)
-            val base = tree(repo, previous)
+            val base = tree(repo, previous, historical = true)
             stage("Reading local files")
             val local = folder.snapshot(repo, base)
             active()
