@@ -46,19 +46,12 @@ internal fun SyncControls(auto: Boolean, options: SyncOptions, idle: Boolean, to
         Toggle("After restarting Android", options.boot, idle) { set(options.copy(boot = it)) }
         Toggle("Wi-Fi only", options.wifi, idle) { set(options.copy(wifi = it)) }
         Toggle("Wait when battery is low", options.battery, idle) { set(options.copy(battery = it)) }
-        @Composable fun choice(title: String, values: List<Int>, value: Int, unit: String, update: (Int) -> Unit) {
-            var expanded by remember { mutableStateOf(false) }
-            Box {
-                TextButton({ expanded = true }, enabled = idle) { Text("$title · " + if (value == 0) "Off" else "$value $unit") }
-                DropdownMenu(expanded, { expanded = false }) {
-                    values.forEach { v ->
-                        DropdownMenuItem({ Text(if (v == 0) "Off" else "$v $unit") }, { expanded = false; update(v) })
-                    }
-                }
-            }
-        }
-        choice("Periodic sync", listOf(0, 15, 30, 60, 180, 360), options.minutes, "min") { set(options.copy(minutes = it)) }
-        choice("Leave and capture delay", listOf(0, 5, 15, 30, 60), options.delay, "sec") { set(options.copy(delay = it)) }
+        TimerSetting("Check GitHub while unlocked", options.activeMinutes, 1, idle) { set(options.copy(activeMinutes = it)) }
+        if (options.activeMinutes in 1..4) Text("Frequent checks use more battery and mobile data.")
+        TimerSetting("Background GitHub check", options.minutes, 15, idle) { set(options.copy(minutes = it)) }
+        TimerSetting("Full sync", options.fullMinutes, 15, idle) { set(options.copy(fullMinutes = it)) }
+        TimerSetting("Leave and capture delay", options.delay, 0, idle) { set(options.copy(delay = it)) }
+        Text("Checks skip reading local files when GitHub is unchanged. Full sync also finds local edits. Short checks need the phone awake and Mods running.", style = MaterialTheme.typography.bodySmall)
         Text("Android can defer background work. Manual sync uses any connection.", style = MaterialTheme.typography.bodySmall)
     }
     Toggle("Notify on failure", options.alerts, idle) { set(options.copy(alerts = it)) }

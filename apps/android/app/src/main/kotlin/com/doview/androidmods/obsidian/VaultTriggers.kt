@@ -5,6 +5,8 @@ package com.doview.androidmods.obsidian
 internal fun vaultJobId(id: String, reason: String) = (id.hashCode() and 0x0fffffff) or when (reason) {
     "Interval" -> 0x30000000
     "Manual" -> 0x50000000
+    "Reconcile" -> 0x20000000
+    "Active" -> 0x10000000
     "Open" -> 0x60000000
     else -> 0x40000000
 }

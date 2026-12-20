@@ -102,6 +102,18 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
     fun <T> read(work: (Repository) -> T): T =
         FileRepositoryBuilder().setGitDir(directory).setBare().setMustExist(true).build().use(work)
 
+    // Compare against the applied ref. A fetched commit can still be waiting for conflict resolution.
+    fun remoteChanged(): Boolean = read { repo ->
+        val applied = repo.resolve("refs/mods/synced") ?: return@read true
+        val name = branch(repo)
+        transport(repo).use { transport ->
+            transport.openFetch().use { connection ->
+                val tip = connection.getRef(name) ?: throw VaultProblem("The configured GitHub branch is missing.")
+                tip.objectId != applied
+            }
+        }
+    }
+
     fun sync(folder: NoteFolder, active: () -> Unit = {}, resolutions: Map<String, Resolution> = emptyMap(),
         approved: String? = null, online: Boolean = true, stage: (String) -> Unit = {},
         preview: ((Review) -> Unit)? = null): String {

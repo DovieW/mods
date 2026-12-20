@@ -17,6 +17,13 @@ class VaultNativeTest {
         val json = org.json.JSONObject()
         options.write(json)
         check(SyncOptions.read(json) == options)
+        val custom = options.copy(activeMinutes = 1, minutes = 23, fullMinutes = 77)
+        custom.write(json)
+        check(SyncOptions.read(json) == custom)
+        val legacy = org.json.JSONObject().put("minutes", 15)
+        check(SyncOptions.read(legacy).run { activeMinutes == 5 && fullMinutes == 60 })
+        check(SyncOptions.read(legacy.put("minutes", 0)).run { activeMinutes == 0 && fullMinutes == 0 })
+        check(SyncOptions.read(legacy.put("minutes", 30)).run { activeMinutes == 0 && fullMinutes == 30 })
         val old = SyncOptions.read(org.json.JSONObject())
         check(!old.open && !old.leave && !old.boot && old.minutes == 15)
     }
@@ -112,11 +119,14 @@ class VaultNativeTest {
             first.sync(a)
             second.sync(b)
             check(a.files["test.md"] == "one")
+            check(!first.remoteChanged() && !second.remoteChanged())
             a.files["test.md"] = "two"
             first.sync(a)
+            check(second.remoteChanged() && !first.remoteChanged())
             b.files["other.md"] = "new"
             second.sync(b)
             check(b.files["test.md"] == "two")
+            check(!second.remoteChanged())
             first.sync(a)
             check(a.files["other.md"] == "new")
             a.files["other.md"] = "conflict"
@@ -124,6 +134,7 @@ class VaultNativeTest {
             second.sync(b)
             check(runCatching { first.sync(a) }.exceptionOrNull() is VaultProblem)
             check(a.files["other.md"] == "conflict")
+            check(first.remoteChanged()) // fetched, but not applied
             fun preview(online: Boolean = true): Review {
                 lateinit var result: Review
                 first.sync(a, online = online, preview = { result = it })

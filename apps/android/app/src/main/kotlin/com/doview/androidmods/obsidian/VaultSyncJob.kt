@@ -17,16 +17,16 @@ internal fun online(context: Context, wifi: Boolean = false): Boolean {
 
 internal fun cancelJobs(context: Context, item: NativeVault) {
     val scheduler = context.getSystemService(JobScheduler::class.java)
-    for (reason in listOf("Interval", "Open", "Leave")) scheduler.cancel(vaultJobId(item.id, reason))
+    for (reason in listOf("Interval", "Reconcile", "Active", "Open", "Leave")) scheduler.cancel(vaultJobId(item.id, reason))
 }
 
 private fun NativeVaults.schedule(item: NativeVault?, reason: String, seconds: Int = 0) {
-    val periodic = reason == "Interval"
+    val periodic = reason == "Interval" || reason == "Reconcile"
     val manual = reason == "Manual"
     val scheduler = app.getSystemService(JobScheduler::class.java)
     val id = if (manual && item == null) 7482 else vaultJobId(checkNotNull(item).id, reason)
     // Replacing a running job cancels it, even when the replacement has identical extras.
-    if (reason == "Open" && scheduler.getPendingJob(id) != null) return
+    if ((reason == "Open" || reason == "Active") && scheduler.getPendingJob(id) != null) return
     val options = item?.options ?: SyncOptions()
     val extras = PersistableBundle().apply { putString("vault", item?.id); putString("reason", reason) }
     val builder = JobInfo.Builder(id, ComponentName(app, VaultSyncJob::class.java)).setExtras(extras)
@@ -35,7 +35,7 @@ private fun NativeVaults.schedule(item: NativeVault?, reason: String, seconds: I
         if (options.wifi && Build.VERSION.SDK_INT >= 28) builder.setRequiredNetwork(NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build())
     }
-    if (periodic) builder.setPeriodic(options.minutes * 60_000L)
+    if (periodic) builder.setPeriodic(options.period(reason) * 60_000L)
     else if (manual) builder.setOverrideDeadline(0) else builder.setMinimumLatency(seconds * 1000L)
     if (scheduler.schedule(builder.build()) != JobScheduler.RESULT_SUCCESS)
         throw VaultProblem("Android could not schedule sync. Check background settings.")
@@ -58,9 +58,14 @@ internal fun NativeVaults.updateSchedule(enabled: Boolean, changed: String? = nu
         vaults.value.forEach { clearAlert(app, it) }
     } else for (item in vaults.value) {
         if (item.id == changed || !item.automatic) cancelJobs(app, item)
-        if (item.time > 0 && item.automatic && item.options.minutes > 0 && scheduler.getPendingJob(vaultJobId(item.id, "Interval")) == null)
-            schedule(item, "Interval")
+        if (item.time > 0 && item.automatic) for (reason in listOf("Interval", "Reconcile")) {
+            val minutes = item.options.period(reason)
+            val job = scheduler.getPendingJob(vaultJobId(item.id, reason))
+            if (minutes == 0) job?.let { scheduler.cancel(it.id) }
+            else if (job?.intervalMillis != minutes * 60_000L) schedule(item, reason)
+        }
     }
+    polling.refresh(enabled)
     refreshWidget(app)
 }
 
@@ -83,6 +88,7 @@ class VaultSyncJob : JobService() {
                     val id = params.extras.getString("vault")
                     val reason = params.extras.getString("reason") ?: "Interval"
                     val item = client.vaults.value.find { it.id == id }
+                    if (reason == "Active" && !client.polling.interactive()) return@withContext
                     if (reason != "Manual" && item?.options?.wifi == true && !online(applicationContext, true)) {
                         retry = true
                     } else {

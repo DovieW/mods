@@ -162,7 +162,7 @@ internal fun VaultSyncScreen(enabled: Boolean, onEnabled: ((Boolean) -> Unit)? =
                         Text("Turn off other sync tools for this folder. Review ignore rules after cloning.")
                         if (customize) SyncControls(auto, options, idle, { auto = it }, { options = it })
                         else {
-                            Text("Auto sync on open, after leaving or filing, and every 15 minutes. App changes need accessibility access.")
+                            Text("Sync on open, after leaving or filing, and hourly. Check GitHub every 5 minutes while active and every 15 minutes in the background. App changes need accessibility access.")
                             TextButton({ customize = true }) { Text("Customize sync and alerts") }
                         }
                         Button(enabled = idle && repo != null, onClick = {

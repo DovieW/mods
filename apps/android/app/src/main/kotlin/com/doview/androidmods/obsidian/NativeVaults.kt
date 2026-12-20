@@ -27,6 +27,7 @@ internal data class NativeVault(val id: String, val repository: String, val tree
 internal class NativeVaults(context: Context) {
     internal val app = context.mods
     private val prefs = app.getSharedPreferences("obsidian-native-git", Context.MODE_PRIVATE)
+    internal val polling = VaultPolling(this)
     val vaults = MutableStateFlow(read())
     val publicKey = MutableStateFlow<String?>(null)
     val progress = MutableStateFlow<String?>(null)
@@ -126,7 +127,16 @@ internal class NativeVaults(context: Context) {
         val started = android.os.SystemClock.elapsedRealtime()
         fun elapsed() = android.os.SystemClock.elapsedRealtime() - started
         try {
+            if (reason == "Active" || reason == "Interval") {
+                if (!polling.due(item, reason)) return "Already checked."
+                progress.value = "${item.name} · Checking GitHub"
+                polling.checked(item)
+                requireAccess(item)
+                if (!item.pending && !item.needsAttention && !engine(item).remoteChanged()) return "Up to date."
+                currentCoroutineContext().ensureActive()
+            }
             val result = perform(item, new, choices, approved)
+            polling.checked(item)
             reviews.value -= item.id
             journal.record(item, reason, result, true, elapsed())
             clearAlert(app, item)
@@ -149,6 +159,12 @@ internal class NativeVaults(context: Context) {
         }
     }
 
+    private fun requireAccess(item: NativeVault) {
+        if (app.obsidian.configured.value.none { it.tree == item.tree } ||
+            app.contentResolver.persistedUriPermissions.none { it.uri == item.tree && it.isReadPermission && it.isWritePermission })
+            throw VaultProblem("Reconnect ${item.name} with write access in Obsidian settings.")
+    }
+
     private suspend fun perform(item: NativeVault, new: Boolean, choices: Map<String, Resolution>, approved: String?): String {
         val job = currentCoroutineContext()
         fun active() {
@@ -157,9 +173,7 @@ internal class NativeVaults(context: Context) {
         }
         return app.obsidian.withVaultWrites {
             active()
-            if (app.obsidian.configured.value.none { it.tree == item.tree } ||
-                app.contentResolver.persistedUriPermissions.none { it.uri == item.tree && it.isReadPermission && it.isWritePermission })
-                throw VaultProblem("Reconnect ${item.name} with write access in Obsidian settings.")
+            requireAccess(item)
             val folder = DocumentNotes(app.contentResolver, item.tree, ::active)
             if (new) {
                 folder.ensureEmpty()
@@ -192,6 +206,7 @@ internal class NativeVaults(context: Context) {
             if (!options.alerts) clearAlert(app, item)
         } catch (failure: Exception) {
             save(current)
+            runCatching { updateSchedule(app.config.value?.obsidianEnabled == true, item.id) }
             throw failure
         }
         null

@@ -8,6 +8,18 @@ import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.lib.Constants
 
 class VaultTriggersTest {
+    @Test fun pollingLimitsAndJobIsolation() {
+        assertFalse(checkDue(9999999, 0))
+        assertFalse(checkDue(59999, 1))
+        assertTrue(checkDue(60000, 1))
+        assertEquals(15, timerValue(1, 15))
+        assertEquals(0, timerValue(0, 15))
+        assertEquals(5, SyncOptions().activeMinutes)
+        assertEquals(60, SyncOptions().period("Reconcile"))
+        val reasons = listOf("Open", "Leave", "Manual", "Interval", "Active", "Reconcile")
+        assertEquals(reasons.size, reasons.map { vaultJobId("demo", it) }.distinct().size)
+    }
+
     @Test fun returnFromRecentsAndLeavingForSettings() {
         val state = ObsidianTransitions()
         assertEquals("Open", state.change("md.obsidian"))
