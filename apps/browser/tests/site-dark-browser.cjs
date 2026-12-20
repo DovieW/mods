@@ -35,6 +35,25 @@ const amazon =
         "mods.autoDark.appearance.v1": { notice: false },
       }),
     );
+    // Setting storage starts registration asynchronously. This test navigates
+    // with automatic dark mode already enabled, so wait for both launch paths.
+    await worker.evaluate(async () => {
+      const deadline = performance.now() + 6000;
+      while (performance.now() < deadline) {
+        const scripts = await chrome.scripting.getRegisteredContentScripts();
+        if (
+          ["native-dark.js", "dark-start.js"].every((file) =>
+            scripts.some(
+              (entry) =>
+                entry.js?.includes(file) && entry.matches.includes("*://*/*"),
+            ),
+          )
+        )
+          return;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      throw Error("Automatic dark mode did not finish registration.");
+    });
     const page = ctx.pages()[0];
     page.setDefaultTimeout(6000);
     await page.route("**/*", (route) =>
