@@ -18,6 +18,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class ShizukuRecovery(
     private val service: AccessibilityService,
     private val available: () -> Boolean,
+    private val safeToInterrupt: () -> Boolean,
 ) {
     private data class Labels(val wireless: String, val start: String)
 
@@ -31,29 +32,35 @@ internal class ShizukuRecovery(
         ) return null
         val labels = wirelessLabels() ?: return null
         val previous = service.rootInActiveWindow ?: return null
-        if (!canContinue()) return null
+        if (!canContinue() || !safeToInterrupt()) return null
         val alreadyOpen = isShizuku(previous)
         val previousWindow = previous.windowId
         val task = if (alreadyOpen) null else ShizukuRecoveryActivity.open(service, ::canContinue) ?: return false
         try {
-            val managerWindow = withTimeoutOrNull(4_000L) {
+            val pressed = withTimeoutOrNull(4_000L) {
                 while (canContinue()) {
                     val root = service.rootInActiveWindow
                     if (root != null && isShizuku(root)) {
                         val button = wirelessStartButton(root, labels.wireless, labels.start)
                         if (button != null && canContinue()) {
-                            return@withTimeoutOrNull root.windowId.takeIf { pressWirelessStart(button) }
+                            if (!safeToInterrupt()) return@withTimeoutOrNull false
+                            return@withTimeoutOrNull startAndReturn(
+                                { pressWirelessStart(button) }, task?.let { it::background },
+                            )
                         }
                     } else if (root != null && root.windowId != previousWindow &&
                         !(task != null && root.packageName == service.packageName)
                     ) {
                         break
                     }
-                    delay(125)
+                    delay(50)
                 }
-                null
-            } ?: return ready()
-            if (task != null) returnToPreviousApp(task, managerWindow)
+                false
+            }
+            if (pressed != true) {
+                if (!available() || !safeToInterrupt()) return null
+                return ready()
+            }
 
             return withTimeoutOrNull(18_000L) {
                 while (canContinue()) {
@@ -65,19 +72,6 @@ internal class ShizukuRecovery(
         } finally {
             task?.close()
         }
-    }
-
-    private suspend fun returnToPreviousApp(task: ShizukuRecoveryActivity.Task, managerWindow: Int) {
-        // Pressing Start can return before Android creates Starter. Backgrounding the task
-        // in that gap can suppress its launch entirely. Yield only until the window changes.
-        withTimeoutOrNull(600L) {
-            while (available()) {
-                val window = service.rootInActiveWindow
-                if (window != null && window.windowId != managerWindow) break
-                delay(16)
-            }
-        }
-        task.background()
     }
 
     private fun canContinue() = available() && RecoveryReminders.onWifi(service)
@@ -137,4 +131,12 @@ class ShizukuWakeActivity : Activity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
         }.isSuccess
     }
+}
+
+// No suspension, window polling or readiness probe between the click and yielding our task.
+// Never move a Shizuku task the user opened themselves.
+internal fun startAndReturn(press: () -> Boolean, background: (() -> Unit)?): Boolean {
+    if (!press()) return false
+    background?.invoke()
+    return true
 }

@@ -738,7 +738,7 @@ private fun RecoveryScreen(config: ModsConfig, edit: ConfigEditor, navigate: (St
             Toggle("Start Shizuku automatically", config.recoveryAutoStartShizuku) { value ->
                 edit { it.copy(recoveryAutoStartShizuku = value) }
             }
-            Text("On Wi-Fi, briefly opens Shizuku when the device is unlocked. Shows a reminder if it needs your help.")
+            Text("On Wi-Fi, briefly opens Shizuku when unlocked. Waits during camera use, recording, calls, detected playback and sensitive prompts.")
             Toggle("Start Termux automatically", config.recoveryAutoStartTermux) { value ->
                 edit { it.copy(recoveryAutoStartTermux = value) }
             }

@@ -49,6 +49,7 @@ open class ModsAccessibilityService : AccessibilityService() {
         }
     }
     private val quickActions by lazy { QuickActions(this, composer, scope, ::watchSession) }
+    private val recoveryGuard = RecoveryGuard(this)
     private val rotation by lazy { AppRotationRuntime(this) }
     private var phoneControl: PhoneControlRuntime? = null
     private var screenTime: ScreenTimeRuntime? = null
@@ -159,6 +160,7 @@ open class ModsAccessibilityService : AccessibilityService() {
 
     private fun updatePlatform() {
         val state = config?.takeUnless { paused }
+        recoveryGuard.observe(state?.recoveryEnabled == true && state.recoveryAutoStartShizuku)
         val rotate = state?.rotationEnabled == true
         val limits = state?.takeIf { it.screenTimeEnabled }?.screenTimeMinutes.orEmpty()
         val limitsChanged = screenTime?.limits.orEmpty() != limits
@@ -443,13 +445,14 @@ open class ModsAccessibilityService : AccessibilityService() {
     private fun unlocked() = checkPrivacy() && getSystemService(PowerManager::class.java).isInteractive &&
         !getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    private fun canRecoverShizuku(requireInteractive: Boolean = true): Boolean {
+    private fun canRecoverShizuku(requireInteractive: Boolean = true, checkInterruption: Boolean = true): Boolean {
         val state = config ?: return false
         return active === this && checkPrivacy() && state.recoveryEnabled && state.recoveryAutoStartShizuku &&
             (if (requireInteractive) unlocked() else !getSystemService(KeyguardManager::class.java).isKeyguardLocked) &&
             phoneControl?.hasSession != true && !gesture.hasConsumedPresses() &&
             (!state.dictation.enabled || dictation.runId == null) &&
-            (!dockEnabled(state) || !quickActions.isOpen)
+            (!dockEnabled(state) || !quickActions.isOpen) &&
+            (!checkInterruption || recoveryGuard.safeToInterrupt())
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -467,6 +470,7 @@ open class ModsAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        recoveryGuard.observe(false)
         screenTime?.close()
         screenTime = null
         if (observingProfiles) unregisterReceiver(profileChanges)
@@ -491,6 +495,7 @@ open class ModsAccessibilityService : AccessibilityService() {
         ): Boolean? {
             val service = active?.takeIf { it.canRecoverShizuku(requireInteractive = false) } ?: return null
             onStart()
+            if (!service.canRecoverShizuku(requireInteractive = false)) return null
             if (!service.unlocked()) {
                 if (!ShizukuWakeActivity.open(service)) return false
                 val woke = withTimeoutOrNull(3_000L) {
@@ -502,7 +507,10 @@ open class ModsAccessibilityService : AccessibilityService() {
                 } == true
                 if (!woke) return false
             }
-            return ShizukuRecovery(service) { service.canRecoverShizuku() }.start(launch, ready)
+            return ShizukuRecovery(service,
+                available = { service.canRecoverShizuku(checkInterruption = false) },
+                safeToInterrupt = service.recoveryGuard::safeToInterrupt,
+            ).start(launch, ready)
         }
 
         internal fun pasteQuickImage(origin: Destination, clip: android.content.ClipData) {

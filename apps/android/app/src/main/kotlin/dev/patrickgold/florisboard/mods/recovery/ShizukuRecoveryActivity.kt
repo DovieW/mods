@@ -28,7 +28,16 @@ class ShizukuRecoveryActivity : Activity() {
 
     internal class Task(val id: Long, val allowed: () -> Boolean) : AutoCloseable {
         var root: ShizukuRecoveryActivity? = null
-        fun background() = root?.moveTaskToBack(true) == true
+        fun background() {
+            val activity = root ?: return
+            if (!activity.moveTaskToBack(true)) {
+                // Android can reject the move during a task transition. Retry once,
+                // only on the private task and only if it still belongs to this attempt.
+                activity.window.decorView.post {
+                    if (active === this && root === activity) activity.moveTaskToBack(true)
+                }
+            }
+        }
 
         override fun close() {
             if (active === this) active = null
