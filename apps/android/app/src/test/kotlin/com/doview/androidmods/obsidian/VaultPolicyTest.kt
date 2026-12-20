@@ -46,6 +46,12 @@ class VaultPolicyTest {
                 val data = ".obsidian/plugins/example/data.json"
                 assertFailsWith<VaultProblem> { db.checkUpload(data, db.insertText("""{"private":{"accessToken":"sample"}}""")) }
                 assertFailsWith<VaultProblem> { db.checkUpload("big.md", db.insertText("t".repeat(65537))) }
+                val tasks = db.insertText("x".repeat(512 * 1024))
+                db.checkUpload("Tasks/Board.md", tasks)
+                db.checkUpload("Tasks/Details/Note.MD", tasks)
+                for (path in listOf("Tasks-old/A.md", "Other/Tasks/A.md", "Tasks/A.txt"))
+                    assertFailsWith<VaultProblem> { db.checkUpload(path, tasks) }
+                assertFailsWith<VaultProblem> { db.checkUpload("Tasks/A.md", db.insertText("x".repeat(512 * 1024 + 1))) }
                 db.checkUpload(".obsidian/plugins/new/dist/main.js", db.insertText("a".repeat(140000)))
                 val manifest = ".obsidian/plugins/obsidian-git/manifest.json"
                 val list = ".obsidian/community-plugins.json" to db.insertText("""["obsidian-git"]""")

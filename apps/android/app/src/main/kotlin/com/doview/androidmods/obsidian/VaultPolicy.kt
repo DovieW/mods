@@ -103,7 +103,12 @@ internal fun Repository.checkUpload(path: String, blob: NoteBlob) {
     val asset = bundleName(path) != null && Regex("""(?i)\.([cm]?js|css|map|svg|html?|txt|json)$""").containsMatchIn(path)
     if (generated.containsMatchIn(path) || !asset && Regex("""(^|/)(dist|build|target)/""").containsMatchIn(path))
         stop("Generated file")
-    val limit = if (asset) 8192 else if (path.endsWith(".md", true)) 64 else 128
+    val limit = when {
+        asset -> 8192
+        !path.endsWith(".md", true) -> 128
+        path.startsWith("Tasks/") -> 512
+        else -> 64
+    }
     val obj = open(blob.id)
     if (obj.size > limit * 1024) stop("Over $limit KiB")
     val bytes = obj.bytes
