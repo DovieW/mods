@@ -72,6 +72,29 @@ const { performance } = require("node:perf_hooks");
           }),
         command,
       );
+    // Slot 2 works on a non-provider page without a permanent page listener.
+    await page.bringToFront();
+    assert.equal((await walk("chat-history-2")).ok, true);
+    const history = page
+      .frames()
+      .find((f) => f.url().includes("/launcher.html"));
+    assert.ok(history);
+    const field = history.getByRole("combobox", {
+      name: "Search ChatGPT history",
+    });
+    await field.waitFor({ timeout: 4000 });
+    await history.getByRole("button", { name: "Pinned", exact: true }).click();
+    assert.equal(
+      await history
+        .getByRole("button", { name: "ChatGPT search", exact: true })
+        .count(),
+      0,
+    );
+    await field.press("Escape");
+    await page
+      .locator("#browser-mods-launcher")
+      .waitFor({ state: "detached", timeout: 3000 });
+    await originTab.bringToFront();
     const cursor = () =>
       controls.evaluate(
         async () =>
@@ -111,7 +134,23 @@ const { performance } = require("node:perf_hooks");
     await previewTab.close();
     await page.bringToFront();
     const popup = await context.newPage();
+    // Chrome surfaces that disallow an overlay receive the same search in
+    // the toolbar popup. Consume the pending scope only once.
+    await controls.evaluate(() =>
+      chrome.storage.session.set({ "mods.palette.open": "history-search" }),
+    );
     await popup.goto(`chrome-extension://${id}/popup.html`);
+    await popup
+      .getByRole("combobox", { name: "Search ChatGPT history" })
+      .waitFor({ timeout: 4000 });
+    await popup.getByRole("button", { name: "Projects", exact: true }).click();
+    assert.equal(
+      await popup
+        .getByRole("button", { name: "ChatGPT search", exact: true })
+        .count(),
+      0,
+    );
+    await popup.reload();
     const paletteButton = popup.getByRole("button", {
       name: "Command palette",
     });

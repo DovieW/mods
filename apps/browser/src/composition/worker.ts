@@ -211,11 +211,12 @@ export function createWorker(
     };
   }
 
+  const searchHistory = () => openPalette(chrome, "history-search");
   const historyShortcut =
     (key: string): CommandHandler =>
     ({ window, active }) => {
       if (window.incognito) throw commandError("invalid_target");
-      return historyCommand(key, window.id, active);
+      return historyCommand(key, window.id, active, searchHistory);
     };
   const handlers: Record<CommandId, CommandHandler> = {
     "chat-history-1": historyShortcut("chat-history-1"),
@@ -528,7 +529,7 @@ export function createWorker(
       const command = internalCommandId(browserId);
       if (command.startsWith("chat-history-") && tab) {
         if (!tab.incognito)
-          void historyCommand(command, tab.windowId, tab).catch(
+          void historyCommand(command, tab.windowId, tab, searchHistory).catch(
             (error: unknown) => reportError(command, error).catch(() => {}),
           );
         return;

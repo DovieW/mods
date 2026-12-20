@@ -7,6 +7,11 @@ void checkLauncher().then((ok) => {
   if (ok)
     mountWorkspace({
       mode: "launcher",
-      initialScope: isBookmarkScope(scope) || scope === "chatgpt" ? scope : "",
+      initialScope:
+        isBookmarkScope(scope) ||
+        scope === "chatgpt" ||
+        scope === "history-search"
+          ? scope
+          : "",
     });
 });

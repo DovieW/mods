@@ -30,12 +30,17 @@ export function observePopupWidth() {
   );
 }
 
-export function mountPopup(palette: boolean | BookmarkScope) {
+export function mountPopup(
+  palette: boolean | BookmarkScope | "history-search",
+) {
   if (palette) {
     void import("./app").then(({ mountWorkspace }) => {
       mountWorkspace({
         mode: "popup",
-        initialScope: isBookmarkScope(palette) ? palette : "",
+        initialScope:
+          isBookmarkScope(palette) || palette === "history-search"
+            ? palette
+            : "",
       });
     });
     return;

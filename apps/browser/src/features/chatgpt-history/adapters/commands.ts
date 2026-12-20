@@ -10,7 +10,8 @@ import { settings, openMany } from "./tabs";
 export async function historyCommand(
   command: string,
   windowId: number,
-  tab?: chrome.tabs.Tab,
+  tab: chrome.tabs.Tab | undefined,
+  search: () => Promise<void>,
 ) {
   if (tab?.incognito || chrome.extension.inIncognitoContext)
     throw Error("Use a regular window.");
@@ -18,6 +19,15 @@ export async function historyCommand(
   if (slot < 0) throw Error("Unknown history shortcut.");
   const id = await profile();
   const action = (await options(id)).shortcuts[slot] ?? defaults[slot];
+  if (action === "search") {
+    try {
+      await search();
+      return;
+    } catch {
+      // Some browser surfaces reject both injection and the toolbar popup.
+      // Preserve the original filtered-library destination there.
+    }
+  }
   if (action === "sidebar") {
     try {
       await openModsSidebar(chrome, { windowId }, "history");
@@ -79,7 +89,14 @@ export async function historyCommand(
     await synchronize(id);
     return;
   }
-  const show = action === "library" ? "" : action === "group" ? "pins" : action;
+  const show =
+    action === "searchTab"
+      ? "search"
+      : action === "library"
+        ? ""
+        : action === "group"
+          ? "pins"
+          : action;
   return chrome.tabs.create({
     windowId,
     url: chrome.runtime.getURL(

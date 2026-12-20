@@ -3,10 +3,14 @@ import type { BrowserPort } from "../../../platform/chrome/browser";
 import { readPreferences } from "./preferences";
 export async function tryCenteredPalette(
   api: BrowserPort,
-  scope?: BookmarkScope | "chatgpt",
+  scope?: BookmarkScope | "chatgpt" | "history-search",
   owner?: number,
 ) {
-  if (scope !== "chatgpt" && (await readPreferences()).placement !== "centered")
+  if (
+    scope !== "chatgpt" &&
+    scope !== "history-search" &&
+    (await readPreferences()).placement !== "centered"
+  )
     return false;
   const [tab] = await api.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab || !/^https?:/.test(tab.url) || tab.pendingUrl) return false;
@@ -55,7 +59,10 @@ export async function tryCenteredPalette(
   }
 }
 
-export async function openPalette(api: BrowserPort, scope?: BookmarkScope) {
+export async function openPalette(
+  api: BrowserPort,
+  scope?: BookmarkScope | "history-search",
+) {
   if (await tryCenteredPalette(api, scope)) return;
   await api.storage.session.set({ "mods.palette.open": scope ?? true });
   try {
@@ -110,6 +117,17 @@ function showLauncher(
     const dialog = document.createElement("dialog");
     dialog.setAttribute("aria-label", "Browser Mods command palette");
     const frame = document.createElement("iframe");
+    // Only a ChatGPT page with the native-search bridge can handle this action.
+    const source = new URL(url);
+    if (
+      source.searchParams.get("scope") === "history-search" &&
+      location.origin === "https://chatgpt.com" &&
+      typeof Reflect.get(globalThis, Symbol.for("mods.history.native")) ===
+        "function"
+    ) {
+      source.searchParams.set("scope", "chatgpt");
+      url = source.href;
+    }
     frame.src = url;
     frame.title = "Browser Mods command palette";
 

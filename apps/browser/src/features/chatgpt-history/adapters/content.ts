@@ -248,9 +248,9 @@ export async function collect() {
   chrome.storage.local.onChanged.addListener(changed);
   window.addEventListener("popstate", schedule);
   window.addEventListener("pageshow", schedule);
-  if (config.key && site === "chatgpt") {
+  if (site === "chatgpt") {
     Reflect.set(scope, nativeSlot, nativeSearch);
-    window.addEventListener("keydown", shortcut, true);
+    if (config.key) window.addEventListener("keydown", shortcut, true);
   }
   observer.observe(document, {
     childList: true,

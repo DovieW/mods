@@ -65,7 +65,7 @@ function App({
   port: WorkspacePort;
   mode: "popup" | "options" | "launcher";
   Settings: ComponentType<OptionsProps> | undefined;
-  initialScope: "" | BookmarkScope | "chatgpt";
+  initialScope: "" | BookmarkScope | "chatgpt" | "history-search";
   backToToolbar: (() => void) | undefined;
 }) {
   const [menu, setMenu] = useState<MenuTarget>();
@@ -96,8 +96,9 @@ function App({
   const groupsEnabled = !prefs.disabled.includes("Tabs");
   const groupScope =
     scope === "groups" || scope === "saved groups" ? scope : "";
-  const searchingChats =
-    initialScope === "chatgpt" || (!scope && /^(?:gpt|ai)\s/i.test(query));
+  const nativeSearch = initialScope === "chatgpt";
+  const dedicated = nativeSearch || initialScope === "history-search";
+  const searchingChats = dedicated || (!scope && /^(?:gpt|ai)\s/i.test(query));
   const mixedGroups =
     groupsEnabled && !searchingChats && !scope && Boolean(query.trim());
   const savedMatches = useGroupPicker(
@@ -132,7 +133,7 @@ function App({
     archived: "Archive",
   };
   const [chatFilter, setChatFilter] = useState<keyof typeof chatFilters>("all");
-  const dedicated = initialScope === "chatgpt";
+
   const chatQuery =
     ready && current.id !== undefined && !current.incognito && searchingChats
       ? dedicated
@@ -1036,7 +1037,7 @@ function App({
                   </button>
                 ),
               )}
-              {dedicated && (
+              {nativeSearch && (
                 <button
                   className="native-search"
                   title="Open ChatGPT’s built-in search"
@@ -1194,7 +1195,7 @@ function App({
                             chatHits.q !== chatQuery ||
                             chatHits.group !== chatFilter
                           ? "Searching AI Chat History…"
-                          : dedicated
+                          : nativeSearch
                             ? "No matching saved chats. Try ChatGPT search to search conversations on the site."
                             : "No matches in AI Chat History."
                       : groupScope
@@ -1243,7 +1244,7 @@ export function mountWorkspace({
 }: {
   mode: "popup" | "options" | "launcher";
   Settings?: ComponentType<OptionsProps>;
-  initialScope?: "" | BookmarkScope | "chatgpt";
+  initialScope?: "" | BookmarkScope | "chatgpt" | "history-search";
   backToToolbar?: () => void;
 }) {
   const port = workspaceBrowser();

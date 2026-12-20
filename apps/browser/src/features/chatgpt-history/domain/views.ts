@@ -54,7 +54,8 @@ export const fresh: View = {
 export const shortcuts = {
   sidebar: "Open history in sidebar",
   library: "Open library in a tab",
-  search: "Search ChatGPT",
+  search: "Search ChatGPT in the palette",
+  searchTab: "Search ChatGPT in a tab",
   pins: "Show pinned",
   open: "Show open chats",
   duplicates: "Find duplicate tabs",

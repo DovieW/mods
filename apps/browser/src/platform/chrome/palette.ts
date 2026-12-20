@@ -8,9 +8,10 @@ export async function consumePaletteRequest(extraKeys: string[]) {
   const value = await chrome.storage.session.get(keys);
   if (Object.keys(value).length) await chrome.storage.session.remove(keys);
   const request: unknown = value["mods.palette.open"];
-  const palette: boolean | BookmarkScope = isBookmarkScope(request)
-    ? request
-    : request === true;
+  const palette: boolean | BookmarkScope | "history-search" =
+    isBookmarkScope(request) || request === "history-search"
+      ? request
+      : request === true;
   return { palette, extra: value };
 }
 

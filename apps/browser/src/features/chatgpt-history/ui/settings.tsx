@@ -145,8 +145,9 @@ export function HistorySettings() {
         Keyboard shortcuts
       </h3>
       <p>
-        Choose three actions here. Assign their keys in Chrome to use them from
-        any tab.
+        Choose an action for each shortcut, then assign its keys in Chrome.
+        “Search ChatGPT in the palette” works from any regular tab. The Ctrl+K
+        setting above only affects ChatGPT.
       </p>
       {commands.map((command, i) => (
         <div key={command} className="history-binding">
