@@ -9,9 +9,10 @@ internal data class SyncOptions(
     val open: Boolean = true, val leave: Boolean = true, val capture: Boolean = true,
     val boot: Boolean = false, val wifi: Boolean = false, val battery: Boolean = true,
     val alerts: Boolean = true, val minutes: Int = 15, val delay: Int = 5,
-    val activeMinutes: Int = 5, val fullMinutes: Int = 60,
+    val activeMinutes: Int = 5, val fullMinutes: Int = 60, val reviewDeletions: Boolean = false,
 ) {
     fun write(json: JSONObject) {
+        json.put("reviewDeletions", reviewDeletions)
         json.put("activeMinutes", activeMinutes).put("fullMinutes", fullMinutes)
         json.put("open", open).put("leave", leave).put("capture", capture).put("boot", boot)
             .put("wifi", wifi).put("battery", battery).put("alerts", alerts).put("minutes", minutes).put("delay", delay)
@@ -26,7 +27,8 @@ internal data class SyncOptions(
             json.optBoolean("battery"), json.optBoolean("alerts", true), timerValue(interval, 15),
             json.optInt("delay", 5).coerceIn(0, 3600),
             timerValue(json.optInt("activeMinutes", if (standard) 5 else 0), 1),
-            timerValue(json.optInt("fullMinutes", if (standard) 60 else interval), 15))
+            timerValue(json.optInt("fullMinutes", if (standard) 60 else interval), 15),
+            reviewDeletions = json.optBoolean("reviewDeletions", false))
         }
     }
 }

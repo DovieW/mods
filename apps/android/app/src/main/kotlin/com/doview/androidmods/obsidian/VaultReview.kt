@@ -11,7 +11,12 @@ internal val suggestedIgnores = listOf("/.obsidian/workspace.json", "/.obsidian/
 
 internal data class Change(val path: String, val phone: NoteBlob?, val server: NoteBlob?, val kind: String)
 internal data class Review(val changes: List<Change>, val files: Map<String, NoteBlob>, val paths: List<String>, val tracked: Set<String>,
-    val bytes: Long, val gitBytes: Long, val plugin: Boolean, val guard: String?, val online: Boolean)
+    val bytes: Long, val gitBytes: Long, val plugin: Boolean, val guard: String?, val online: Boolean,
+    val autoMerge: Set<String>) {
+    fun unresolved(choices: Map<String, Resolution>) = changes.filter {
+        it.kind == "Conflict" && it.path !in autoMerge && it.path !in choices
+    }
+}
 internal data class Revision(val id: String, val whenMs: Long, val blob: NoteBlob)
 internal data class Comparison(val change: Change, val local: String?, val remote: String?)
 internal enum class Choice { PHONE, SERVER, BOTH, MERGE }

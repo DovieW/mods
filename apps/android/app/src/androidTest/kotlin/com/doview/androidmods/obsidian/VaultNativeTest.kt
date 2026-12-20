@@ -17,7 +17,7 @@ class VaultNativeTest {
         val json = org.json.JSONObject()
         options.write(json)
         check(SyncOptions.read(json) == options)
-        val custom = options.copy(activeMinutes = 1, minutes = 23, fullMinutes = 77)
+        val custom = options.copy(reviewDeletions = true, activeMinutes = 1, minutes = 23, fullMinutes = 77)
         custom.write(json)
         check(SyncOptions.read(json) == custom)
         val legacy = org.json.JSONObject().put("minutes", 15)
@@ -25,6 +25,7 @@ class VaultNativeTest {
         check(SyncOptions.read(legacy.put("minutes", 0)).run { activeMinutes == 0 && fullMinutes == 0 })
         check(SyncOptions.read(legacy.put("minutes", 30)).run { activeMinutes == 0 && fullMinutes == 30 })
         val old = SyncOptions.read(org.json.JSONObject())
+        check(!old.reviewDeletions && !SyncOptions().reviewDeletions)
         check(!old.open && !old.leave && !old.boot && old.minutes == 15)
     }
 
@@ -112,8 +113,8 @@ class VaultNativeTest {
                     .setDirectory(File(root, "bare")).call().close()
             }
             val uri = URIish(File(root, "bare").toURI().toString())
-            val first = VaultGit(File(root, "one"), uri)
-            val second = VaultGit(File(root, "two"), uri)
+            val first = VaultGit(File(root, "one"), uri, reviewDeletions = true)
+            val second = VaultGit(File(root, "two"), uri, reviewDeletions = true)
             val a = TestNotes()
             val b = TestNotes()
             first.sync(a)
@@ -140,7 +141,10 @@ class VaultNativeTest {
                 first.sync(a, online = online, preview = { result = it })
                 return result
             }
-            val conflict = preview().changes.single()
+            val review = preview()
+            val conflict = review.changes.single()
+            check(review.unresolved(emptyMap()) == listOf(conflict))
+            check(review.unresolved(mapOf(conflict.path to Resolution(conflict, Choice.SERVER))).isEmpty())
             check(conflict.kind == "Conflict")
             val both = mapOf(conflict.path to Resolution(conflict, Choice.BOTH))
             a.files["other.md"] = "changed"

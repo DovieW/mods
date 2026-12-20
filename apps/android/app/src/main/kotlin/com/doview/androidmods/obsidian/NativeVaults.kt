@@ -120,7 +120,7 @@ internal class NativeVaults(context: Context) {
 
     private fun current(item: NativeVault) = vaults.value.single { it.id == item.id }
     private fun engine(item: NativeVault) = VaultGit(File(app.noBackupFilesDir, "vault-git/${UUID.fromString(item.id)}"),
-        URIish("ssh://git@github.com/${item.repository}.git"))
+        URIish("ssh://git@github.com/${item.repository}.git"), reviewDeletions = item.options.reviewDeletions)
 
     private suspend fun syncVault(item: NativeVault, new: Boolean,
         choices: Map<String, Resolution> = emptyMap(), approved: String? = null, reason: String = "Manual"): String {

@@ -27,6 +27,7 @@ internal interface NoteFolder {
 
 internal class VaultGit(private val directory: File, private val remote: URIish,
     private val sessions: SshSessionFactory = VaultSsh,
+    private val reviewDeletions: Boolean = false,
 ) {
     private fun transport(repo: Repository) = Transport.open(repo, remote).apply {
         if (this is SshTransport) sshSessionFactory = sessions
@@ -150,6 +151,7 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
             val merged = incoming.toMutableMap()
             val transfers = mutableListOf<String>()
             val conflicts = mutableListOf<String>()
+            val autoMerge = mutableSetOf<String>()
             var outgoing = 0
             val changes = mutableListOf<Change>()
             val all = base.keys + incoming.keys + local.keys
@@ -173,7 +175,7 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                         val resolution = resolutions[path]?.takeIf { it.change == change }
                         if (resolution == null) {
                             val before = base[path]
-                            if (managed && preview == null && group == null && before != null &&
+                            if (managed && group == null && before != null &&
                                 here != null && there != null && here.executable == there.executable &&
                                 listOf(before, here, there).all { repo.open(it.id).size <= 128 * 1024 }) {
                                 val a = repo.text(before)
@@ -181,6 +183,10 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
                                 val c = repo.text(there)
                                 val chosen = if (a != null && b != null && c != null) mergeNote(path, a, b, c, union) else null
                                 if (chosen != null) {
+                                    if (preview != null) {
+                                        autoMerge.add(path)
+                                        continue
+                                    }
                                     originals.add(change)
                                     val combined = repo.insertText(chosen.text).copy(executable = here.executable)
                                     merged[path] = combined
@@ -234,11 +240,11 @@ internal class VaultGit(private val directory: File, private val remote: URIish,
             }
             if (resolutions.any { (path, resolution) -> resolution.change.path != path || resolution.change !in changes })
                 throw VaultProblem("A file changed during review. Refresh and compare again.")
-            val guard = deletionGuard(changes, base.size)
+            val guard = if (reviewDeletions) deletionGuard(changes, base.size) else null
             if (preview != null) {
                 preview(Review(changes, local, all.sorted(), base.keys + incoming.keys,
                     local.values.sumOf { repo.open(it.id).size }, directory.walkTopDown().filter { it.isFile }.sumOf { it.length() },
-                    (folder as? DocumentNotes)?.plugin == true, guard, online))
+                    (folder as? DocumentNotes)?.plugin == true, guard, online, autoMerge))
                 return "Review ready."
             }
             if (guard != null && guard != approved)

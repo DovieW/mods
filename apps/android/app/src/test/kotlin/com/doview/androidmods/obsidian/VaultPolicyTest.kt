@@ -104,9 +104,25 @@ class VaultPolicyTest {
             a.read { phone.files["note.md"] = it.insertText("idea\n") }
             b.read { other.files["note.md"] = it.insertText("phone\n") }
             a.sync(phone)
+            b.sync(other, preview = {
+                assertEquals(setOf("note.md"), it.autoMerge)
+                assertTrue(it.unresolved(emptyMap()).isEmpty())
+            })
             assertTrue(b.sync(other).contains("merged"))
             a.sync(phone)
             assertEquals(phone.files, other.files)
+            a.read { db ->
+                repeat(12) { phone.files["folder/$it.md"] = db.insertText("file $it") }
+            }
+            a.sync(phone)
+            b.sync(other)
+            phone.files.keys.removeAll { it.startsWith("folder/") }
+            a.sync(phone, preview = { assertNull(it.guard); assertEquals(12, it.changes.size) })
+            a.sync(phone)
+            b.sync(other, preview = { assertNull(it.guard); assertEquals(12, it.changes.size) })
+            b.sync(other)
+            assertEquals(phone.files, other.files)
+            assertTrue(other.files.keys.none { it.startsWith("folder/") })
             b.read { db ->
                 assertEquals("phone\nidea\n", db.text(other.files["note.md"]))
                 val versions = db.revisions("note.md")

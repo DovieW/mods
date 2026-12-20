@@ -54,6 +54,9 @@ internal fun SyncControls(auto: Boolean, options: SyncOptions, idle: Boolean, to
         Text("Checks skip reading local files when GitHub is unchanged. Full sync also finds local edits. Short checks need the phone awake and Mods running.", style = MaterialTheme.typography.bodySmall)
         Text("Android can defer background work. Manual sync uses any connection.", style = MaterialTheme.typography.bodySmall)
     }
+    Toggle("Review large deletions before syncing", options.reviewDeletions, idle) {
+        set(options.copy(reviewDeletions = it))
+    }
     Toggle("Notify on failure", options.alerts, idle) { set(options.copy(alerts = it)) }
     val context = LocalContext.current
     if (options.alerts && !context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()) {
@@ -157,16 +160,23 @@ internal fun VaultDetails(client: NativeVaults, vault: NativeVault, page: String
             item {
                 Text("${report.changes.size} pending changes")
                 if (report.guard != null) Toggle("Allow the listed deletions for this sync only", approve, idle) { approve = it }
-                Button({
-                    client.sync(vault, choices.toMap(), if (approve) report.guard else null)
-                }, enabled = idle && (report.guard == null || approve) && report.changes.all {
-                    it.kind != "Conflict" || choices.containsKey(it.path)
-                }) { Text("Apply and sync") }
+                val unresolved = report.unresolved(choices)
+                val next = unresolved.firstOrNull()
+                if (next != null) {
+                    Text("Choose which version to keep before syncing. " + unresolved.size +
+                        if (unresolved.size == 1) " conflict left." else " conflicts left.")
+                    Button({ client.compare(vault, next) }, enabled = idle) { Text("Resolve next conflict") }
+                } else {
+                    Button({
+                        client.sync(vault, choices.toMap(), if (approve) report.guard else null)
+                    }, enabled = idle && (report.guard == null || approve)) { Text("Apply and sync") }
+                }
             }
             items(report.changes.sortedByDescending { it.kind == "Conflict" }) { change ->
                 Text(change.path)
                 TextButton({ client.compare(vault, change) }, enabled = idle) {
-                    Text(change.kind + " · " + (choices[change.path]?.choice?.name ?: "Compare"))
+                    val label = if (change.path in report.autoMerge && change.path !in choices) "Auto-merge" else change.kind
+                    Text(label + " · " + (choices[change.path]?.choice?.name ?: "Compare"))
                 }
             }
         }
@@ -196,8 +206,8 @@ internal fun VaultDetails(client: NativeVaults, vault: NativeVault, page: String
                     if (listOfNotNull(comparison.local, comparison.remote).any { it.length > 5000 }) Text("Preview limited to 5,000 characters.")
                     if (change.kind == "Conflict") {
                         if (group != null) Text("Applies to every conflicting file in $group.")
-                        TextButton({ choose(Choice.PHONE) }) { Text("Keep phone version") }
-                        TextButton({ choose(Choice.SERVER) }) { Text("Keep GitHub version") }
+                        TextButton({ choose(Choice.PHONE) }) { Text(if (change.phone == null) "Use phone deletion" else "Keep phone version") }
+                        TextButton({ choose(Choice.SERVER) }) { Text(if (change.server == null) "Use GitHub deletion" else "Keep GitHub version") }
                         if (group == null && !attachment && change.phone != null && change.server != null)
                             TextButton({ choose(Choice.BOTH) }) { Text("Keep both · save a phone copy") }
                         if (group == null && !attachment && !change.path.endsWith(".mdenc", true) &&
