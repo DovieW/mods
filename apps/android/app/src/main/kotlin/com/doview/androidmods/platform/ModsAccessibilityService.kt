@@ -209,8 +209,12 @@ open class ModsAccessibilityService : AccessibilityService() {
             event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_ACTIVE == 0 &&
             event.windowChanges and AccessibilityEvent.WINDOWS_CHANGE_FOCUSED == 0
         ) return
-        if (hasSyncVaults && config?.obsidianEnabled == true && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
-            mods.nativeVaults.foreground(event.packageName?.toString().orEmpty())
+        if (hasSyncVaults && config?.obsidianEnabled == true) {
+            // Recents may only change the focused window. Ignore keyboard and overlay packages.
+            val focused = composer.destination()?.packageName
+            val reported = event.packageName?.toString().takeIf { event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED }
+            mods.nativeVaults.foreground(focused ?: reported.orEmpty())
+        }
         events.listeners(event.eventType).forEach { it() }
     }
 

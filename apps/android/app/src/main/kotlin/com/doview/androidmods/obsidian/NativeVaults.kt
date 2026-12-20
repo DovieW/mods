@@ -123,10 +123,12 @@ internal class NativeVaults(context: Context) {
 
     private suspend fun syncVault(item: NativeVault, new: Boolean,
         choices: Map<String, Resolution> = emptyMap(), approved: String? = null, reason: String = "Manual"): String {
+        val started = android.os.SystemClock.elapsedRealtime()
+        fun elapsed() = android.os.SystemClock.elapsedRealtime() - started
         try {
             val result = perform(item, new, choices, approved)
             reviews.value -= item.id
-            journal.record(item, reason, result, true)
+            journal.record(item, reason, result, true, elapsed())
             clearAlert(app, item)
             if (item.time == 0L) {
                 lastSetup.value = item.id
@@ -139,7 +141,7 @@ internal class NativeVaults(context: Context) {
             if (vaults.value.any { it.id == item.id } && app.config.value?.obsidianEnabled == true) {
                 val why = e.explanation()
                 save(current(item).copy(needsAttention = true, issue = why, pending = true))
-                journal.record(item, reason, why, false)
+                journal.record(item, reason, why, false, elapsed())
                 if (item.options.alerts) alert(app, item, why)
                 if (item.automatic && item.time > 0 && !online(app)) queue(item, "Reconnect", 0)
             }
@@ -268,13 +270,9 @@ internal class NativeVaults(context: Context) {
         "Updated on phone. Next sync publishes the change."
     }
 
-    @Volatile private var inObsidian = false
+    private val transitions = ObsidianTransitions()
     fun foreground(pkg: String) {
-        if (pkg.isBlank() || pkg == "com.android.systemui") return
-        val entering = pkg == "md.obsidian"
-        if (entering == inObsidian) return
-        inObsidian = entering
-        trigger(if (entering) "Open" else "Leave")
+        transitions.change(pkg)?.let { trigger(it) }
     }
 
     fun trigger(reason: String, tree: Uri? = null) = app.appScope.launch(Dispatchers.IO) {

@@ -15,19 +15,18 @@ internal fun online(context: Context, wifi: Boolean = false): Boolean {
         (!wifi || caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
 }
 
-private fun NativeVault.jobId(periodic: Boolean) =
-    (id.hashCode() and 0x0fffffff) or if (periodic) 0x30000000 else 0x40000000
-
 internal fun cancelJobs(context: Context, item: NativeVault) {
     val scheduler = context.getSystemService(JobScheduler::class.java)
-    for (periodic in listOf(true, false)) scheduler.cancel(item.jobId(periodic))
+    for (reason in listOf("Interval", "Open", "Leave")) scheduler.cancel(vaultJobId(item.id, reason))
 }
 
 private fun NativeVaults.schedule(item: NativeVault?, reason: String, seconds: Int = 0) {
     val periodic = reason == "Interval"
     val manual = reason == "Manual"
     val scheduler = app.getSystemService(JobScheduler::class.java)
-    val id = if (manual) item?.jobId(false)?.plus(0x10000000) ?: 7482 else checkNotNull(item).jobId(periodic)
+    val id = if (manual && item == null) 7482 else vaultJobId(checkNotNull(item).id, reason)
+    // Replacing a running job cancels it, even when the replacement has identical extras.
+    if (reason == "Open" && scheduler.getPendingJob(id) != null) return
     val options = item?.options ?: SyncOptions()
     val extras = PersistableBundle().apply { putString("vault", item?.id); putString("reason", reason) }
     val builder = JobInfo.Builder(id, ComponentName(app, VaultSyncJob::class.java)).setExtras(extras)
@@ -59,7 +58,7 @@ internal fun NativeVaults.updateSchedule(enabled: Boolean, changed: String? = nu
         vaults.value.forEach { clearAlert(app, it) }
     } else for (item in vaults.value) {
         if (item.id == changed || !item.automatic) cancelJobs(app, item)
-        if (item.time > 0 && item.automatic && item.options.minutes > 0 && scheduler.getPendingJob(item.jobId(true)) == null)
+        if (item.time > 0 && item.automatic && item.options.minutes > 0 && scheduler.getPendingJob(vaultJobId(item.id, "Interval")) == null)
             schedule(item, "Interval")
     }
     refreshWidget(app)
@@ -87,7 +86,7 @@ class VaultSyncJob : JobService() {
                     if (reason != "Manual" && item?.options?.wifi == true && !online(applicationContext, true)) {
                         retry = true
                     } else {
-                        while (!client.backgroundSync(id, reason)) delay(500)
+                        while (!client.backgroundSync(id, reason)) client.progress.first { it == null }
                     }
                 }
             } catch (cancel: CancellationException) { throw cancel }

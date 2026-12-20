@@ -37,7 +37,7 @@ internal fun Exception.explanation(): String {
     }
 }
 
-internal data class SyncEvent(val time: Long, val reason: String, val message: String, val ok: Boolean)
+internal data class SyncEvent(val time: Long, val reason: String, val message: String, val ok: Boolean, val elapsedMs: Long = -1)
 
 internal class SyncJournal(context: Context) {
     private val prefs = context.getSharedPreferences("vault-events", Context.MODE_PRIVATE)
@@ -46,12 +46,12 @@ internal class SyncJournal(context: Context) {
         val rows = JSONArray(prefs.getString(item.id, "[]"))
         return (rows.length()-1 downTo 0).map {
             val row = rows.getJSONArray(it)
-            SyncEvent(row.getLong(0), row.getString(1), row.getString(2), row.getBoolean(3))
+            SyncEvent(row.getLong(0), row.getString(1), row.getString(2), row.getBoolean(3), row.optLong(4, -1))
         }
     }
-    fun record(item: NativeVault, reason: String, message: String, ok: Boolean) {
+    fun record(item: NativeVault, reason: String, message: String, ok: Boolean, elapsedMs: Long) {
         val rows = JSONArray(prefs.getString(item.id, "[]"))
-        rows.put(JSONArray().put(System.currentTimeMillis()).put(reason).put(message.take(800)).put(ok))
+        rows.put(JSONArray().put(System.currentTimeMillis()).put(reason).put(message.take(800)).put(ok).put(elapsedMs))
         while (rows.length() > 500) rows.remove(0)
         prefs.edit().putString(item.id, rows.toString()).apply()
         revision.value++
@@ -61,6 +61,8 @@ internal class SyncJournal(context: Context) {
         revision.value++
     }
     fun diagnostics(item: NativeVault) = events(item).joinToString("\n") {
-        "${it.time} ${it.reason} " + if (it.ok) "OK" else "Failed"
+        "${it.time} ${it.reason} " + (if (it.ok) "OK" else "Failed") + it.durationLabel()
     }
 }
+
+internal fun SyncEvent.durationLabel() = if (elapsedMs < 0) "" else " · $elapsedMs ms"

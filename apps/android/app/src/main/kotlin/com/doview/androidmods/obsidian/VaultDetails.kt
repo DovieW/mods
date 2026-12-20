@@ -114,7 +114,7 @@ internal fun VaultDetails(client: NativeVaults, vault: NativeVault, page: String
                 if (vault.time > 0) TextButton({ go("Files") }) { Text("File history and restore") }
             }
             items(events.filter { "${it.reason} ${it.message} ${date(it.time)}".contains(query, true) }) {
-                Text("${date(it.time)} · ${it.reason}", style = MaterialTheme.typography.labelLarge)
+                Text("${date(it.time)} · ${it.reason}${it.durationLabel()}", style = MaterialTheme.typography.labelLarge)
                 Text(it.message, color = if (it.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
                 HorizontalDivider()
             }

@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.webkit.MimeTypeMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.eclipse.jgit.ignore.IgnoreNode
 import org.eclipse.jgit.lib.Constants
@@ -77,37 +79,37 @@ internal class DocumentNotes(
             path.indices.filter { path[it] == '/' }.forEach { trackedDirs.add(path.take(it)) }
         }
         val ignores = mutableListOf<Pair<String, IgnoreNode>>()
-        db.newObjectInserter().use { writer ->
-            fun scan(parent: String, excluded: Boolean) {
-                active()
-                val entries = list(parent)
-                val prefix = if (parent.isEmpty()) "" else "$parent/"
-                val rules = entries.firstOrNull { it.path == prefix + ".gitignore" && !it.directory }
-                if (rules != null) {
-                    val node = IgnoreNode()
-                    checkNotNull(resolver.openInputStream(uri(rules.path))).use { node.parse(it) }
-                    ignores.add(prefix to node)
-                }
-                for (item in entries) {
-                    active()
-                    val path = item.path
-                    if (privateVaultFile(path)) continue
-                    val ignored = excluded || path == ".trash" || ignores.asReversed().firstNotNullOfOrNull { (dir, node) ->
-                        node.checkIgnored("/" + path.removePrefix(dir), item.directory)
-                    } == true
-                    if (item.directory) {
-                        directories.add(path)
-                        if (!ignored || path in trackedDirs) scan(path, ignored)
-                    } else if (!ignored || path in tracked) {
-                        val original = tracked[path]
-                        val objectId = read(path, item.size, writer)
-                        notes[path] = NoteBlob(objectId, original?.executable == true)
-                    }
-                }
-                if (rules != null) ignores.removeAt(ignores.lastIndex)
+        val files = mutableListOf<Entry>()
+        fun scan(parent: String, excluded: Boolean) {
+            active()
+            val entries = list(parent)
+            val prefix = if (parent.isEmpty()) "" else "$parent/"
+            val rules = entries.firstOrNull { it.path == prefix + ".gitignore" && !it.directory }
+            if (rules != null) {
+                val node = IgnoreNode()
+                checkNotNull(resolver.openInputStream(uri(rules.path))).use { node.parse(it) }
+                ignores.add(prefix to node)
             }
-            scan("", false)
-            writer.flush()
+            for (item in entries) {
+                active()
+                val path = item.path
+                if (privateVaultFile(path)) continue
+                val ignored = excluded || path == ".trash" || ignores.asReversed().firstNotNullOfOrNull { (dir, node) ->
+                    node.checkIgnored("/" + path.removePrefix(dir), item.directory)
+                } == true
+                if (item.directory) {
+                    directories.add(path)
+                    if (!ignored || path in trackedDirs) scan(path, ignored)
+                } else if (!ignored || path in tracked) {
+                    files.add(item)
+                }
+            }
+            if (rules != null) ignores.removeAt(ignores.lastIndex)
+        }
+        scan("", false)
+        val blobs = readVaultFiles(db, files, active) { file, writer -> read(file.path, file.size, writer) }
+        files.forEachIndexed { index, file ->
+            notes[file.path] = NoteBlob(blobs[index], tracked[file.path]?.executable == true)
         }
         plugin = db.androidGitEnabled(notes)
         track(db, tracked)
@@ -182,4 +184,27 @@ internal class DocumentNotes(
             throw failure
         }
     }
+}
+
+// Overlap provider calls, but keep directory traversal, merge decisions and phone writes ordered.
+// A worker owns its inserter. Join every worker before the caller can close the repository.
+internal fun <T> readVaultFiles(db: Repository, files: List<T>, active: () -> Unit,
+    readFile: (T, ObjectInserter) -> ObjectId): List<ObjectId> = runBlocking {
+    val cursor = AtomicInteger()
+    val ids = arrayOfNulls<ObjectId>(files.size)
+    List(minOf(3, files.size)) {
+        async(Dispatchers.IO) {
+            db.newObjectInserter().use { writer ->
+                while (true) {
+                    val index = cursor.getAndIncrement()
+                    if (index >= files.size) break
+                    ensureActive()
+                    active()
+                    ids[index] = readFile(files[index], writer)
+                }
+                writer.flush()
+            }
+        }
+    }.awaitAll()
+    ids.requireNoNulls().asList()
 }
