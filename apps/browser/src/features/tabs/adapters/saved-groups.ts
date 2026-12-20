@@ -17,6 +17,7 @@ export async function savedGroupAction(
   openTab: TabLoads["open"],
   windowId: number,
   request: SavedGroupRequest,
+  signal?: AbortSignal,
 ) {
   const storage = api.storage.local;
   const groups = readSavedGroups((await storage.get(key))[key]);
@@ -75,9 +76,11 @@ export async function savedGroupAction(
   const tabIds: number[] = [];
   try {
     for (const url of saved.urls) {
+      signal?.throwIfAborted();
       const tab = await openTab({ windowId, url, active: false }, false);
       tabIds.push(tab.id);
     }
+    signal?.throwIfAborted();
     const groupId = await api.tabs.group({
       tabIds,
       createProperties: { windowId },

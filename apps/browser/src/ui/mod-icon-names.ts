@@ -35,6 +35,7 @@ export const modIconNames = [
   "rdp",
   "remote-send",
   "root-domain",
+  "routines",
   "rules",
   "screenshots",
   "selection-highlighting",

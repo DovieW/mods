@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.app.Dialog
 import android.app.KeyguardManager
 import android.content.ClipboardManager
+import android.content.Intent
 import com.doview.androidmods.obsidian.*
 import android.content.ClipData
 import android.text.InputType
@@ -75,6 +76,11 @@ internal class QuickActions(
             }
             if (config.obsidianEnabled && service.mods.nativeVaults.vaults.value.isNotEmpty())
                 add(panel.dockButton("Obsidian", R.drawable.mods_icon_obsidian) { showVaults(origin) })
+            if (config.routinesEnabled) add(panel.dockButton("Routines", R.drawable.mods_icon_routines) {
+                close()
+                service.startActivity(Intent(service, com.doview.androidmods.routines.QuickRoutinesActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            })
             if (config.remoteSendEnabled) add(panel.dockButton("Remote Send", R.drawable.mods_overlay_send) {
                 close()
                 RemoteSendActivity.open(service, fromQuickMenu = true)

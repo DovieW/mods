@@ -24,6 +24,11 @@ class FlorisAppActivity : ComponentActivity() {
     private val destination = mutableStateOf<String?>(null)
     private val obsidianQuery = mutableStateOf("")
 
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { mods.routines.refresh() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {

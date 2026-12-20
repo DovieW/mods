@@ -164,11 +164,22 @@ internal class NotificationRuntime(private val app: ModsApplication) {
     }
 
     fun toggleFocus(minutes: Int? = null) = submit {
-        if (!active()) return@submit
+        if (active()) changeFocus(minutes, null)
+    }
+
+    suspend fun setFocus(minutes: Int?): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (!active()) return@withLock false
+            changeFocus(minutes, minutes != null)
+            true
+        }
+    }
+
+    private suspend fun changeFocus(minutes: Int?, enabled: Boolean?) {
         val now = System.currentTimeMillis()
         preferences.edit {
             val duration = (minutes ?: it.focusMinutes).coerceIn(1, 1440)
-            it.copy(focusUntil = if (it.focusUntil > now) 0 else now + duration * 60_000L,
+            it.copy(focusUntil = if (enabled ?: (it.focusUntil <= now)) now + duration * 60_000L else 0,
                 pauseUntil = 0, focusMinutes = duration)
         }
         refresh()
@@ -215,11 +226,15 @@ internal class NotificationRuntime(private val app: ModsApplication) {
         app.arrangeNotices(settings.nextEvent(at, updated, dao.nextReminder()))
     }
 
+    private suspend fun collectCatchUp() = history.collect(System.currentTimeMillis(), "Catch-up")
+        ?.also { if (active()) deliver(it, notify = false) }
+
+    suspend fun catchUpForRoutine() = mutex.withLock { collectCatchUp()?.id }
+
     fun catchUp(open: (Long) -> Unit) = submit {
-        val batch = history.collect(System.currentTimeMillis(), "Catch-up")
+        val batch = collectCatchUp()
         if (batch == null) withContext(Dispatchers.Main) { app.notice("Already caught up") }
         else {
-            if (active()) deliver(batch, notify = false)
             withContext(Dispatchers.Main) { open(batch.id) }
         }
     }

@@ -15,6 +15,7 @@ import {
   derive,
   publicId,
   openPreferences,
+  openPublished,
 } from "./portable-crypto";
 const keySlot = (id: string) => "desktop-preferences.key.v1." + id;
 const storageSlot = (id: string) => "mods.device.suggestions." + id;
@@ -54,11 +55,9 @@ async function localKey(profile: string, create = false) {
   };
 }
 
-async function openDesktopReply(
+async function connection(
   keys: { privateKey: CryptoKey; device: string },
   value: unknown,
-  now: number,
-  previous: number,
 ) {
   const reply = encryptedSettings.parse(value);
   if (reply.device_id !== keys.device) throw Error("Profile changed.");
@@ -75,6 +74,36 @@ async function openDesktopReply(
     256,
   );
   const key = await derive(shared, keys.device, "mods/browser/v1");
+  return { key, reply };
+}
+
+export function desktopRoutines(profile: string) {
+  return navigator.locks.request(keySlot(profile), async () => {
+    await access();
+    const keys = await localKey(profile);
+    const value = await aiRequest({
+      protocol: 1,
+      action: "mods-routines",
+      public_key: keys.public_key,
+    });
+    const { key, reply } = await connection(keys, value);
+    const now = clock();
+    if (
+      reply.envelope.expires_at <= now ||
+      reply.envelope.expires_at > now + 86400
+    )
+      throw Error("Expired delivery.");
+    return openPublished(key, keys.device, reply.envelope, "routines");
+  });
+}
+
+async function openDesktopReply(
+  keys: { privateKey: CryptoKey; device: string },
+  value: unknown,
+  now: number,
+  previous: number,
+) {
+  const { key, reply } = await connection(keys, value);
   const record = await openPreferences(
     key,
     keys.device,

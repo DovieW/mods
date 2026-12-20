@@ -13,7 +13,9 @@ ROOT = Path(os.getenv("MODS_CONFIG_HOME", Path.home() / "repos/mods-config")).ex
 from catalog import AI as AI_SCRIPTS
 AI = AI_SCRIPTS / "ai-customization"
 SENSITIVE = re.compile(r"(^|[_-])(password|token|key|api_?key|client_?secret|authorization|credentials?|cookie|pairing|grant|clipboard|history|transcript|screenshot|logs?)([_-]|$)", re.I)
-ALLOWED = re.compile(r"(?:\.gitignore|README\.md|manifest\.json|ai/preferences\.json|ai/skills/[a-zA-Z0-9_-]+/(?:SKILL\.md|agents/openai\.yaml)|(?:preferences/(?:shared|platforms|devices)|collections|profiles|shortcuts)/[a-zA-Z0-9_.-]+\.json)")
+from routine_files import PATH, PUBLICATION, PUBLISHED
+
+ALLOWED = re.compile(r"(?:" + PATH + "|" + PUBLICATION + r"|(?:\.gitignore|README\.md|manifest\.json|ai/preferences\.json|ai/skills/[a-zA-Z0-9_-]+/(?:SKILL\.md|agents/openai\.yaml)|(?:preferences/(?:shared|platforms|devices)|collections|profiles|shortcuts)/[a-zA-Z0-9_.-]+\.json))")
 REVISION = re.compile(r"[0-9a-f]{7,64}")
 MISSING = object()
 
@@ -62,6 +64,8 @@ def validate(root, names):
                 or path.stat().st_size > 512_000):
             raise ConfigError(f"Unsafe or oversized source {name}.")
         data = path.read_text(encoding="utf-8")
+        if name.startswith(PUBLISHED):
+            continue
         if name.endswith(".json"):
             obj = json.loads(data)
             if not isinstance(obj, dict) or obj.get("version", obj.get("schema_version")) != 1:
@@ -69,6 +73,10 @@ def validate(root, names):
             safe(obj)
         else:
             safe(data)
+    if (root / "routines").exists():
+        from routine_files import sources, publications
+        sources(root)
+        publications(root)
     result = subprocess.run([sys.executable, str(AI), "preview"], cwd=root,
                             env=dict(os.environ, MODS_CONFIG_HOME=str(root)),
                             input=(root / "ai/preferences.json").read_bytes(),
@@ -149,17 +157,25 @@ def _candidate(root, changes, remote):
             target.write_text(result, encoding="utf-8")
     git("add", "-A", "--", *changes, root=root)
     validate(root, git("ls-files", root=root).splitlines())
+    publisher = None
+    if any(name.startswith("routines/") for name in changes):
+        from routine_files import generate
+        publisher = generate(root)
+        git("add", "--", PUBLISHED, root=root)
     git("diff", "--cached", "--check", root=root)
     scan = subprocess.run(["gitleaks", "git", "--staged", "--redact", "--no-banner"], cwd=root,
                           capture_output=True, timeout=30)
     if scan.returncode:
         raise ConfigError("Configuration rejected by the secret scanner.")
+    return publisher
 
 
 def publish(message):
     changes = changed()
     if not changes:
         raise ConfigError("No configuration changes to publish.")
+    if any(name.startswith(PUBLISHED) for name in changes):
+        raise ConfigError("Edit routine sources only. Publications are generated during review.")
     ref = branch()
     remote = "origin/" + ref
     if git("branch", "--show-current").strip() != ref or git("diff", "--cached", "--name-only"):
@@ -180,7 +196,7 @@ def publish(message):
         root = Path(folder).resolve() / "candidate"
         git("worktree", "add", "--quiet", "--detach", str(root), remote)
         try:
-            _candidate(root, changes, remote)
+            publisher = _candidate(root, changes, remote)
             if git("diff", "--cached", "--name-only", root=root):
                 git("-c", "commit.gpgsign=true", "commit", "-m", message, root=root)
                 git("push", "--no-follow-tags", "origin", f"HEAD:refs/heads/{ref}", root=root)
@@ -193,7 +209,11 @@ def publish(message):
     # A private stash retains the original edits even if the fast-forward fails.
     git("stash", "push", "--include-untracked", "-m", "Mods pre-publication backup", "--", *changes)
     git("merge", "--ff-only", revision)
-    return {"revision": revision, "checkout": "updated"}
+    result = {"revision": revision, "checkout": "updated"}
+    if publisher is not None:
+        from routine_files import update_after_config
+        update_after_config(result, ROOT, publisher)
+    return result
 
 
 def operate(action, *, revision=None, message=None, dry_run=False):
@@ -209,13 +229,17 @@ def operate(action, *, revision=None, message=None, dry_run=False):
         if state["changes"]:
             raise ConfigError("Keep the current edits safe before restoring a revision.")
         ref = prior(revision)
-        names = git("diff", "--name-only", "HEAD", ref).splitlines()
+        # Restoring authoring files must publish a *new* revision. Never rewind signed snapshots.
+        names = [name for name in git("diff", "--no-renames","--name-only", "HEAD", ref).splitlines()
+                 if not name.startswith(PUBLISHED)]
         if any(not ALLOWED.fullmatch(name) for name in names):
             raise ConfigError("Unrecognized paths in the selected revision.")
         if not dry_run and names:
             git("restore", f"--source={ref}", "--worktree", "--", *names)
         return {"revision": ref, "changes": names, "dry_run": dry_run, "activation": "pending review"}
     if action == "publish":
+        if any(name.startswith(PUBLISHED) for name in state["changes"]):
+            raise ConfigError("Edit routine sources only. Published files are generated.")
         validate(ROOT, set(git("ls-files").splitlines() + state["changes"]) - set(
             git("ls-files", "--deleted").splitlines()))
         if dry_run:
@@ -227,5 +251,9 @@ def operate(action, *, revision=None, message=None, dry_run=False):
         if not dry_run:
             git("fetch", "--no-tags", "origin", state["branch"])
             git("merge", "--ff-only", "origin/" + state["branch"])
-        return {**status(), "dry_run": dry_run, "activation": "review changes with mods ai preview"}
+        result = {**status(), "dry_run": dry_run, "activation": "review changes with mods ai preview"}
+        if not dry_run and (ROOT / PUBLISHED).is_dir():
+            from routine_files import update_after_config
+            update_after_config(result, ROOT)
+        return result
     raise ConfigError("Unknown personal configuration command.")

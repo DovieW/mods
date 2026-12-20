@@ -18,6 +18,7 @@ export type Result = {
 };
 
 export const workflows = [
+  "Routines",
   "Tabs & windows",
   "Bookmarks & reading",
   "Clipboard & capture",

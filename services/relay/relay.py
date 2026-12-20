@@ -16,7 +16,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 CHUNK = 4 * 1024 * 1024
 MAX_BYTES = 1 << 30
 DAY = 86400
@@ -149,7 +149,7 @@ class Relay:
         for row in list(invalid):
             self.finish(row["id"], "expired")
         self.db.execute("DELETE FROM invites WHERE expires<=?", (now,))
-        self.db.execute("DELETE FROM preferences WHERE expires<=? OR pair IN (SELECT id FROM pairs WHERE revoked=1)", (now,))
+        self.db.execute("DELETE FROM preferences WHERE expires<=? OR pair IN (SELECT id FROM pairs WHERE revoked=1) OR pair IN (SELECT 'routines:'||id FROM pairs WHERE revoked=1)", (now,))
         self.db.execute("DELETE FROM transfers WHERE state NOT IN ('uploading','queued','received') AND touched<?", (now - 2 * DAY,))
 
     def finish(self, transfer_id, state, signature=None):
@@ -197,7 +197,7 @@ class Relay:
             fail(404, "pair_missing")
         for row in list(self.db.execute("SELECT id FROM transfers WHERE pair=? AND state IN ('uploading','queued','received')", (pair_id,))):
             self.finish(row["id"], "canceled")
-        self.db.execute("DELETE FROM preferences WHERE pair=?", (pair_id,))
+        self.db.execute("DELETE FROM preferences WHERE pair=? OR pair=?", (pair_id, "routines:" + pair_id))
         self.notify(receiver_id)
         return web.json_response({"revoked": True})
 
@@ -403,11 +403,16 @@ class Relay:
         return transfers + self.one("SELECT COALESCE(SUM(length(ciphertext)),0) AS n FROM preferences")["n"]
 
     async def publish_preferences(self, request):
-        data = await body(request)
         receiver = self.receiver(request)
         pair = identifier(request.match_info["pair"])
         if not self.one("SELECT 1 FROM pairs WHERE id=? AND receiver=? AND active=1 AND revoked=0", pair, receiver["id"]):
             fail(404, "pair_missing")
+        if request.path.endswith("/routines"):
+            pair = "routines:" + pair
+        if request.method == "DELETE":
+            self.db.execute("DELETE FROM preferences WHERE pair=?", (pair,))
+            return web.json_response({"ok": True})
+        data = await body(request)
         if (set(data) != {"version", "id", "ciphertext", "expires_at"} or type(data["version"]) is not int
                 or data["version"] != 1 or type(data["expires_at"]) is not int
                 or not time.time() < data["expires_at"] <= time.time() + DAY
@@ -428,7 +433,8 @@ class Relay:
 
     async def get_preferences(self, request):
         pair = self.pair(request)
-        found = self.one("SELECT * FROM preferences WHERE pair=? AND expires>?", pair["id"], int(time.time()))
+        slot = ("routines:" if request.path.endswith("/routines") else "") + pair["id"]
+        found = self.one("SELECT * FROM preferences WHERE pair=? AND expires>?", slot, int(time.time()))
         if not found:
             fail(404, "no_preferences")
         return web.json_response({"version": 1, "id": found["id"], "expires_at": found["expires"],
@@ -450,6 +456,9 @@ class Relay:
         app.add_routes([
             web.get("/healthz", self.health), web.get("/v1/diagnostics", self.diagnostics),
             web.delete("/v1/claim", self.disconnect),
+            web.get("/v1/routines", self.get_preferences),
+            web.put("/v1/pairs/{pair}/routines", self.publish_preferences),
+            web.delete("/v1/pairs/{pair}/routines", self.publish_preferences),
             web.get("/v1/preferences", self.get_preferences),
             web.put("/v1/pairs/{pair}/preferences", self.publish_preferences),
             web.post("/v1/enroll", self.enroll), web.post("/v1/claim", self.claim),

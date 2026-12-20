@@ -52,6 +52,23 @@ class StartupBenchmark {
         check(device.wait(Until.hasObject(By.text("Overview")), 5_000))
     }
 
+    @Test fun openRoutines() = benchmark.measureRepeated(
+        packageName = PACKAGE,
+        metrics = listOf(StartupTimingMetric()),
+        compilationMode = CompilationMode.None(),
+        startupMode = StartupMode.COLD,
+        iterations = 5,
+        setupBlock = {
+            device.wakeUp()
+            device.executeShellCommand("wm dismiss-keyguard")
+            pressHome()
+        },
+    ) {
+        startActivityAndWait(Intent(Intent.ACTION_APPLICATION_PREFERENCES).setComponent(ComponentName(PACKAGE, ACTIVITY))
+            .putExtra("screen", "routines"))
+        check(device.wait(Until.hasObject(By.text("Connect my earbuds")), 5_000))
+    }
+
     @Test fun generateStartupProfile() = profile.collect(
         packageName = PACKAGE,
         includeInStartupProfile = true,

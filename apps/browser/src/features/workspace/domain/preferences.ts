@@ -18,6 +18,7 @@ import {
 import { isPopupTool, type PopupModes } from "./popup-tools";
 
 const sections = [
+  "Routines",
   "Tabs",
   "Clipboard",
   "Media",
@@ -201,6 +202,7 @@ export function parsePreferences(value: unknown): Preferences {
   return p;
 }
 export function actionSection(id: string): Section {
+  if (id.startsWith("routine-")) return "Routines";
   if (id === "open-performance" || id === "profile-current-tab")
     return "Performance";
   if (

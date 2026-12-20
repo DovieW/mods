@@ -1,0 +1,4 @@
+{
+  "version": 1, "platform": "obsidian", "id": "vault", "name": "Check my vault",
+  "steps": [{"action": "vault.health"}, {"action": "vault.overview"}]
+}

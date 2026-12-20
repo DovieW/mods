@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "connect-earbuds",
+  "name": "Connect my earbuds",
+  "description": "Turn on Bluetooth and move media to the selected headphones.",
+  "platform": "android",
+  "steps": [
+    { "action": "bluetooth.ensure-enabled" },
+    { "action": "bluetooth.connect-audio", "parameters": { "device": "my-earbuds" } },
+    { "action": "audio.select-media-output", "parameters": { "device": "my-earbuds" } }
+  ]
+}

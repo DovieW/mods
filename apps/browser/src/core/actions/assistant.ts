@@ -8,6 +8,9 @@ type CommandAccess = Target | "native";
 
 // Every command is discoverable. Each command explicitly declares where it can run.
 const assistantAccess = {
+  "routine-1": "native",
+  "routine-2": "native",
+  "routine-3": "native",
   "repair-site-style": "native",
   "chat-history-1": "native",
   "chat-history-2": "native",

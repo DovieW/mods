@@ -115,6 +115,16 @@ private val featureScreens = listOf(
             saveSsid = { ssid -> edit { it.copy(homeWifiSsid = ssid) } },
         )
     },
+    FeatureScreen(ModId.ROUTINES) { config, edit, navigate ->
+        com.doview.androidmods.routines.RoutinesScreen(config, navigate) { enabled ->
+            edit { it.setEnabled(ModId.ROUTINES, enabled) }
+        }
+    },
+    FeatureScreen(ModId.NFC_ACTIONS) { config, edit, navigate ->
+        com.doview.androidmods.routines.NfcScreen(config, navigate) { enabled ->
+            edit { it.setEnabled(ModId.NFC_ACTIONS, enabled) }
+        }
+    },
     FeatureScreen(ModId.NOTIFICATION_MANAGER) { config, edit, navigate ->
         com.doview.androidmods.notifications.NotificationScreen(config.notifications, navigate) { update ->
             edit { it.copy(notifications = update(it.notifications)) }
@@ -246,7 +256,7 @@ fun ModsRoot(screen: String?, obsidianQuery: String = "", navigate: (String?) ->
                 }
             }, navigationIcon = {
                 if (screen != null) ModBackButton {
-                    if (screen == ModId.NOTIFICATION_MANAGER.id && backDispatcher != null) backDispatcher.onBackPressed()
+                    if (screen in setOf(ModId.NOTIFICATION_MANAGER.id, ModId.ROUTINES.id, ModId.NFC_ACTIONS.id) && backDispatcher != null) backDispatcher.onBackPressed()
                     else back()
                 }
             }, actions = {

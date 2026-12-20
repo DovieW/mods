@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Mods routine publication envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["publicKey", "payload", "signature"],
+  "properties": {
+    "publicKey": { "$ref": "#/definitions/base64" },
+    "payload": { "$ref": "#/definitions/base64" },
+    "signature": { "$ref": "#/definitions/base64" }
+  },
+  "definitions": {
+    "base64": { "type": "string", "pattern": "^[a-zA-Z0-9+/]+={0,2}$" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "platform", "revision", "routines"],
+      "properties": {
+        "version": { "const": 1 },
+        "platform": { "$ref": "routine-v1.json#/definitions/platform" },
+        "revision": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "routines": { "type": "array", "maxItems": 100, "items": { "$ref": "routine-v1.json" } }
+      }
+    }
+  }
+}

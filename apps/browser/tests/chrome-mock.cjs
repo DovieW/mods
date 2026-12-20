@@ -399,6 +399,8 @@ function createHarness(options = {}) {
     },
   };
   const context = vm.createContext({
+    TextEncoder,
+    TextDecoder,
     chrome,
     console: { error() {} },
     URL,

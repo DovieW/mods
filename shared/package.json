@@ -7,10 +7,11 @@
     "standards",
     "design",
     "tooling",
-    "templates"
+    "templates",
+    "actions"
   ],
   "scripts": {
-    "test": "node tooling/checks/theme.mjs"
+    "test": "node tooling/checks/theme.mjs && node --test actions/tests/sdk.test.mjs"
   },
   "peerDependencies": {
     "typescript": ">=5.9 <7"

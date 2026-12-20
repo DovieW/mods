@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
 
+internal val handoffOperations = Mutex()
 internal const val HANDOFF_PORT = 7335
 internal fun Context.handoffPrefs() = getSharedPreferences("bluetooth-handoff-private", Context.MODE_PRIVATE)
 internal fun newHandoffToken(): String = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -50,7 +51,7 @@ private fun InetAddress.isTailnetV4(): Boolean = this is Inet4Address &&
 
 class HandoffService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val operations = Mutex()
+    private val operations = handoffOperations
     private val clientSlots = Semaphore(4)
     private val prefs by lazy { handoffPrefs() }
     private val adapter by lazy { getSystemService(BluetoothManager::class.java).adapter }

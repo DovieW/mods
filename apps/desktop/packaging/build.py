@@ -76,6 +76,10 @@ def build(root):
         copy(root, "platforms/linux")
     for folder in ("capabilities", "design/brand", "design/icons"):
         shutil.copytree(SHARED / folder, root / "shared" / folder)
+    actions = root / "shared/actions"
+    for relative in ("catalog.json", "examples/clipboard.json", "python/mods_actions.py", "python/action_bundle.py"):
+        (actions / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(SHARED / "actions" / relative, actions / relative)
     shutil.copy2(SHARED / "LICENSE", root / "shared")
     for path in (["install.ps1"] if WINDOWS else ["install.sh", "desktop-mods.service", "mods-ui.service",
                                                    "io.github.doview.mods.desktop", "register-kde.py",

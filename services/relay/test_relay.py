@@ -93,6 +93,24 @@ class MailboxTest(unittest.IsolatedAsyncioTestCase):
         await self.call("GET", "/v1/capabilities", self.sender, status=401)
         self.assertFalse((self.relay.payloads / transfer).exists())
 
+    async def test_signed_routine_slot_is_separate_and_revocable(self):
+        blob = {"version": 1, "id": str(uuid.uuid4()), "ciphertext": secrets.token_urlsafe(32),
+                "expires_at": int(time.time()) + 600}
+        path = "/v1/pairs/" + self.pair
+        await self.call("PUT", path + "/preferences", self.receiver, blob)
+        await self.call("GET", "/v1/routines", self.sender, status=404)
+        second = dict(blob, id=str(uuid.uuid4()))
+        await self.call("PUT", path + "/routines", self.sender, second, 401)
+        await self.call("PUT", path + "/routines", self.receiver, second)
+        self.assertEqual(await self.call("GET", "/v1/routines", self.sender), second)
+        self.assertEqual(await self.call("GET", "/v1/preferences", self.sender), blob)
+        await self.call("DELETE", path + "/routines", self.receiver)
+        await self.call("GET", "/v1/routines", self.sender, status=404)
+        self.assertEqual(await self.call("GET", "/v1/preferences", self.sender), blob)
+        await self.call("PUT", path + "/routines", self.receiver, second)
+        await self.call("DELETE", path, self.receiver)
+        self.assertEqual(self.relay.reserved(), 0)
+
     async def test_configuration_envelope_is_private_immutable_and_expires(self):
         blob = {"version": 1, "id": str(uuid.uuid4()), "ciphertext": secrets.token_urlsafe(32),
                 "expires_at": int(time.time()) + 600}

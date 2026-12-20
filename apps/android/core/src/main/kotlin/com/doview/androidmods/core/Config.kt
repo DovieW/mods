@@ -27,6 +27,8 @@ enum class ModId(val id: String, val title: String) {
     HOME_WIFI_HANDOFF("home-wifi-handoff", "Home Wi-Fi Handoff"),
     LINK_OPENING("link-opening", "Link Opening"),
     SMART_DND("smart-dnd", "Smart DND"),
+    ROUTINES("routines", "Routines"),
+    NFC_ACTIONS("nfc-actions", "NFC Actions"),
     NOTIFICATION_MANAGER("notification-manager", "Notification Manager"),
 }
 
@@ -304,6 +306,8 @@ data class ModsConfig(
     val homeWifiSsid: String = "",
     val linkRouting: LinkRouting = LinkRouting(),
     val smartDndEnabled: Boolean = false,
+    val routinesEnabled: Boolean = true,
+    val nfcActionsEnabled: Boolean = false,
     val notifications: NotificationSettings = NotificationSettings(),
     val catalogProfiles: Map<String, CatalogProfile> = emptyMap(),
     val favoriteModIds: Set<String> = emptySet(),
@@ -330,6 +334,8 @@ data class ModsConfig(
         ModId.HOME_WIFI_HANDOFF -> homeWifiHandoffEnabled
         ModId.LINK_OPENING -> linkRouting.enabled
         ModId.SMART_DND -> smartDndEnabled
+        ModId.ROUTINES -> routinesEnabled
+        ModId.NFC_ACTIONS -> nfcActionsEnabled
         ModId.NOTIFICATION_MANAGER -> notifications.enabled
     }
 
@@ -353,6 +359,8 @@ data class ModsConfig(
         ModId.HOME_WIFI_HANDOFF -> copy(homeWifiHandoffEnabled = enabled)
         ModId.LINK_OPENING -> copy(linkRouting = linkRouting.copy(enabled = enabled))
         ModId.SMART_DND -> copy(smartDndEnabled = enabled)
+        ModId.ROUTINES -> copy(routinesEnabled = enabled)
+        ModId.NFC_ACTIONS -> copy(nfcActionsEnabled = enabled)
         ModId.NOTIFICATION_MANAGER -> copy(notifications = notifications.copy(enabled = enabled))
     }
 

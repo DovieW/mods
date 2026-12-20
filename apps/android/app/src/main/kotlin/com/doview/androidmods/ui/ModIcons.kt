@@ -79,5 +79,7 @@ private val ModId.glyph: Int
         ModId.HOME_WIFI_HANDOFF -> R.drawable.mods_icon_remote
         ModId.HEADPHONES -> R.drawable.mods_icon_headphones
         ModId.SMART_DND -> R.drawable.mods_icon_dnd
+        ModId.ROUTINES -> R.drawable.mods_icon_routines
+        ModId.NFC_ACTIONS -> R.drawable.mods_icon_nfc
         ModId.NOTIFICATION_MANAGER -> R.drawable.mods_icon_notifications
     }

@@ -212,6 +212,15 @@ internal class NativeVaults(context: Context) {
         null
     }
 
+    suspend fun syncForRoutine(id: String): Boolean = withContext(Dispatchers.IO) {
+        if (!progress.compareAndSet(null, "Syncing vault…")) return@withContext false
+        try {
+            val item = vaults.value.singleOrNull { it.id == id && it.time > 0 } ?: return@withContext false
+            syncVault(item, false, reason = "Manual")
+            true
+        } finally { progress.value = null }
+    }
+
     suspend fun backgroundSync(id: String?, reason: String): Boolean {
         if (!progress.compareAndSet(null, "Checking vaults…")) return false
         try {

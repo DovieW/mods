@@ -1,3 +1,4 @@
+import { createRoutines, refreshPublisher } from "../features/routines/public";
 import { historyCommand } from "../features/chatgpt-history/public";
 import {
   isAssistantPanel,
@@ -78,6 +79,9 @@ import { editOryx } from "../features/oryx/public";
 import { createPageImages } from "../features/page-images/public";
 
 const sourceSensitiveCommands = [
+  "routine-1",
+  "routine-2",
+  "routine-3",
   "toggle-site-dark",
   "oryx-macro",
   "page-images",
@@ -218,7 +222,17 @@ export function createWorker(
       if (window.incognito) throw commandError("invalid_target");
       return historyCommand(key, window.id, active, searchHistory);
     };
+  const routines = createRoutines(
+    chrome,
+    openTab,
+    () => commandContext(false, "active"),
+    pauseAllTabs,
+    readPreferences,
+  );
   const handlers: Record<CommandId, CommandHandler> = {
+    "routine-1": routines.slot(1),
+    "routine-2": routines.slot(2),
+    "routine-3": routines.slot(3),
     "chat-history-1": historyShortcut("chat-history-1"),
     "chat-history-2": historyShortcut("chat-history-2"),
     "chat-history-3": historyShortcut("chat-history-3"),
@@ -403,6 +417,9 @@ export function createWorker(
     "repair-site-style": "window",
     "open-assistant": "window",
     "toggle-side-panel": "window",
+    "routine-1": "active",
+    "routine-2": "active",
+    "routine-3": "active",
     "open-palette": "window",
     "save-bookmark": "window",
     "open-bookmark": "window",
@@ -523,6 +540,14 @@ export function createWorker(
       tabs.forgetNewTab(id);
       void chrome.storage.session
         .remove([`mods.launcher.${id}`, pageScriptsHandoffKey(id)])
+        .catch(() => {});
+    });
+
+    scope.listen(chrome.runtime.onStartup, () => {
+      void readPreferences()
+        .then(({ disabled }) =>
+          disabled.includes("Routines") ? undefined : refreshPublisher(),
+        )
         .catch(() => {});
     });
     scope.listen(chrome.commands.onCommand, (browserId, tab) => {
@@ -672,6 +697,25 @@ export function createWorker(
           message.command === "oryx-macro" ||
           message.command === "page-images" ||
           message.command === "page-scripts") &&
+        !isLauncher &&
+        sender.url !== chrome.runtime.getURL("popup.html")
+      )
+        return false;
+      if (message.type === "routine") {
+        void authorizeLauncher(sender)
+          .then((allowed) => {
+            if (!allowed) throw commandError("invalid_target");
+            return routines.dispatch(message, sender, isLauncher);
+          })
+          .then(respond)
+          .catch(() => {
+            respond({ ok: false, code: "routine_setup" });
+          });
+        return true;
+      }
+      if (
+        message.type === "run-command" &&
+        message.command.startsWith("routine-") &&
         !isLauncher &&
         sender.url !== chrome.runtime.getURL("popup.html")
       )
@@ -940,6 +984,7 @@ export function createWorker(
   return {
     ...tabs,
     dispose: () => {
+      routines.dispose();
       scope.dispose();
       feedback.dispose();
       fullPage.dispose();

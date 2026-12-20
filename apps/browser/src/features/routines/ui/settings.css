@@ -1,0 +1,58 @@
+.routine-panel {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.routine-panel section {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  min-width: 0;
+}
+.routine-panel section + section {
+  padding-top: 16px;
+  border-top: 1px solid var(--border, #80808055);
+}
+.routine-panel :is(h3, p, ol) {
+  margin: 0;
+}
+.routine-panel .field {
+  width: min(100%, 32rem);
+  margin-block: 4px;
+}
+.routine-panel details {
+  width: 100%;
+}
+.routine-panel summary {
+  cursor: pointer;
+  padding-block: 6px;
+  font-weight: 600;
+}
+.routine-panel .routine-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.routine-panel .routine-actions input {
+  flex: 1;
+  min-width: min(14rem, 100%);
+}
+.routine-panel .routine-steps {
+  padding-inline-start: 1.5rem;
+  white-space: pre-wrap;
+  line-height: 1.8;
+}
+.routine-panel button {
+  max-width: 100%;
+  white-space: normal;
+}
+.routine-panel code {
+  display: block;
+  max-width: 100%;
+  user-select: all;
+}
+.routine-panel [role="status"]:empty {
+  display: none;
+}

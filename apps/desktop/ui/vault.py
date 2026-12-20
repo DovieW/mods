@@ -12,7 +12,7 @@ import tempfile
 
 
 def identifier(provider):
-    if not re.fullmatch(r"(?:openai|groq|assemblyai|deepgram|elevenlabs|together|baseten|cerebras|custom-[a-f0-9]{32}|device-[a-f0-9]{32}|relay-access-[a-f0-9]{32})", provider):
+    if not re.fullmatch(r"(?:routines-publisher|openai|groq|assemblyai|deepgram|elevenlabs|together|baseten|cerebras|custom-[a-f0-9]{32}|device-[a-f0-9]{32}|relay-access-[a-f0-9]{32})", provider):
         raise ValueError("Unknown credential.")
     return f"luna-ocr-{provider}-api-key" if "-" not in provider else "mods-" + provider
 

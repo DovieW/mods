@@ -267,6 +267,32 @@
         "notification channels",
         "recap"
       ]
+    },
+    {
+      "id": "routines",
+      "category": "Productivity",
+      "description": "Preview and run local actions, choose devices and review recent runs.",
+      "keywords": [
+        "automation",
+        "shortcut",
+        "actions",
+        "earbuds",
+        "bluetooth",
+        "workflows"
+      ]
+    },
+    {
+      "id": "nfc-actions",
+      "category": "Productivity",
+      "description": "Write or link a tag to run a local action or routine.",
+      "keywords": [
+        "nfc",
+        "tags",
+        "tap",
+        "scan",
+        "earbuds",
+        "sticker"
+      ]
     }
   ]
 }

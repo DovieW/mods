@@ -183,9 +183,9 @@ test("library routes and search cover all pages and individual controls", () => 
   assert.equal(c.optionsSections.length, 9);
   assert.equal(
     c.optionsSections.slice(0, 7).flatMap(([, pages]) => pages).length,
-    33,
+    34,
   );
-  assert.equal(c.settingsPages.length, 47);
+  assert.equal(c.settingsPages.length, 48);
   assert.equal(
     c.optionsRoute(c.optionsHash("Sites & rules")).page,
     "Sites & pages",

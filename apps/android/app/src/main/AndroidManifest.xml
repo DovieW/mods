@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.NFC"/>
+    <uses-feature android:name="android.hardware.nfc" android:required="false"/>
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
@@ -65,6 +69,27 @@
                 <data android:scheme="ui" android:host="florisboard" android:pathPrefix="/settings/"/>
             </intent-filter>
         </activity>
+        <activity android:name="com.doview.androidmods.routines.QuickRoutinesActivity"
+            android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:theme="@style/DictationShortcutTheme"/>
+        <activity android:name="com.doview.androidmods.routines.NfcDispatchActivity"
+            android:enabled="false" android:exported="true" android:excludeFromRecents="true"
+            android:taskAffinity="" android:launchMode="singleTop" android:theme="@style/DictationShortcutTheme">
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.doview.mods.tag"/>
+            </intent-filter>
+        </activity>
+        <activity-alias android:name="com.doview.androidmods.routines.LinkedTagActivity"
+            android:targetActivity="com.doview.androidmods.routines.NfcDispatchActivity"
+            android:enabled="false" android:exported="true">
+            <intent-filter>
+                <action android:name="android.nfc.action.TECH_DISCOVERED"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <meta-data android:name="android.nfc.action.TECH_DISCOVERED" android:resource="@xml/mods_tag_tech"/>
+        </activity-alias>
         <activity android:name="com.doview.androidmods.links.OpenLinkActivity"
             android:enabled="false" android:exported="true" android:taskAffinity=""
             android:excludeFromRecents="true" android:autoRemoveFromRecents="true"

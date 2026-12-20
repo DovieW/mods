@@ -1,0 +1,853 @@
+{
+  "version": 1,
+  "actions": [
+    {
+      "id": "bluetooth.ensure-enabled",
+      "title": "Turn Bluetooth on if needed",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "bluetooth",
+        "ensure",
+        "enabled"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "nearby-devices"
+      ],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "bluetooth.inspect",
+      "title": "Check headphone connection",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "bluetooth",
+        "inspect"
+      ],
+      "inputs": {
+        "device": "device"
+      },
+      "outputs": {
+        "connected": "bool"
+      },
+      "requires": [
+        "nearby-devices"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": true
+    },
+    {
+      "id": "bluetooth.connect-audio",
+      "title": "Connect paired headphones",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "bluetooth",
+        "connect",
+        "audio"
+      ],
+      "inputs": {
+        "device": "device"
+      },
+      "outputs": {
+        "connected": "bool"
+      },
+      "requires": [
+        "nearby-devices"
+      ],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": true
+    },
+    {
+      "id": "bluetooth.disconnect-audio",
+      "title": "Disconnect paired headphones",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "bluetooth",
+        "disconnect",
+        "audio"
+      ],
+      "inputs": {
+        "device": "device"
+      },
+      "outputs": {},
+      "requires": [
+        "nearby-devices"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "bluetooth.open-device-settings",
+      "title": "Open Bluetooth settings",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "bluetooth",
+        "open",
+        "device",
+        "settings"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "audio.check-media-output",
+      "title": "Check headphone output",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "audio",
+        "check",
+        "media",
+        "output"
+      ],
+      "inputs": {
+        "device": "device"
+      },
+      "outputs": {
+        "selected": "bool"
+      },
+      "requires": [
+        "nearby-devices"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": true
+    },
+    {
+      "id": "audio.select-media-output",
+      "title": "Use headphones for media",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "audio",
+        "select",
+        "media",
+        "output"
+      ],
+      "inputs": {
+        "device": "device"
+      },
+      "outputs": {},
+      "requires": [
+        "nearby-devices"
+      ],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "audio.open-output-picker",
+      "title": "Choose media output",
+      "owner": "bluetooth-handoff",
+      "platform": "android",
+      "keywords": [
+        "audio",
+        "open",
+        "output",
+        "picker"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "audio.set-volume",
+      "title": "Set media volume",
+      "owner": "system",
+      "platform": "android",
+      "keywords": [
+        "audio",
+        "set",
+        "volume"
+      ],
+      "inputs": {
+        "percent": "percent"
+      },
+      "outputs": {},
+      "requires": [],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "notifications.start-focus",
+      "title": "Start focus",
+      "owner": "notification-manager",
+      "platform": "android",
+      "keywords": [
+        "notifications",
+        "start",
+        "focus"
+      ],
+      "inputs": {
+        "minutes": "minutes"
+      },
+      "outputs": {},
+      "requires": [
+        "notification-access"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "notifications.end-focus",
+      "title": "End focus",
+      "owner": "notification-manager",
+      "platform": "android",
+      "keywords": [
+        "notifications",
+        "end",
+        "focus"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "notification-access"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "notifications.open-catch-up",
+      "title": "Open notification catch-up",
+      "owner": "notification-manager",
+      "platform": "android",
+      "keywords": [
+        "notifications",
+        "open",
+        "catch",
+        "up"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "system.open-app",
+      "title": "Open app",
+      "owner": "system",
+      "platform": "android",
+      "keywords": [
+        "system",
+        "open",
+        "app"
+      ],
+      "inputs": {
+        "app": "app"
+      },
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "system.open-settings",
+      "title": "Open Android settings",
+      "owner": "system",
+      "platform": "android",
+      "keywords": [
+        "system",
+        "open",
+        "settings"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "system.start-timer",
+      "title": "Start timer",
+      "owner": "system",
+      "platform": "android",
+      "keywords": [
+        "system",
+        "start",
+        "timer"
+      ],
+      "inputs": {
+        "seconds": "seconds"
+      },
+      "outputs": {},
+      "requires": [],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "brightness.set",
+      "title": "Set brightness",
+      "owner": "brightness",
+      "platform": "android",
+      "keywords": [
+        "brightness",
+        "set"
+      ],
+      "inputs": {
+        "percent": "percent"
+      },
+      "outputs": {},
+      "requires": [
+        "write-settings"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "brightness.adaptive",
+      "title": "Set adaptive brightness",
+      "owner": "brightness",
+      "platform": "android",
+      "keywords": [
+        "brightness",
+        "adaptive"
+      ],
+      "inputs": {
+        "enabled": "bool"
+      },
+      "outputs": {},
+      "requires": [
+        "write-settings"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "obsidian.open-vault",
+      "title": "Open vault",
+      "owner": "obsidian",
+      "platform": "android",
+      "keywords": [
+        "obsidian",
+        "open",
+        "vault"
+      ],
+      "inputs": {
+        "vault": "vault"
+      },
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "obsidian.open-note",
+      "title": "Open note",
+      "owner": "obsidian",
+      "platform": "android",
+      "keywords": [
+        "obsidian",
+        "open",
+        "note"
+      ],
+      "inputs": {
+        "note": "note"
+      },
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "obsidian.sync-vault",
+      "title": "Sync vault",
+      "owner": "obsidian",
+      "platform": "android",
+      "keywords": [
+        "obsidian",
+        "sync",
+        "vault"
+      ],
+      "inputs": {
+        "vault": "vault"
+      },
+      "outputs": {},
+      "requires": [
+        "configured-vault"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine",
+        "nfc"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "tabs.open-group",
+      "title": "Open a saved tab group",
+      "owner": "tabs",
+      "platform": "browser",
+      "keywords": [
+        "tabs",
+        "open",
+        "group"
+      ],
+      "inputs": {
+        "group": "group"
+      },
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "tabs.open-url",
+      "title": "Open a saved address",
+      "owner": "tabs",
+      "platform": "browser",
+      "keywords": [
+        "tabs",
+        "open",
+        "url"
+      ],
+      "inputs": {
+        "url": "url"
+      },
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "media.pause",
+      "title": "Pause media in normal tabs",
+      "owner": "media",
+      "platform": "browser",
+      "keywords": [
+        "media",
+        "pause"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "site-access"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "dark.set",
+      "title": "Set dark mode for the current site",
+      "owner": "dark-reader",
+      "platform": "browser",
+      "keywords": [
+        "dark",
+        "set"
+      ],
+      "inputs": {
+        "enabled": "bool"
+      },
+      "outputs": {},
+      "requires": [
+        "site-access"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "connectivity.open",
+      "title": "Open Instant Connect",
+      "owner": "connectivity",
+      "platform": "desktop",
+      "keywords": [
+        "connectivity",
+        "open"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "linux"
+      ],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "audio.status",
+      "title": "Inspect audio",
+      "owner": "audio",
+      "platform": "desktop",
+      "keywords": [
+        "audio",
+        "status"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "linux"
+      ],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": true
+    },
+    {
+      "id": "audio.settings",
+      "title": "Open audio settings",
+      "owner": "audio",
+      "platform": "desktop",
+      "keywords": [
+        "audio",
+        "settings"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "linux"
+      ],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "screenshot.capture",
+      "title": "Capture a region",
+      "owner": "screenshot-tools",
+      "platform": "desktop",
+      "keywords": [
+        "screenshot",
+        "capture"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "screenshot.actions",
+      "title": "Open image actions",
+      "owner": "screenshot-tools",
+      "platform": "desktop",
+      "keywords": [
+        "screenshot",
+        "actions"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "clipboard.history",
+      "title": "Open clipboard history",
+      "owner": "clipboard",
+      "platform": "desktop",
+      "keywords": [
+        "clipboard",
+        "history"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "kol.status",
+      "title": "Check Kol availability and recording",
+      "owner": "kol",
+      "platform": "desktop",
+      "keywords": [
+        "kol",
+        "status"
+      ],
+      "inputs": {},
+      "outputs": {
+        "available": "bool",
+        "recording": "bool"
+      },
+      "requires": [],
+      "interaction": "none",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": true
+    },
+    {
+      "id": "kol.start",
+      "title": "Start Kol dictation",
+      "owner": "kol",
+      "platform": "desktop",
+      "keywords": [
+        "kol",
+        "start"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "kol"
+      ],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "kol.stop",
+      "title": "Stop Kol dictation",
+      "owner": "kol",
+      "platform": "desktop",
+      "keywords": [
+        "kol",
+        "stop"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "kol"
+      ],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "kol.cancel",
+      "title": "Cancel Kol dictation",
+      "owner": "kol",
+      "platform": "desktop",
+      "keywords": [
+        "kol",
+        "cancel"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [
+        "kol"
+      ],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "vault.overview",
+      "title": "Open vault overview",
+      "owner": "overview",
+      "platform": "obsidian",
+      "keywords": [
+        "vault",
+        "overview"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "vault.sync-now",
+      "title": "Sync now",
+      "owner": "git",
+      "platform": "obsidian",
+      "keywords": [
+        "vault",
+        "sync",
+        "now"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "vault.verify",
+      "title": "Verify attachment storage",
+      "owner": "attachments",
+      "platform": "obsidian",
+      "keywords": [
+        "vault",
+        "verify"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "may-prompt",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    },
+    {
+      "id": "vault.health",
+      "title": "Check vault health",
+      "owner": "health",
+      "platform": "obsidian",
+      "keywords": [
+        "vault",
+        "health"
+      ],
+      "inputs": {},
+      "outputs": {},
+      "requires": [],
+      "interaction": "opens",
+      "contexts": [
+        "manual",
+        "routine"
+      ],
+      "retryable": false
+    }
+  ]
+}

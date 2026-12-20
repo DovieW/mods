@@ -1,0 +1,4 @@
+{
+  "version": 1, "platform": "desktop", "id": "clipboard", "name": "Review clipboard",
+  "steps": [{"action": "clipboard.history"}]
+}

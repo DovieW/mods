@@ -22,7 +22,7 @@ MOD_ICONS = {
     "connectivity": "network-wireless", "traffic": "utilities-system-monitor",
     "remote-desktop": "preferences-desktop-remote-desktop", "audio": "audio-volume-high",
     "ai-providers": "tools-wizard", "ai-customization": "preferences-system", "remote-send": "mail-send",
-    "browser-integration": "internet-web-browser", "android-integration": "phone",
+    "routines": "preferences-desktop-keyboard", "browser-integration": "internet-web-browser", "android-integration": "phone",
 }
 
 
@@ -150,6 +150,13 @@ class CatalogWindow(QMainWindow):
         results = search(term)
         pairs = []
         if term:
+            from routines import library
+            try:
+                if any(term.casefold() in (entry["name"] + " " + entry["id"]).casefold()
+                       for entry in library(self.state).values()) and MODS["routines"] not in results:
+                    results.insert(0, MODS["routines"])
+            except (OSError, ValueError):
+                pass
             for row in results:
                 pairs += [(row, act["id"]) for act in row["actions"] if term.casefold() in
                           (act["name"] + " " + act["id"]).casefold()]
@@ -162,7 +169,7 @@ class CatalogWindow(QMainWindow):
             results = [row for row in results if row["category"] == page]
         elif page == "Home":
             selected_ids = dict.fromkeys([*self.state.get("favorites", []), "screenshot-tools",
-                                          "ai-customization", "remote-send", "safe-keystroke-paste", "keyboard-shortcuts"])
+                                          "ai-customization", "remote-send", "routines", "safe-keystroke-paste", "keyboard-shortcuts"])
             results = [MODS[key] for key in selected_ids if key in MODS]
         elif page in ("Settings", "Diagnostics", "Updates"):
             self.results.hide()
@@ -231,6 +238,10 @@ class CatalogWindow(QMainWindow):
             page.addWidget(label(warning))
         if data["limitations"]:
             page.addWidget(label(data["limitations"]))
+        if name == "routines":
+            from routine_window import render
+            render(self, page)
+            return
         if name == "remote-send":
             from device_window import HomeDictation
             page.addWidget(button("Home dictation", lambda: HomeDictation(self, self.state).exec()))

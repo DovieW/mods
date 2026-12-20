@@ -1,0 +1,51 @@
+{
+  "program": [
+    {"version":1,"platform":"android","id":"listen","name":"Listen","steps":[
+      {"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"link"},
+      {"if":{"result":"link.connected","equals":true},
+       "then":[{"call":"volume","parameters":{"value":42}}],
+       "else":[{"delayMs":1},{"action":"bluetooth.ensure-enabled"}]}
+    ]},
+    {"version":1,"platform":"android","id":"volume","name":"Volume","inputs":{"value":"percent"},
+     "steps":[{"action":"audio.set-volume","parameters":{"percent":{"result":"input.value"}}}]}
+  ],
+  "recover": [
+    {"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"link","onError":"continue"},
+    {"if":{"result":"link.ok","equals":false},"then":[{"action":"bluetooth.open-device-settings"}]}
+  ],
+  "unavailable": [
+    {"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"link","onError":"continue"},
+    {"if":{"result":"link.connected","equals":false},"then":[{"action":"bluetooth.open-device-settings"}]}
+  ],
+  "reject": [
+    [{"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"input"}],
+    [{"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"x"},
+     {"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"x"}],
+    [{"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"link"},
+     {"if":{"result":"link.connected","equals":true},"then":[{"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"inner"}]},
+     {"if":{"result":"inner.connected","equals":true},"then":[{"delayMs":5}]}],
+    [{"action":"audio.set-volume","parameters":{"percent":"10"}}],
+    [{"action":"bluetooth.inspect","parameters":{"device":"buds"},"retries":3}],
+    [{"action":"bluetooth.inspect","parameters":{"device":"buds"},"retries":null}],
+    [{"call":"volume","parameters":{"value":40},"saveAs":"ignored"}],
+    [{"if":{"result":"unknown.ok","equals":true},"then":[{"delayMs":1}],"else":[]}],
+    [{"action":"bogus"}],
+    [{"action":"kol.start"}],
+    [{"action":"bluetooth.ensure-enabled","command":"anything"}],
+    [{"action":"bluetooth.ensure-enabled","retries":1}],
+    [{"action":"bluetooth.ensure-enabled","timeoutMs":10}],
+    [{"action":"bluetooth.ensure-enabled","onError":"unknown"}],
+    [{"action":"bluetooth.inspect","parameters":{"device":"invalid name"}}],
+    [{"action":"audio.set-volume","parameters":{"percent":101}}],
+    [{"action":"audio.set-volume","parameters":{"percent":true}}],
+    [{"action":"audio.set-volume","parameters":{"percent":{"result":"future.volume"}}}],
+    [{"action":"bluetooth.inspect","parameters":{"device":"buds"},"saveAs":"link"},
+     {"action":"audio.set-volume","parameters":{"percent":{"result":"link.connected"}}}],
+    [{"if":{"result":"unknown.ok","equals":true},"then":[{"delayMs":1}]}],
+    [{"call":"listen"}],
+    [{"call":"volume","parameters":{"value":-1}}],
+    [{"delayMs":15001}],
+    [{"delayMs":1,"call":"volume"}],
+    []
+  ]
+}

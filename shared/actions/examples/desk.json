@@ -1,0 +1,4 @@
+{
+  "version": 1, "platform": "browser", "id": "desk", "name": "Open my desk tabs",
+  "steps": [{"action": "tabs.open-group", "parameters": {"group": "desk"}}]
+}

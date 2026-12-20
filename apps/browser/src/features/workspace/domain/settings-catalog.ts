@@ -1,6 +1,7 @@
 import type { ModIconName } from "../../../ui/mod-icon-names";
 
 export const featureRoutes = {
+  Routines: ["Routines", "Routines"],
   Tabs: ["Tabs & windows", "Tab switching"],
   Clipboard: ["Clipboard & capture", "Screenshots"],
   Bookmarks: ["Bookmarks & reading", "Quick Bookmark"],
@@ -45,6 +46,27 @@ type SettingsPageDetails = {
 
 // These keys are the stable names used by saved routes and existing links.
 const settingsCatalog = {
+  Routines: {
+    icon: "routines",
+    section: "Browser tools",
+    feature: "Routines",
+    heading: "routines",
+    search: [
+      [
+        "routines",
+        "Preview, run and manage routines",
+        "actions library workflow local",
+      ],
+      ["routine-shortcuts", "Assign routine shortcuts", "keyboard slots"],
+      [
+        "routine-publisher",
+        "Connect a routine publisher",
+        "signed configuration desktop",
+      ],
+      ["routine-history", "Recent routine runs", "results errors"],
+    ],
+    keywords: "actions workflow local routines automations",
+  },
   "Sort Tabs": {
     icon: "sort-tabs",
     section: "Tabs & windows",
@@ -1130,6 +1152,8 @@ export function optionsRoute(hash: string): {
 }
 
 export const settingsHelp = {
+  Routines:
+    "Run a sequence on this browser. Saved addresses, groups and shortcuts stay on this device.",
   "Sort Tabs":
     "Preview AI categories, arrange tabs and optionally create Chrome groups.",
   "Tab switching":

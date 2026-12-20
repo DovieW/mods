@@ -30,6 +30,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - run: npm --prefix ../../shared test
       - run: npm test
       - run: npm run check
       - run: npm run build
@@ -110,6 +111,7 @@ jobs:
       - run: npm ci --prefix ../browser --ignore-scripts
       - run: npm ci --prefix mods/screenshot-tools --ignore-scripts
       - run: cargo test --locked --manifest-path ../browser/native/shortcut-helper/Cargo.toml
+      - run: python -B -m unittest discover -s ../../shared/actions/tests
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: python packaging/build.py --output dist/installed

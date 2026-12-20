@@ -182,6 +182,8 @@ const COMMAND_ERROR_MESSAGES = {
   voice_note_failed:
     "A voice note could not be transcribed. Check site access and the desktop helper.",
   action_disabled: "This action is disabled in Browser Mods settings.",
+  routine_setup:
+    "Open Routines in Options to check setup, access and recent runs.",
   action_failed:
     "The action could not finish. Its tabs or groups may have changed. Try again.",
 };

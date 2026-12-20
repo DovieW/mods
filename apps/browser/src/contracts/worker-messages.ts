@@ -1,3 +1,4 @@
+import { routineMessage, type RoutineMessage } from "./routines";
 import * as z from "zod/mini";
 import {
   isBookmarkScope,
@@ -37,6 +38,7 @@ const siteRequest = z.object({
   url: z.string().check(z.maxLength(16000)),
 });
 type WorkerMessage =
+  | RoutineMessage
   | {
       target: "background";
       type: "site-action";
@@ -106,6 +108,10 @@ export function parseWorkerMessage(value: unknown): WorkerMessage | null {
     !("type" in value)
   )
     return null;
+  if (value.type === "routine") {
+    const parsed = routineMessage.safeParse(value);
+    return parsed.success ? parsed.data : null;
+  }
   if (value.type === "site-action" && "request" in value) {
     const parsed = siteRequest.safeParse(value.request);
     return parsed.success

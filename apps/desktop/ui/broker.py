@@ -15,7 +15,7 @@ def run(mode, request, state):
     if mode == "browser":
         if type(request) is not dict or type(request.get("protocol")) is not int or request["protocol"] != 1:
             raise ValueError("Invalid protocol.")
-        if request.get("action") in ("mods-device-status", "mods-preferences"):
+        if request.get("action") in ("mods-device-status", "mods-preferences", "mods-routines"):
             from delivery import browser_request
             return browser_request(request, state)
         if request["action"] in ("mods-speech-status","mods-speech-session"):

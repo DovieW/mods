@@ -1141,6 +1141,79 @@
       "tests": [
         "tests/test_catalog.py"
       ]
+    },
+    {
+      "id": "routines",
+      "name": "Routines",
+      "category": "Productivity",
+      "description": "Preview and run local actions from your routine library.",
+      "keywords": [
+        "actions",
+        "automation",
+        "steps",
+        "kol",
+        "workflows",
+        "shortcut"
+      ],
+      "actions": [
+        {
+          "id": "routines list",
+          "name": "List routines",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "routines history",
+          "name": "Recent runs",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "routines status",
+          "name": "Check configuration",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        },
+        {
+          "id": "routines validate",
+          "name": "Validate files",
+          "inputs": [],
+          "outputs": [
+            "report"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [
+        "Enabled routines",
+        "Publisher",
+        "Device access"
+      ],
+      "access": [
+        "Local definitions and run metadata",
+        "Only the permissions of the chosen actions"
+      ],
+      "background": "None",
+      "disabled": "Blocks runs and publication delivery",
+      "limitations": "Receivers can fetch approved configuration only.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_routines.py"
+      ]
     }
   ]
 }

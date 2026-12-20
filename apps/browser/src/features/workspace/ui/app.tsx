@@ -1,3 +1,4 @@
+import { paletteRoutines, requestRoutine } from "../../routines/public-ui";
 import { BookmarkMenu, type MenuTarget } from "./bookmark-menu";
 import { ArrowLeft, Ellipsis, Search, X } from "lucide-react";
 import { useHotkeys } from "@tanstack/react-hotkeys";
@@ -123,6 +124,28 @@ function App({
     url: "",
     incognito: false,
   });
+  const [routines, setRoutines] = useState<
+    Awaited<ReturnType<typeof paletteRoutines>>
+  >([]);
+  const showRoutines =
+    actions &&
+    !prefs.disabled.includes("Routines") &&
+    !current.incognito &&
+    mode !== "options" &&
+    ready &&
+    current.id !== undefined;
+  useEffect(() => {
+    if (!showRoutines) return;
+    let subscribed = true;
+    void paletteRoutines()
+      .then((items) => {
+        if (subscribed) setRoutines(items);
+      })
+      .catch(() => {});
+    return () => {
+      subscribed = false;
+    };
+  }, [showRoutines]);
   const chatFilters = {
     all: "All",
     pins: "Pinned",
@@ -489,7 +512,10 @@ function App({
     },
   }));
   const enabled = allActions.filter(
-    (r) => r.id !== "open-palette" && !prefs.disabled.includes(r.group),
+    (r) =>
+      r.id !== "open-palette" &&
+      !r.id.startsWith("routine-") &&
+      !prefs.disabled.includes(r.group),
   );
   const byOrder = (a: Result, b: Result) => {
     const rank = (id: string) => {
@@ -597,6 +623,22 @@ function App({
         run: () => openOptions(s.page + "|" + control),
       });
     }
+  }
+  if (!scope && showRoutines) {
+    results.push(
+      ...routines.map<Result>((routine) => ({
+        id: "run-routine-" + routine.id,
+        label: routine.name,
+        description: "run local routine",
+        icon: "routines",
+        group: "Routines",
+        detail: routine.setup ? "Setup needed · Open Routines" : "Run routine",
+        run: () =>
+          routine.setup
+            ? openOptions("Routines|pick-" + routine.id)
+            : requestRoutine("run", routine.id),
+      })),
+    );
   }
   if (!scope && sources.includes("Settings"))
     results.push(

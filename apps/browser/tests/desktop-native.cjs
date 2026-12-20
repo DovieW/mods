@@ -2,6 +2,40 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs/promises");
+const { generateKeyPairSync, createHash, sign } = require("node:crypto");
+
+// Simulate a trusted config checkout. No real profiles, keys or network access.
+async function publish(home, revision, keys) {
+  const target = path.join(home, "repos/mods-config/routines/published");
+  await fs.mkdir(target, { recursive: true });
+  const publicKey = keys.publicKey.export({ type: "spki", format: "der" });
+  for (const platform of ["android", "browser", "desktop", "obsidian"]) {
+    const routines =
+      platform === "browser"
+        ? [
+            {
+              id: "published",
+              version: 1,
+              name: "Published test " + revision,
+              platform,
+              steps: [{ delayMs: 100 }],
+            },
+          ]
+        : [];
+    const data = Buffer.from(
+      JSON.stringify({ version: 1, platform, revision, routines }),
+    );
+    await fs.writeFile(
+      path.join(target, platform + ".json"),
+      JSON.stringify({
+        payload: data.toString("base64"),
+        publicKey: publicKey.toString("base64"),
+        signature: sign("sha256", data, keys.privateKey).toString("base64"),
+      }),
+    );
+  }
+  return createHash("sha256").update(publicKey).digest("hex");
+}
 const os = require("node:os");
 const path = require("node:path");
 const { chromium } = require("playwright");
@@ -116,7 +150,43 @@ const { chromium } = require("playwright");
       await view.locator(".desktop-preview").innerText(),
       /Desktop appearance|Desktop favorites|https?:\/\//,
     );
+    const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const fingerprint = await publish(home, 17, keys);
+    assert.equal(run("routines", "trust", fingerprint).status, "applied");
+    const routines = await browser.newPage();
+    routines.setDefaultTimeout(12000);
+    await routines.goto(origin + "options.html#Routines");
+    const panel = routines.locator(".routine-panel");
+    const choose = (name) =>
+      panel.getByRole("button", { name, exact: true }).click();
+    await choose("Connect Desktop Mods");
+    await panel.getByText(id, { exact: true }).waitFor();
+    // Preference access alone never grants access to a routine library.
+    await choose("Check for routines");
+    const denied = panel.getByText(
+      /Check your Desktop connection and the Routines grant/,
+    );
+    await denied.waitFor();
+    assert.equal(run("routines", "share", id).shared, true);
+    await choose("Check for routines");
+    await panel.getByText(fingerprint, { exact: true }).waitFor();
+    await choose("Trust publisher");
+    await panel.getByText(/Revision 17 · Updates/).waitFor();
+    await publish(home, 18, keys);
+    assert.equal(run("routines", "trust", fingerprint).status, "applied");
+    await choose("Refresh");
+    await panel.getByText(/Revision 18 · Updates/).waitFor();
+    run("routines", "unshare", id);
+    await choose("Refresh");
+    await denied.waitFor();
+    await panel.getByText(/Revision 18 · Updates/).waitFor();
+    assert.equal(run("routines", "share", id).shared, true);
     run("devices", "revoke", "--device", id);
+    assert.equal(run("routines", "status").access[id], undefined);
+    await choose("Refresh");
+    await denied.waitFor();
+    await panel.getByText(/Revision 18 · Updates/).waitFor();
+    await routines.close();
     await button("Save suggestions").click();
     await view
       .getByRole("status")

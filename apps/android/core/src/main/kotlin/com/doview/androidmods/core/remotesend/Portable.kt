@@ -97,16 +97,23 @@ fun ScopedInvitation.verify(secret: String, now: Long) {
     }
 }
 
-fun PreferenceEnvelope.open(secret: String, deviceId: String, now: Long): PortableSnapshot {
+private fun PreferenceEnvelope.readPayload(secret: String, deviceId: String, now: Long, purpose: String): String {
     canonicalId(deviceId)
     require(version == 1 && expires_at in (now + 1)..(now + 86400) && ciphertext.length <= 87382)
-    val key = derive(secret, id, "mods/preferences/v1/payload")
+    val key = derive(secret, id, "$purpose/payload")
     val plain = Cipher.getInstance("AES/GCM/NoPadding").run {
         init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, ByteArray(12)))
-        updateAAD("mods/preferences/v1\n$deviceId\n$id\n$expires_at".encodeToByteArray())
+        updateAAD("$purpose\n$deviceId\n$id\n$expires_at".encodeToByteArray())
         doFinal(unb64(ciphertext))
     }
-    return Json.decodeFromString<PortableSnapshot>(plain.decodeToString(throwOnInvalidSequence = true)).also {
+    return plain.decodeToString(throwOnInvalidSequence = true)
+}
+
+fun PreferenceEnvelope.openRoutines(secret: String, deviceId: String, now: Long) =
+    readPayload(secret, deviceId, now, "mods/routines/v1")
+
+fun PreferenceEnvelope.open(secret: String, deviceId: String, now: Long): PortableSnapshot {
+    return Json.decodeFromString<PortableSnapshot>(readPayload(secret, deviceId, now, "mods/preferences/v1")).also {
         require(it.created_at in (expires_at - 86400)..minOf(expires_at, now + 120))
         it.settings.checked()
     }

@@ -65,6 +65,7 @@ pub fn request(data: &Value) -> Option<Value> {
         | "mods-speech-status"
         | "mods-speech-session"
         | "mods-device-status"
+        | "mods-routines"
         | "mods-preferences" => Some(
             execute("browser", data)
                 .unwrap_or_else(|| json!({"ok":false,"code":"desktop_unavailable"})),

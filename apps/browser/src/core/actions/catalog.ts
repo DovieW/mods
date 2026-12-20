@@ -3,6 +3,9 @@ import { chatgptMarkdownCommands } from "../../contracts/chatgpt-markdown";
 import { COPY_PAGE_MARKDOWN } from "../../contracts/page-markdown";
 
 export const commands = {
+  "routine-1": { shortcutGroup: "MODS", description: "Run routine in slot 1" },
+  "routine-2": { shortcutGroup: "MODS", description: "Run routine in slot 2" },
+  "routine-3": { shortcutGroup: "MODS", description: "Run routine in slot 3" },
   "repair-site-style": {
     shortcutGroup: "MODS",
     description: "Repair dark mode with AI",

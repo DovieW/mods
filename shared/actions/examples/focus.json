@@ -1,0 +1,4 @@
+{
+  "version": 1, "platform": "android", "id": "focus", "name": "Focus for an hour",
+  "steps": [{"action": "notifications.start-focus", "parameters": {"minutes": 60}}]
+}

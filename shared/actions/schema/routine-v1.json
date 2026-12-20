@@ -1,0 +1,107 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Mods routine v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "platform", "id", "name", "steps"],
+  "properties": {
+    "version": { "const": 1 },
+    "platform": { "$ref": "#/definitions/platform" },
+    "id": { "$ref": "#/definitions/name" },
+    "name": { "type": "string", "maxLength": 80, "pattern": "\\S" },
+    "description": { "type": "string", "maxLength": 240, "pattern": "\\S" },
+    "inputs": { "$ref": "#/definitions/types" },
+    "steps": { "$ref": "#/definitions/steps" }
+  },
+  "definitions": {
+    "platform": { "enum": ["android", "browser", "desktop", "obsidian"] },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+    "types": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": {
+        "enum": ["bool", "minutes", "percent", "seconds", "device", "app", "url", "group", "vault", "note"]
+      }
+    },
+    "scalar": {
+      "oneOf": [
+        { "type": "boolean" },
+        { "type": "integer", "minimum": 0, "maximum": 86400 },
+        { "$ref": "#/definitions/name" }
+      ]
+    },
+    "result": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}\\.[a-z][a-z0-9-]{0,62}$"
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/name" },
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/scalar" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["result"],
+            "properties": { "result": { "$ref": "#/definitions/result" } }
+          }
+        ]
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1, "maxItems": 100,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action"],
+            "properties": {
+              "action": { "$ref": "#/definitions/result" },
+              "parameters": { "$ref": "#/definitions/parameters" },
+              "saveAs": { "allOf": [{ "$ref": "#/definitions/name" }, { "not": { "const": "input" } }] },
+              "onError": { "enum": ["stop", "continue"] },
+              "retries": { "type": "integer", "minimum": 0, "maximum": 2 },
+              "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 25000 }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["call"],
+            "properties": {
+              "call": { "$ref": "#/definitions/name" },
+              "parameters": { "$ref": "#/definitions/parameters" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["if", "then"],
+            "properties": {
+              "if": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["result", "equals"],
+                "properties": {
+                  "result": { "$ref": "#/definitions/result" },
+                  "equals": { "$ref": "#/definitions/scalar" }
+                }
+              },
+              "then": { "$ref": "#/definitions/steps" },
+              "else": { "$ref": "#/definitions/steps" }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["delayMs"],
+            "properties": { "delayMs": { "type": "integer", "minimum": 1, "maximum": 15000 } }
+          }
+        ]
+      }
+    }
+  }
+}

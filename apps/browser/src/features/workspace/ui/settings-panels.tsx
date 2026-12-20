@@ -2,6 +2,9 @@ import { lazy, Suspense, type ReactNode } from "react";
 import type { OptionsSourceTab } from "../../../contracts/options-source";
 import { optionsHash, type SettingsPage } from "./model";
 
+const RoutineSettings = lazy(async () => ({
+  default: (await import("../../routines/public-options")).RoutineSettings,
+}));
 const PageChooser = lazy(async () => ({
   default: (await import("../../new-tab/public-options")).PageChooser,
 }));
@@ -199,6 +202,12 @@ const panels: Partial<
         Discarder.
       </p>
     ),
+  Routines: ({ disabled, control }) => (
+    <RoutineSettings
+      disabled={disabled.includes("Routines")}
+      control={control}
+    />
+  ),
   "Quick Bookmark": () => <InstantBookmarkSettings />,
   "Media controls": () => <YoutubeAutoplaySettings />,
   "Video saving": () => <VideoSaveSettings />,

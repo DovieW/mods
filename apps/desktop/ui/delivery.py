@@ -80,6 +80,8 @@ def invite(name, allow, link=None, work=False, personal_relay=None):
 
 
 def revoke(state, device):
+    from routine_delivery import forget
+    forget(state, identity(device))
     views = inventory(state)
     if identity(device) in views["browser"]:
         rows = views["browser"]
@@ -164,14 +166,18 @@ def browser_request(request, state):
     approved = state.get("browser.clients", {}).get(identifier)
     if request["action"] == "mods-device-status":
         return {"ok": True, "device_id": identifier, "scopes": approved["scopes"] if approved else []}
-    require(request["action"] == "mods-preferences" and approved, "Approve this browser profile first.")
+    require(request["action"] in ("mods-preferences", "mods-routines") and approved, "Approve this browser profile first.")
     ephemeral = ec.generate_private_key(ec.SECP256R1())
     shared = ephemeral.exchange(ec.ECDH(), peer)
     key = portable.derive(encode(shared), identifier, "mods/browser/v1")
-    data = portable.select(state, approved["scopes"])
+    if request["action"] == "mods-routines":
+        from routine_delivery import browser_envelope
+        envelope = browser_envelope(state, identifier, encode(key))
+    else:
+        envelope = portable.encrypt(encode(key), identifier, portable.select(state, approved["scopes"]))
     return {"ok": True, "device_id": identifier,
             "public_key": encode(ephemeral.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)),
-            "envelope": portable.encrypt(encode(key), identifier, data)}
+            "envelope": envelope}
 
 
 def clipboard():

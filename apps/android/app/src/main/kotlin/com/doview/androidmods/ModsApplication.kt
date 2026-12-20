@@ -42,6 +42,7 @@ class ModsApplication : Application() {
     internal val flashlight by lazy { FlashlightRuntime(this) }
     internal val headphones by lazy { HeadphoneRuntime(this) }
     internal val notices by lazy { com.doview.androidmods.notifications.NotificationRuntime(this) }
+    internal val routines by lazy { com.doview.androidmods.routines.PhoneRoutines(this) }
     internal val smartDnd by lazy { com.doview.androidmods.device.SmartDnd(this) }
 
     internal fun flashlightDeadline(id: String) {
@@ -83,6 +84,10 @@ class ModsApplication : Application() {
             config.filterNotNull().map { it.remoteSendEnabled }.distinctUntilChanged().collect { enabled ->
                 if (!enabled) com.doview.androidmods.remotesend.RemoteTransfers.stop()
             }
+        }
+        appScope.launch(Dispatchers.IO) {
+            config.filterNotNull().map { it.routinesEnabled && it.nfcActionsEnabled }.distinctUntilChanged()
+                .collect { com.doview.androidmods.routines.syncTagDispatch(this@ModsApplication, it) }
         }
         appScope.launch { removeEmptyTaskCards(ImageToolsActivity::class.java, RemoteSendActivity::class.java) }
         appScope.launch {

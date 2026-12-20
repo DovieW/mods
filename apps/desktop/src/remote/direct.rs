@@ -169,8 +169,10 @@ impl Direct {
         Ok(())
     }
     fn drop_pair(&self, id: Uuid) -> Result<Reply> {
-        self.db
-            .execute("DELETE FROM preferences WHERE pair=?1", [id.to_string()])?;
+        self.db.execute(
+            "DELETE FROM preferences WHERE pair=?1 OR pair='routines:'||?1",
+            [id.to_string()],
+        )?;
         self.db
             .execute("DELETE FROM pairs WHERE id=?1", [id.to_string()])?;
         let mut list = self
@@ -219,9 +221,23 @@ impl Direct {
                     let id = parse_id(id)?;
                     return self.drop_pair(id);
                 }
-                (&Method::Put, ["", "v1", "pairs", id, "preferences"]) => {
+                (&Method::Delete, ["", "v1", "pairs", id, "routines"]) => {
                     let id = parse_id(id)?;
                     self.active(id)?;
+                    self.db.execute(
+                        "DELETE FROM preferences WHERE pair=?1",
+                        [format!("routines:{id}")],
+                    )?;
+                    return json_ok(json!({"ok":true}));
+                }
+                (&Method::Put, ["", "v1", "pairs", id, scope @ ("preferences" | "routines")]) => {
+                    let id = parse_id(id)?;
+                    self.active(id)?;
+                    let slot = if *scope == "routines" {
+                        format!("routines:{id}")
+                    } else {
+                        id.to_string()
+                    };
                     let data: Preferences = read_json(req)?;
                     parse_id(&data.id.to_string())?;
                     ensure!(
@@ -235,7 +251,7 @@ impl Direct {
                         .db
                         .query_row(
                             "SELECT value FROM preferences WHERE pair=?1",
-                            [id.to_string()],
+                            [&slot],
                             |row| row.get(0),
                         )
                         .optional()?;
@@ -249,7 +265,7 @@ impl Direct {
                     }
                     self.db.execute(
                         "INSERT OR REPLACE INTO preferences VALUES (?1,?2,?3)",
-                        params![id.to_string(), value, data.expires_at],
+                        params![slot, value, data.expires_at],
                     )?;
                     return json_ok(json!({"id":data.id}));
                 }
@@ -291,12 +307,17 @@ impl Direct {
             if method == Method::Delete && url == "/v1/claim" {
                 return self.drop_pair(id);
             }
-            if method == Method::Get && url == "/v1/preferences" {
+            if method == Method::Get && (url == "/v1/preferences" || url == "/v1/routines") {
+                let slot = if url == "/v1/routines" {
+                    format!("routines:{id}")
+                } else {
+                    id.to_string()
+                };
                 let value: Option<String> = self
                     .db
                     .query_row(
                         "SELECT value FROM preferences WHERE pair=?1 AND expiry>?2",
-                        params![id.to_string(), now()],
+                        params![slot, now()],
                         |row| row.get(0),
                     )
                     .optional()?;
@@ -504,21 +525,31 @@ pub fn bind(root: &Path, listen: &str, name: String, token: &str) -> Result<Serv
 }
 pub fn serve(server: Server, root: &Path, name: String, token: String) -> Result<()> {
     let db = Connection::open(root.join("direct.sqlite"))?;
-    db.execute_batch("PRAGMA synchronous=FULL;
+    let mut direct = Direct::new(db, root, name, token)?;
+    serve_requests(server, &mut direct)
+}
+
+impl Direct {
+    fn new(db: Connection, root: &Path, name: String, token: String) -> Result<Self> {
+        db.execute_batch("PRAGMA synchronous=FULL;
         CREATE TABLE IF NOT EXISTS preferences(pair TEXT PRIMARY KEY, value TEXT NOT NULL, expiry INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS pairs(id TEXT PRIMARY KEY, token BLOB NOT NULL, expires INTEGER NOT NULL, active INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS transfers(id TEXT PRIMARY KEY, pair_id TEXT NOT NULL, value TEXT NOT NULL, expiry INTEGER, committed INTEGER);")?;
-    let mut direct = Direct {
-        db,
-        directory: root.join("direct-chunks"),
-        receiver_hash: hash(&token),
-        name,
-        presence: Presence {
-            session: None,
-            folders: Vec::new(),
-        },
-        last_seen: 0,
-    };
+        Ok(Direct {
+            db,
+            directory: root.join("direct-chunks"),
+            receiver_hash: hash(&token),
+            name,
+            presence: Presence {
+                session: None,
+                folders: Vec::new(),
+            },
+            last_seen: 0,
+        })
+    }
+}
+
+fn serve_requests(server: Server, direct: &mut Direct) -> Result<()> {
     loop {
         direct.prune()?;
         let Some(mut req) = server.recv_timeout(Duration::from_secs(2))? else {
@@ -549,5 +580,76 @@ pub fn serve(server: Server, root: &Path, name: String, token: String) -> Result
                 .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
                 .with_header(Header::from_bytes("Content-Type", "application/json").unwrap()),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tiny_http::TestRequest;
+
+    #[test]
+    fn routine_delivery_is_separate_from_preferences_and_removed_on_revocation() -> Result<()> {
+        let receiver = random_secret();
+        let mut host = Direct::new(
+            Connection::open_in_memory()?,
+            Path::new("."),
+            "Desktop".into(),
+            receiver.clone(),
+        )?;
+        let pair = Uuid::new_v4();
+        let phone = random_secret();
+        host.db.execute(
+            "INSERT INTO pairs VALUES (?1,?2,?3,1)",
+            params![pair.to_string(), hash(&phone), now() + 300],
+        )?;
+        let mut request = |token: &str, method: Method, path: &str, body: &'static str| {
+            let mut req = TestRequest::new()
+                .with_method(method)
+                .with_path(path)
+                .with_header(
+                    Header::from_bytes("Authorization", format!("Bearer {token}")).unwrap(),
+                )
+                .with_body(body)
+                .into();
+            host.control(&mut req)
+        };
+        let prefs = format!("/v1/pairs/{pair}/preferences");
+        let routines = format!("/v1/pairs/{pair}/routines");
+        let payload = |byte| -> &'static str {
+            // tiny_http's test builder requires static bodies.
+            Box::leak(
+                json!({"version":1, "id":Uuid::new_v4(),
+                "ciphertext":encode(&[byte;32]),"expires_at":now()+90})
+                .to_string()
+                .into_boxed_str(),
+            )
+        };
+        let original = payload(1);
+        let update = payload(2);
+        request(&receiver, Method::Put, &prefs, original)?;
+        assert!(request(&phone, Method::Get, "/v1/routines", "").is_err());
+        assert!(request(&phone, Method::Put, &routines, update).is_err());
+        request(&receiver, Method::Put, &routines, update)?;
+        assert_eq!(
+            request(&phone, Method::Get, "/v1/routines", "")?.1,
+            serde_json::from_str::<Value>(update)?
+        );
+        request(&receiver, Method::Delete, &routines, "")?;
+        assert!(request(&phone, Method::Get, "/v1/routines", "").is_err());
+        assert_eq!(
+            request(&phone, Method::Get, "/v1/preferences", "")?.1,
+            serde_json::from_str::<Value>(original)?
+        );
+        request(&receiver, Method::Put, &routines, update)?;
+        request(&receiver, Method::Delete, &format!("/v1/pairs/{pair}"), "")?;
+        assert!(request(&phone, Method::Get, "/v1/routines", "").is_err());
+        assert_eq!(
+            host.db
+                .query_row("SELECT COUNT(*) FROM preferences", [], |row| row
+                    .get::<_, i64>(0))?,
+            0
+        );
+        Ok(())
     }
 }

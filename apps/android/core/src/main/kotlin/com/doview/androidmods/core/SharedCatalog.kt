@@ -25,6 +25,8 @@ val androidCapabilities = mapOf(
     ModId.LINK_OPENING to Capability("System", "Choose which browser or app opens each site and path.", setOf("links", "open by default", "github", "chrome", "domains", "urls", "rules")),
     ModId.SMART_DND to Capability("Notifications", "Control Do Not Disturb using local rules.", setOf("silence", "quiet", "mode", "focus", "notifications")),
     ModId.NOTIFICATION_MANAGER to Capability("Notifications", "Search alerts, manage interruptions and catch up with AI summaries.", setOf("history", "inbox", "silence", "snooze", "quiet", "focus", "overrides", "rules", "apps", "schedule", "digest", "catch up", "notification channels", "recap")),
+    ModId.ROUTINES to Capability("Productivity", "Preview and run local actions, choose devices and review recent runs.", setOf("automation", "shortcut", "actions", "earbuds", "bluetooth", "workflows")),
+    ModId.NFC_ACTIONS to Capability("Productivity", "Write or link a tag to run a local action or routine.", setOf("nfc", "tags", "tap", "scan", "earbuds", "sticker")),
 )
 
 val sharedModels = mapOf(
@@ -46,4 +48,4 @@ val sharedModels = mapOf(
     "elevenlabs-live" to ModelOption("elevenlabs", "scribe_v3_live", setOf("transcription")),
 )
 
-val desktopIds = setOf("screenshot-tools", "clipboard", "safe-keystroke-paste", "keyboard-shortcuts", "battery-charging", "connectivity", "traffic", "remote-desktop", "audio", "ai-providers", "ai-customization", "remote-send", "browser-integration", "android-integration")
+val desktopIds = setOf("screenshot-tools", "clipboard", "safe-keystroke-paste", "keyboard-shortcuts", "battery-charging", "connectivity", "traffic", "remote-desktop", "audio", "ai-providers", "ai-customization", "remote-send", "browser-integration", "android-integration", "routines")

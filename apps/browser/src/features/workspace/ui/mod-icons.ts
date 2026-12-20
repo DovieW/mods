@@ -3,6 +3,9 @@ import type { ModIconName } from "../../../ui/mod-icon-names";
 import type { PopupTool } from "../domain/popup-tools";
 
 export const commandIcons: Readonly<Record<CommandId, ModIconName>> = {
+  "routine-1": "routines",
+  "routine-2": "routines",
+  "routine-3": "routines",
   "repair-site-style": "dark-mode",
   "chat-history-1": "chatgpt-history",
   "chat-history-2": "chatgpt-history",

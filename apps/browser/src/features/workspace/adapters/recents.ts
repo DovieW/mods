@@ -13,6 +13,7 @@ import {
 // Match saved keys, never values. Only observe edits in the Options UI.
 // Profile edits can arrive as individual keys or a single profile projection.
 const owners: Partial<Record<SettingsPage, RegExp>> = {
+  Routines: /^mods\.routines\.v1$/,
   "Tab switching": /^tabSwitchingV1-/,
   "Sort Tabs": /^mods\.sortTabs\.local$/,
   Screenshots: /^mods\.(ui\.v1\.(screenshot|fullPage)|chatgptScreenshot)/,

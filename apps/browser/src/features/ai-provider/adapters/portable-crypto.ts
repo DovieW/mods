@@ -58,17 +58,17 @@ export async function publicId(point: ArrayBuffer) {
   ].join("-");
 }
 
-export async function openPreferences(
+export async function openPublished(
   key: ArrayBuffer,
   device: string,
   value: unknown,
-  now: number,
-  previous: number,
+  channel: "preferences" | "routines",
 ) {
+  const domain = "mods/" + channel + "/v1";
   const data = envelope.parse(value);
   const ciphertext = decode(data.ciphertext);
-  if (ciphertext.length > 65536) throw Error("Oversized preferences.");
-  const derived = await derive(key, data.id, "mods/preferences/v1/payload");
+  if (ciphertext.length > 65536) throw Error("Oversized reply.");
+  const derived = await derive(key, data.id, domain + "/payload");
   const secret = await crypto.subtle.importKey(
     "raw",
     derived,
@@ -77,7 +77,7 @@ export async function openPreferences(
     ["decrypt"],
   );
   const aad = [
-    "mods/preferences/v1",
+    domain,
     deviceId.parse(device),
     data.id,
     String(data.expires_at),
@@ -91,8 +91,19 @@ export async function openPreferences(
     secret,
     ciphertext,
   );
+  return new TextDecoder("utf-8", { fatal: true }).decode(clear);
+}
+
+export async function openPreferences(
+  key: ArrayBuffer,
+  device: string,
+  value: unknown,
+  now: number,
+  previous: number,
+) {
+  const data = envelope.parse(value);
   const record = preferenceRecord.parse(
-    JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(clear)),
+    JSON.parse(await openPublished(key, device, data, "preferences")),
   );
   checkDate(record, data.expires_at, now, previous);
   return record;

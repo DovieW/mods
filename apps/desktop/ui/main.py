@@ -13,8 +13,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from catalog import COMPONENTS, ACTIONS, AI, HOST, MODS, SCRIPTS, SYSTEM, VERSION, describe, search
 from state import State
+from routines import COMMANDS as ROUTINE_COMMANDS
 
 BUILTINS = {
+    **ROUTINE_COMMANDS,
     "obsidian": "Inspect or sync a vault with the optional Obsidian Mods CLI",
     "list": "List mods and availability", "search": "Search by name, keyword, setting or action",
     "info": "Inspect a mod by ID", "enable": "Enable a mod", "disable": "Disable a mod",
@@ -137,6 +139,9 @@ def device_action(name, args):
 
 
 def dispatch(name, args, state, dry=False, as_json=False):
+    if name.startswith(("actions ", "routines ")):
+        from routines import command as routines_command
+        return routines_command(name, args, state, dry)
     if name == "schema":
         return schema()
     if name == "completion":
@@ -241,7 +246,7 @@ def write(value, as_json=False):
         print(json.dumps(value, ensure_ascii=False))
     elif isinstance(value, str):
         print(value)
-    elif isinstance(value, list):
+    elif isinstance(value, list) and all(isinstance(row, dict) and {"enabled", "available", "description"} <= row.keys() for row in value):
         for row in value:
             status = "unavailable" if not row["available"] else "on" if row["enabled"] else "off"
             print(f"{row['id']:24} {status:12} {row['name']}  ·  {row['description']}")
@@ -329,6 +334,8 @@ def main(argv):
         if as_json and result is None and not name.startswith("ai "):
             result = {"ok": True, "action": name}
         write(result, as_json or name == "schema")
+        if name == "routines run" and not "--dry-run" in argv:
+            return {"ok": 0, "cancelled": 130}.get(result["code"], 1)
         return 0
     except (ValueError, OSError, subprocess.SubprocessError, sqlite3.Error, ImportError) as exc:
         code = 2 if isinstance(exc, ValueError) and not isinstance(exc, Unavailable) else 1
