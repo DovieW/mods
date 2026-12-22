@@ -186,6 +186,24 @@ class DisplayControls(unittest.TestCase):
 
 
 class MenuNavigation(unittest.TestCase):
+    def test_next_work_size(self):
+        import os
+        try:
+            import instant_menu as menu
+        except ImportError as error:
+            raise unittest.SkipTest(str(error)) from error
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"XDG_RUNTIME_DIR": directory}
+        ):
+            for value in ("4k", "native", "1080p"):
+                menu.set_next_size(value)
+                self.assertEqual(menu.next_size_path().read_text().strip(), value)
+            with self.assertRaises(ValueError):
+                menu.set_next_size("invalid")
+            menu.set_next_size("")
+            self.assertFalse(menu.next_size_path().exists())
+
+
     def test_fixed_connections_and_back(self):
         import os
         import runpy

@@ -1,12 +1,14 @@
 """Kubuntu Instant Menu sections, hosted by the existing connection dialog."""
 
 import json
+import os
+import tempfile
 from functools import partial
 from pathlib import Path
 from time import monotonic
 
-from PyQt6.QtGui import QIcon
-from PyQt6.QtCore import QSize, Qt, QTimer, QThread, pyqtSignal, QProcess
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import Qt, QTimer, QThread, pyqtSignal, QProcess
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -82,6 +84,56 @@ def button(label, callback=None, checked=False):
     return b
 
 
+def symbol(name, color):
+    path = {
+        "audio-headphones": "M3 15v-3a9 9 0 0 1 18 0v3 M3 14h4v7H5q-2 0-2-2z M21 14h-4v7h2q2 0 2-2z",
+        "network-wireless": "M2 8q10-9 20 0 M5 12q7-6 14 0 M8 16q4-3 8 0 M12 20v-.5",
+        "video-display": "M3 4h18v13H3z M12 17v4 M8 21h8",
+        "audio-volume-high": "M3 9h4l5-5v16l-5-5H3z M16 9q3 3 0 6 M19 6q6 6 0 12",
+        "system-run": "M14 2 4 14h7l-1 8 10-12h-7z",
+        "next": "M10 7l5 5-5 5",
+    }[name]
+    pixmap = QPixmap()
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 24 24">'
+        f'<path d="{path}" fill="none" stroke="{color}" stroke-width="1.8" '
+        'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    )
+    pixmap.loadFromData(svg.encode(), "SVG")
+    pixmap.setDevicePixelRatio(2)
+    return pixmap
+
+
+def section(box, title):
+    label = QLabel(title)
+    label.setProperty("heading", True)
+    box.addWidget(label)
+
+
+RDP_SIZES = {
+    "": "Use saved work profile",
+    "native": "Native display",
+    "1080p": "Full HD  ·  1920 × 1080",
+    "4k": "4K  ·  3840 × 2160",
+}
+
+
+def next_size_path():
+    return Path(os.environ["XDG_RUNTIME_DIR"]) / "reminenow-next-size"
+
+
+def set_next_size(value):
+    path = next_size_path()
+    if not value:
+        path.unlink(missing_ok=True)
+        return
+    if value not in RDP_SIZES:
+        raise ValueError("Unknown RDP size")
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as stream:
+        stream.write(value + "\n")
+    Path(stream.name).replace(path)
+
+
 def row(parent):
     box = QHBoxLayout()
     parent.addLayout(box)
@@ -137,16 +189,31 @@ class Menu:
         self.active = None
         self.labels = []
         self.page = None
-        self.owner.setStyleSheet("""
-            QPushButton { padding: 4px 9px; border-radius: 6px; border: 1px solid palette(mid); }
-            QPushButton:hover, QPushButton:focus { border-color: palette(highlight); }
-            QPushButton:pressed, QPushButton[selected="true"] {
-                background: palette(highlight); color: palette(highlighted-text); }
-            QLabel[heading="true"] { font-weight: bold; padding: 4px 0; }
-            QPushButton[tile="true"] { text-align: left; padding: 8px 16px;
-                background: palette(alternate-base); font-weight: bold; }
-            QPushButton[tile="true"]:pressed, QPushButton[tile="true"][selected="true"] {
-                background: palette(highlight); color: palette(highlighted-text); }
+        dark = owner.palette().window().color().lightness() < 128
+        surface, border, hover, accent, muted, outline = (
+            ("#243141", "#70849c", "#324866", "#96cbff", "#b8cada", "#526579")
+            if dark
+            else ("#ffffff", "#78899f", "#dfedff", "#124f98", "#455972", "#a0aec0")
+        )
+        self.owner.setStyleSheet(f"""
+            QPushButton {{ padding: 5px 11px; border-radius: 8px;
+                background: {surface}; color: palette(window-text); border: 1px solid {border}; }}
+            QPushButton[tile="true"] {{ text-align: left; font-weight: bold; }}
+            QPushButton:disabled {{ border-color: {outline}; color: {muted};
+                background: palette(window); }}
+            QPushButton:hover {{ background: {hover}; border-color: {accent}; }}
+            QPushButton[selected="true"] {{ background: #1758a6; color: white;
+                border-color: #66adff; }}
+            QPushButton[selected="true"]:hover {{ background: #206bc2; }}
+            QPushButton:pressed {{ background: #134787; color: white; }}
+            QPushButton:focus {{ border: 2px solid {accent}; }}
+            QPushButton[selected="true"]:focus {{ border: 2px solid white; }}
+            QLabel[heading="true"] {{ font-weight: bold; color: {accent}; padding: 4px 0; }}
+            QLabel#pageTitle {{ font-size: 18px; font-weight: bold; }}
+            QLabel[hint="true"] {{ color: {muted}; }}
+            QGroupBox {{ border: 1px solid {outline}; border-radius: 9px; margin-top: 10px; }}
+            QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 5px; }}
+            QMenu::item {{ padding: 7px 24px; }}
         """)
         top = row(layout)
         self.back = button("Back", self.home)
@@ -158,9 +225,13 @@ class Menu:
         self.pins = {}
         entries = shortcuts()
         self.heading = QLabel("Quick connect" if entries else "Explore")
-        self.heading.setProperty("heading", True)
+        self.heading.setObjectName("pageTitle")
         top.addWidget(self.heading, 1)
-        top.addWidget(button("Refresh", self.reload))
+        refresh = button("Refresh", self.reload)
+        refresh.setIcon(
+            owner.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload)
+        )
+        top.addWidget(refresh)
         self.stack = QStackedWidget()
         layout.addWidget(self.stack, 1)
         self.pages = {}
@@ -199,13 +270,36 @@ class Menu:
         def tile(tiles, index, title, icon, callback):
             b = button(title, callback)
             b.setProperty("tile", True)
-            b.setMinimumHeight(62)
-            fallback = {
-                "audio-headphones": QStyle.StandardPixmap.SP_MediaVolume,
-                "network-wireless": QStyle.StandardPixmap.SP_DriveNetIcon,
-            }.get(icon, QStyle.StandardPixmap.SP_ArrowForward)
-            b.setIcon(QIcon.fromTheme(icon, owner.style().standardIcon(fallback)))
-            b.setIconSize(QSize(24, 24))
+            b.setMinimumHeight(72)
+            b.setAccessibleName(title)
+            b.setText("")
+            line = QHBoxLayout(b)
+            line.setContentsMargins(16, 6, 16, 6)
+            line.setSpacing(12)
+            glyph = QLabel()
+            line.addWidget(glyph)
+            caption = QVBoxLayout()
+            caption.setSpacing(3)
+            caption.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+            line.addLayout(caption, 1)
+            label = QLabel(title)
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            font = label.font()
+            font.setBold(True)
+            label.setFont(font)
+            caption.addWidget(label)
+            b.detail = QLabel()
+            b.detail.setTextFormat(Qt.TextFormat.PlainText)
+            caption.addWidget(b.detail)
+            b.arrow = QLabel()
+            line.addWidget(b.arrow)
+            b.glyph = glyph
+            b.normal_image = symbol(icon, "#92caff" if dark else "#14549d")
+            b.selected_image = symbol(icon, "white")
+            glyph.setPixmap(b.normal_image)
+            for child in b.findChildren(QLabel):
+                child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            b.detail.setProperty("hint", True)
             tiles.addWidget(b, index // 2, index % 2)
             return b
 
@@ -214,6 +308,7 @@ class Menu:
             for i, (kind, name) in enumerate(entries):
                 icon = "audio-headphones" if kind == "bluetooth" else "network-wireless"
                 b = tile(pins, i, name, icon, partial(self.connect_pin, kind, name))
+                b.detail.setText("Bluetooth" if kind == "bluetooth" else "Wi-Fi")
                 b.setEnabled(False)
                 self.pins[kind, name] = b
             home.addSpacing(6)
@@ -225,8 +320,15 @@ class Menu:
             name: tile(categories, i, name, icon, partial(self.open, name))
             for i, (name, (icon, _)) in enumerate(SECTIONS.items())
         }
-        if not entries:
-            home.addStretch()
+        for name, subtitle in {
+            "Connections": "Wi-Fi and paired devices",
+            "Displays": "Layout, screenshots and RDP",
+            "Audio": "Speakers and microphone",
+            "Quick actions": "Focus, power and VPN",
+        }.items():
+            self.links[name].detail.setText(subtitle)
+            self.links[name].arrow.setPixmap(symbol("next", muted))
+        home.addStretch()
         QApplication.instance().screenAdded.connect(self.screen_changed)
         QApplication.instance().screenRemoved.connect(self.screen_changed)
 
@@ -243,7 +345,18 @@ class Menu:
             pin.setToolTip("" if pin.target else "Check saved devices in Connections")
             selected = bool(pin.target and pin.target.property("selected"))
             pin.setProperty("selected", selected)
-            pin.setAccessibleDescription("Connected" if selected else "")
+            kind_text = "Bluetooth" if source == "bluetooth" else "Wi-Fi"
+            state = (
+                "Connected"
+                if selected
+                else ("Connect" if pin.target else "Unavailable")
+            )
+            pin.detail.setText(f"{kind_text}  ·  {state}")
+            pin.glyph.setPixmap(pin.selected_image if selected else pin.normal_image)
+            pin.arrow.setText("✓" if selected else "")
+            for child in pin.findChildren(QLabel):
+                child.setStyleSheet("color: white;" if selected else "")
+            pin.setAccessibleDescription(pin.detail.text())
             pin.style().unpolish(pin)
             pin.style().polish(pin)
 
@@ -345,8 +458,10 @@ class Menu:
         load("tailscale", actions.tailscale, self.vpn)
 
     def lights(self, box, lights):
+        if lights:
+            section(box, "Brightness")
         for identity, percent in lights:
-            name = ("Laptop" if identity[1] else identity[2]) + " brightness"
+            name = "Laptop" if identity[1] else identity[2]
             slider(
                 row(box),
                 name,
@@ -400,6 +515,7 @@ class Menu:
         def choose(value):
             screenshot_target.select(value)
             dialog.accept()
+            self.refresh()
 
         for value, label, _ in screenshot_target.TARGETS:
             control = button(label, partial(choose, value), value == current)
@@ -414,12 +530,48 @@ class Menu:
         box.addWidget(button("Back", dialog.reject))
         dialog.exec()
 
+    def rdp_settings(self):
+        dialog = QDialog(self.owner)
+        dialog.setWindowTitle("Next RDP size")
+        box = QVBoxLayout(dialog)
+        box.setContentsMargins(18, 16, 18, 16)
+        box.setSpacing(9)
+        section(box, "Next Reminenow work connection only")
+        try:
+            current = next_size_path().read_text().strip()
+        except OSError:
+            current = ""
+
+        def choose(value):
+            try:
+                set_next_size(value)
+            except OSError as error:
+                QMessageBox.warning(dialog, "Next RDP size", str(error))
+                return
+            dialog.accept()
+            self.refresh()
+
+        for key, title in RDP_SIZES.items():
+            control = button(title, partial(choose, key), key == current)
+            control.setMinimumHeight(42)
+            box.addWidget(control)
+        section(box, "Already connected?")
+        box.addWidget(
+            QLabel(
+                "Press Right Ctrl + Space, then choose a size.\n"
+                "1   Native       2   Full HD       3   4K\n"
+                "Live resizing requires server support."
+            )
+        )
+        box.addWidget(button("Back", dialog.reject))
+        dialog.exec()
+
     def displays(self, box, outputs):
         labels = row(box)
-        labels.addWidget(QLabel("Screens"), 1)
+        section(labels, "Screens")
+        labels.addStretch()
         labels.addWidget(button("Identify", self.identify))
         labels.addWidget(button("Restore", partial(self.change, "Restore")))
-        box.addWidget(button("Screenshot shortcuts", self.screenshot_settings))
         labels.addWidget(
             button(
                 "KDE Display Settings",
@@ -438,6 +590,25 @@ class Menu:
             preset = button("Resolution", partial(self.presets, name, item))
             preset.setEnabled(item["enabled"])
             line.addWidget(preset)
+
+        tools = row(box)
+        tools.addWidget(
+            button(
+                "Print  ·  " + screenshot_target.target()[1], self.screenshot_settings
+            )
+        )
+        if (
+            os.environ.get("XDG_RUNTIME_DIR")
+            and (Path.home() / ".local/bin/reminenow").is_file()
+        ):
+            try:
+                pending = next_size_path().read_text().strip()
+            except OSError:
+                pending = ""
+            title = "Next RDP size"
+            if pending and pending in RDP_SIZES:
+                title += "  ·  " + RDP_SIZES[pending]
+            tools.addWidget(button(title, self.rdp_settings))
 
         plugin = Path("/usr/share/kwin/scripts/virtualdesktopsonlyonprimary")
         if plugin.is_dir():
@@ -458,7 +629,8 @@ class Menu:
 
             box.addWidget(
                 button(
-                    "Keep secondary displays on all workspaces",
+                    "Keep secondary displays on all workspaces  ·  "
+                    + ("On" if enabled else "Off"),
                     lambda: self.execute(toggle_workspaces),
                     enabled,
                 )
@@ -469,6 +641,7 @@ class Menu:
         panel, external = display.pair(outputs)
         pos = display.position(outputs)
         extended = pos in display.DIRECTIONS
+        section(box, "Display mode")
         modes = row(box)
         for name in ("Laptop only", "Mirror", "Extend", "External only"):
             modes.addWidget(
@@ -480,6 +653,7 @@ class Menu:
             )
         if not extended:
             return
+        section(box, "External screen position")
         directions = row(box)
         for name, arrow in zip(display.DIRECTIONS, ("Left", "Up", "Down", "Right")):
             control = button(name, partial(self.change, name), name == pos)
@@ -581,6 +755,7 @@ class Menu:
             rows = [d for d in devices if d[0] == kind]
             if not rows:
                 continue
+            section(box, label)
             choices = QGridLayout()
             box.addLayout(choices)
             for i, (_, name, desc, selected, muted, level) in enumerate(rows):
@@ -616,6 +791,7 @@ class Menu:
                     )
 
     def quick(self, box, flags):
+        section(box, "Focus and presentation")
         first = row(box)
         for kind, title, active in zip(
             ("quiet", "awake"), ("Do Not Disturb", "Stay awake"), flags
@@ -657,6 +833,7 @@ class Menu:
                 )
 
     def power(self, box, result):
+        section(box, "Power profile")
         current, available = result
         group = row(box)
         for mode in ("power-saver", "balanced", "performance"):
