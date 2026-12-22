@@ -1,6 +1,7 @@
 """KScreen layout transactions and independent PowerDevil brightness."""
 
 from copy import deepcopy
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -77,6 +78,11 @@ def screens():
             pos=list(map(item["pos"].get, ("x", "y"))),
             scale=item["scale"] or 1,
             mode=mode["name"],
+            modes={m["name"]: m["size"] for m in item["modes"]},
+            preferred=next(
+                (m["name"] for m in item["modes"] if m["id"] in item["preferredModes"]),
+                None,
+            ),
             size=mode["size"],
             rotation=item["rotation"],
         )
@@ -137,6 +143,61 @@ def layout(outputs, action):
         axis = int(action in ("Above", "Below"))
         dimension = ("width", "height")[axis ^ int(first["rotation"] in (2, 8))]
         second["pos"][axis] = int(first["size"][dimension] / first["scale"] + 0.5)
+    return result
+
+
+@dataclass(frozen=True)
+class Preset:
+    connector: str
+    identity: str
+    mode: str
+    scale: float
+
+
+def resolutions(item):
+    """Use the closest advertised refresh rate for each size."""
+    current = float(item["mode"].split("@")[1])
+    choices = {}
+
+    def distance(mode):
+        return abs(float(mode.split("@")[1]) - current)
+
+    for mode in sorted(item["modes"], key=distance):
+        choices.setdefault(mode.split("@")[0], mode)
+    return sorted(
+        choices.values(),
+        key=lambda m: (
+            m.split("@")[0] != (item.get("preferred") or "").split("@")[0],
+            -item["modes"][m]["width"],
+            -item["modes"][m]["height"],
+        ),
+    )
+
+
+def extent(item):
+    size = item["size"]
+    dims = [size["width"], size["height"]]
+    if item["rotation"] in (2, 8):
+        dims.reverse()
+    return [round(d / item["scale"]) for d in dims]
+
+
+def preset_layout(outputs, preset):
+    result = deepcopy(outputs)
+    item = result.get(preset.connector)
+    if not item or item["identity"] != preset.identity or not item["enabled"]:
+        raise ValueError("Display changed. Refresh and choose the screen again.")
+    if preset.mode not in item["modes"] or not 0.5 <= preset.scale <= 4:
+        raise ValueError("This display no longer supports that preset.")
+    if len(outputs) > 2 and any(x["mirror"] for x in outputs.values()):
+        raise ValueError("Use KDE Display Settings for this mirrored setup.")
+    before = extent(item)
+    item.update(mode=preset.mode, size=item["modes"][preset.mode], scale=preset.scale)
+    # Preserve the offsets along the shared edge, including rotated displays.
+    for axis, (old, new) in enumerate(zip(before, extent(item))):
+        for other in result.values():
+            if other["enabled"] and other["pos"][axis] >= item["pos"][axis] + old:
+                other["pos"][axis] += new - old
     return result
 
 
@@ -209,7 +270,10 @@ def rollback(token):
 
 def change(action):
     before = screens()
-    after = read("previous") if action == "Restore" else layout(before, action)
+    if isinstance(action, Preset):
+        after = preset_layout(before, action)
+    else:
+        after = read("previous") if action == "Restore" else layout(before, action)
     if not after:
         raise ValueError("No previous layout saved.")
     token = uuid.uuid4().hex
@@ -232,7 +296,12 @@ def change(action):
 
 def keep(token, after, remember=True):
     (STATE / ("pending-" + token)).unlink()
-    if remember and len(after) == 2 and position(after) in DIRECTIONS:
+    if (
+        remember
+        and len(after) == 2
+        and sum(x["panel"] for x in after.values()) == 1
+        and position(after) in DIRECTIONS
+    ):
         known = read("positions", {})
         known[after[pair(after)[1]]["identity"]] = position(after)
         save("positions", known)

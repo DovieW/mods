@@ -29,7 +29,15 @@ function snapshot(w) {
     return w ? {id:id(w), desktops:w.desktops.map(d => d.id), pinned:w.onAllDesktops} : null;
 }
 function perform() {
-    if (req.op === "inspect") return {active:snapshot(active), front:snapshot(front)};
+    if (req.op === "inspect") {
+        const fronts = {};
+        for (const w of windows)
+            if (visible(w) && w.pid !== req.pid && w.output)
+                fronts[w.output.name] = snapshot(w);
+        return {active:snapshot(active), front:snapshot(front), fronts:fronts,
+            app:window ? String(window.resourceClass) : "",
+            selected:snapshot(window)};
+    }
     if (!window) return req.op === "restore" ? {} : {error:"Window closed."};
     if (req.op === "move") {
         const output = workspace.screens.find(o => o.name ===
@@ -43,8 +51,10 @@ function perform() {
         return {};
     }
     if (req.op === "pin") {
-        if (front !== window) return {error:"External window changed. Refresh first."};
+        if (req.external && front !== window) return {error:"External window changed. Refresh first."};
+        if (window.onAllDesktops) return {error:"Window already pinned. Refresh first."};
         window.desktops = [];
+        if (!window.onAllDesktops) return {error:"KWin could not pin this window."};
     } else if (window.onAllDesktops) {
         const desks = workspace.desktops.filter(d => req.desktops.includes(d.id));
         window.desktops = desks.length ? desks : [workspace.currentDesktop];
@@ -119,13 +129,12 @@ def dispatch(values):
     return result
 
 
-def pin(front, external):
+def pin(front, external=""):
     old = read("pins", {})
     if front["pinned"]:
         request("restore", id=front["id"], desktops=old.pop(front["id"], []))
     else:
         old[front["id"]] = front["desktops"]
-        save("pins", old)
         request("pin", id=front["id"], external=external)
     save("pins", old)
 

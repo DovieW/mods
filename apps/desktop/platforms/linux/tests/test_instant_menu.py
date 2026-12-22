@@ -62,6 +62,38 @@ class InstantMenu(unittest.TestCase):
             self.assertEqual(layout["eDP-1"]["mode"], "2880x1800@120")
             self.assertEqual(sum(x["primary"] for x in layout.values()), 1)
 
+    def test_presets_keep_rate_and_adjust_neighbour(self):
+        outputs = fixture()
+        panel = outputs["eDP-1"]
+        small = dict(width=1920, height=1200)
+        panel["modes"] = {
+            "1920x1200@60": small,
+            "1920x1200@120": small,
+            panel["mode"]: panel["size"],
+        }
+        self.assertEqual(display.resolutions(panel), [panel["mode"], "1920x1200@120"])
+        preset = display.Preset("eDP-1", "laptop", "1920x1200@120", 1.5)
+        result = display.preset_layout(outputs, preset)
+        self.assertEqual(result["HDMI-1"]["pos"], [1280, 0])
+        self.assertEqual(outputs, fixture() | {"eDP-1": panel})
+        with (
+            patch.object(display, "screens", side_effect=[outputs, result]),
+            patch.object(display, "run") as run,
+        ):
+            display.apply(result)
+            self.assertIn("output.eDP-1.mode.1920x1200@120", run.call_args.args)
+            self.assertIn("output.eDP-1.scale.1.5", run.call_args.args)
+            self.assertNotIn("output.HDMI-1.mode", " ".join(run.call_args.args))
+
+    def test_presets_reject_stale_choices(self):
+        outputs = fixture()
+        outputs["HDMI-1"]["modes"] = {}
+        for identity in ["monitor", "other"]:
+            with self.assertRaises(ValueError):
+                display.preset_layout(
+                    outputs, display.Preset("HDMI-1", identity, "800x600@60", 1)
+                )
+
     def test_native_mirror(self):
         mirrored = display.layout(fixture(), "Mirror")
         with (
@@ -129,14 +161,30 @@ class DisplayControls(unittest.TestCase):
         menu = Menu.__new__(Menu)
         menu.active = "test"
         menu.generation = 1
-        menu.submit = lambda task, done, error: done({"front": {"pinned": False}})
+        menu.submit = lambda task, done, error: done(
+            {
+                "fronts": {"HDMI-1": {"pinned": False}},
+                "selected": {"pinned": True},
+                "app": "org.remmina.Remmina",
+            }
+        )
         widget = QWidget()
         menu.displays(QVBoxLayout(widget), fixture())
         widget.show()
         app.processEvents()
         labels = [b.text() for b in widget.findChildren(QPushButton)]
         widget.close()
-        self.assertTrue({"Above", "Pin window", "Move window", "Mirror"} <= set(labels))
+        self.assertTrue(
+            {
+                "Above",
+                "Pin HDMI-1 window",
+                "Unpin Remmina",
+                "Resolution and scale",
+                "Move window",
+                "Mirror",
+            }
+            <= set(labels)
+        )
 
 
 class MenuNavigation(unittest.TestCase):

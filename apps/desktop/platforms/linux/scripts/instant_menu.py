@@ -9,6 +9,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import QSize, Qt, QTimer, QThread, pyqtSignal, QProcess
 from PyQt6.QtWidgets import (
     QApplication,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -344,7 +345,7 @@ class Menu:
 
     def lights(self, box, lights):
         for identity, percent in lights:
-            name = "Laptop" if identity[1] else identity[2]
+            name = ("Laptop" if identity[1] else identity[2]) + " brightness"
             slider(
                 row(box),
                 name,
@@ -354,29 +355,134 @@ class Menu:
                 ),
             )
 
+    def presets(self, name, item):
+        dialog = QDialog(self.owner)
+        dialog.setWindowTitle("Display presets · " + name)
+        dialog.resize(540, 460)
+        outer = QVBoxLayout(dialog)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        content = QWidget()
+        box = QVBoxLayout(content)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        current = item["mode"]
+        scale = item["scale"]
+
+        def choose(mode=current, factor=scale):
+            dialog.accept()
+            self.change(display.Preset(name, item["identity"], mode, factor))
+
+        def group(title, options, columns):
+            label = QLabel(title)
+            label.setProperty("heading", True)
+            box.addWidget(label)
+            grid = QGridLayout()
+            box.addLayout(grid)
+            for i, (text, callback, selected) in enumerate(options):
+                control = button(text, callback, selected)
+                control.setEnabled(not selected)
+                grid.addWidget(control, i // columns, i % columns)
+
+        preferred = (item.get("preferred") or "").split("@")[0]
+        group(
+            "Resolution",
+            [
+                (
+                    size + ("  (preferred)" if size == preferred else ""),
+                    partial(choose, mode),
+                    mode == current,
+                )
+                for mode in display.resolutions(item)
+                for size in [mode.split("@")[0]]
+            ],
+            3,
+        )
+        group(
+            "Refresh rate",
+            [
+                (mode.split("@")[1] + " Hz", partial(choose, mode), mode == current)
+                for mode in item["modes"]
+                if mode.split("@")[0] == current.split("@")[0]
+            ],
+            4,
+        )
+        group(
+            "Scale",
+            [
+                (f"{value:.0%}", partial(choose, current, value), value == scale)
+                for value in sorted({1, 1.25, 1.5, 1.75, 2, scale})
+            ],
+            5,
+        )
+        box.addStretch()
+        outer.addWidget(button("Back", dialog.reject))
+        dialog.exec()
+
     def displays(self, box, outputs):
         labels = row(box)
+        labels.addWidget(QLabel("Screens"), 1)
+        labels.addWidget(button("Identify", self.identify))
+        labels.addWidget(button("Restore", partial(self.change, "Restore")))
+        labels.addWidget(
+            button(
+                "KDE Display Settings",
+                lambda: QProcess.startDetached("systemsettings", ["kcm_kscreen"]),
+            )
+        )
+        targets = {}
         for name, item in outputs.items():
             title = "Laptop" if item["panel"] else name
-            labels.addWidget(
-                QLabel(title + "  ·  " + (item["mode"] if item["enabled"] else "Off"))
+            line = row(box)
+            state = (
+                item["mode"].replace("@", " @ ") + f" Hz  ·  {item['scale']:.0%}"
+                if item["enabled"]
+                else "Off"
             )
-        if len(outputs) < 2:
-            return
-        labels.addWidget(button("Identify", self.identify))
-        if len(outputs) != 2 or sum(o["panel"] for o in outputs.values()) != 1:
-            labels.addWidget(
-                button(
-                    "Configure",
-                    lambda: QProcess.startDetached("systemsettings", ["kcm_kscreen"]),
+            line.addWidget(QLabel(title + "  ·  " + state), 1)
+            preset = button("Resolution and scale", partial(self.presets, name, item))
+            preset.setEnabled(item["enabled"])
+            line.addWidget(preset)
+            if item["enabled"]:
+                targets[name] = title
+
+        box.addWidget(QLabel("Keep a window on all virtual desktops"))
+        pins = row(box)
+        generation = self.generation
+
+        def ready(data):
+            if generation != self.generation:
+                return
+            selected = data.get("selected")
+
+            def add(label, target, connector):
+                pinned = bool(target and target["pinned"])
+                control = button(
+                    ("Unpin " if pinned else "Pin ") + label,
+                    lambda: self.execute(lambda: windows.pin(target, connector)),
+                    pinned,
                 )
-            )
+                control.setEnabled(bool(target))
+                if not target:
+                    control.setToolTip("Focus a window and reopen Instant Menu.")
+                pins.addWidget(control)
+
+            app = data.get("app", "").split(".")[-1][:24]
+            add(app or "previous window", selected, "")
+            for name, title in targets.items():
+                front = data["fronts"].get(name)
+                if not selected or front != selected:
+                    add(title + " window", front, name)
+
+        self.submit(lambda: windows.request(id=self.active), ready, self.message)
+
+        if len(outputs) != 2 or sum(o["panel"] for o in outputs.values()) != 1:
             return
         panel, external = display.pair(outputs)
         pos = display.position(outputs)
         extended = pos in display.DIRECTIONS
         modes = row(box)
-        for name in ("Laptop only", "Mirror", "Extend", "External only", "Restore"):
+        for name in ("Laptop only", "Mirror", "Extend", "External only"):
             modes.addWidget(
                 button(
                     name,
@@ -414,22 +520,6 @@ class Menu:
                     ),
                 )
             )
-        generation = self.generation
-
-        def ready(data):
-            if generation != self.generation:
-                return
-            front = data["front"]
-            if front:
-                controls.addWidget(
-                    button(
-                        "Unpin window" if front["pinned"] else "Pin window",
-                        lambda: self.execute(lambda: windows.pin(front, external)),
-                        front["pinned"],
-                    )
-                )
-
-        self.submit(lambda: windows.request(external=external), ready, self.message)
 
     def identify(self):
         self.labels.clear()
