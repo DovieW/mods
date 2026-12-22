@@ -48,4 +48,4 @@ val sharedModels = mapOf(
     "elevenlabs-live" to ModelOption("elevenlabs", "scribe_v3_live", setOf("transcription")),
 )
 
-val desktopIds = setOf("screenshot-tools", "clipboard", "safe-keystroke-paste", "keyboard-shortcuts", "battery-charging", "connectivity", "traffic", "remote-desktop", "audio", "ai-providers", "ai-customization", "remote-send", "browser-integration", "android-integration", "routines")
+val desktopIds = setOf("screenshot-tools", "clipboard", "safe-keystroke-paste", "keyboard-shortcuts", "battery-charging", "connectivity", "traffic", "remote-desktop", "audio", "ai-providers", "ai-customization", "remote-send", "browser-integration", "android-integration", "routines", "link-routing")
