@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import sys
 import tempfile
 import time
 import unittest
@@ -8,6 +9,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
 loader = importlib.machinery.SourceFileLoader(
     "capture_full_screen", str(ROOT / "scripts/capture-full-screen")
 )

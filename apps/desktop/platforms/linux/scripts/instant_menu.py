@@ -28,6 +28,7 @@ import instant_actions as actions
 import instant_display as display
 import instant_windows as windows
 from instant_display import run
+import screenshot_target
 
 SECTIONS = {
     "Connections": ("network-wireless", ()),
@@ -389,11 +390,36 @@ class Menu:
         outer.addWidget(button("Back", dialog.reject))
         dialog.exec()
 
+    def screenshot_settings(self):
+        dialog = QDialog(self.owner)
+        dialog.setWindowTitle("Screenshot shortcuts")
+        box = QVBoxLayout(dialog)
+        box.addWidget(QLabel("Print key capture target"))
+        current = screenshot_target.target()[0]
+
+        def choose(value):
+            screenshot_target.select(value)
+            dialog.accept()
+
+        for value, label, _ in screenshot_target.TARGETS:
+            control = button(label, partial(choose, value), value == current)
+            control.setMinimumHeight(44)
+            box.addWidget(control)
+        box.addWidget(
+            button(
+                "Change keys in KDE",
+                lambda: QProcess.startDetached("systemsettings", ["kcm_keys"]),
+            )
+        )
+        box.addWidget(button("Back", dialog.reject))
+        dialog.exec()
+
     def displays(self, box, outputs):
         labels = row(box)
         labels.addWidget(QLabel("Screens"), 1)
         labels.addWidget(button("Identify", self.identify))
         labels.addWidget(button("Restore", partial(self.change, "Restore")))
+        box.addWidget(button("Screenshot shortcuts", self.screenshot_settings))
         labels.addWidget(
             button(
                 "KDE Display Settings",
