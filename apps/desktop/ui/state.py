@@ -81,6 +81,9 @@ class State:
             raise ValueError("Unknown mod")
         if self.enabled(name) == enable:
             return False
+        if name == "link-routing" and not enable:
+            from link_routing import restore
+            restore(self)
         if name == "clipboard" and not enable and SYSTEM == "linux":
             from clipboard_backend import ROUTE, route
             if ROUTE.exists():

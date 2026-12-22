@@ -17,6 +17,7 @@ ROUTES = ["Home", "All Mods", "Favorites", "Recent Actions", "AI", "Devices", "S
 ICONS = ["user-home", "view-grid", "rating", "document-open-recent", "tools-wizard",
          "computer", "preferences-system", "utilities-system-monitor", "system-software-update"]
 MOD_ICONS = {
+    "link-routing": "internet-web-browser",
     "screenshot-tools": "camera-photo", "clipboard": "edit-paste", "safe-keystroke-paste": "input-keyboard",
     "keyboard-shortcuts": "preferences-desktop-keyboard", "battery-charging": "battery",
     "connectivity": "network-wireless", "traffic": "utilities-system-monitor",
@@ -238,6 +239,13 @@ class CatalogWindow(QMainWindow):
             page.addWidget(label(warning))
         if data["limitations"]:
             page.addWidget(label(data["limitations"]))
+        if name == "link-routing":
+            if enabled and data["available"]:
+                from link_window import render
+                render(self, page)
+            else:
+                page.addStretch()
+            return
         if name == "routines":
             from routine_window import render
             render(self, page)
@@ -342,6 +350,9 @@ class CatalogWindow(QMainWindow):
     def run(self, action):
         try:
             self.desktop.check(action)
+            if action in ("links use", "links status", "links restore"):
+                self.open_settings("link-routing")
+                return
             if action.startswith("screenshot ") or action in ("ai settings", "clipboard history"):
                 self.desktop.present(action, [])
                 return

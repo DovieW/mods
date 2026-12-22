@@ -1214,6 +1214,81 @@
       "tests": [
         "tests/test_routines.py"
       ]
+    },
+    {
+      "id": "link-routing",
+      "name": "Link Routing",
+      "category": "Browser",
+      "description": "Open web links from other apps in one Chrome profile on this computer.",
+      "keywords": [
+        "default",
+        "browser",
+        "chrome",
+        "external",
+        "links",
+        "profile",
+        "http",
+        "https"
+      ],
+      "actions": [
+        {
+          "id": "links status",
+          "name": "Link Routing status",
+          "inputs": [],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "links use",
+          "name": "Choose Chrome profile",
+          "inputs": [
+            "profile"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "links test",
+          "name": "Test link",
+          "inputs": [],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "links restore",
+          "name": "Restore link defaults",
+          "inputs": [],
+          "outputs": [
+            "status"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [],
+      "settings": [
+        "Chrome profile"
+      ],
+      "access": [
+        "Local Chrome profile names",
+        "Default HTTP and HTTPS associations"
+      ],
+      "background": "None",
+      "disabled": "Restore system link handling",
+      "limitations": "Apps that launch a browser directly can bypass the system default.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_link_routing.py"
+      ]
     }
   ]
 }

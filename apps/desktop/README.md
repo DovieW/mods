@@ -44,3 +44,24 @@ The optional Obsidian Mods command uses Node.js 24 or later and a separate
 bundle at `~/.local/lib/obsidian-mods/cli.cjs`. Use `mods obsidian --help`
 for supported commands and `mods obsidian doctor --vault PATH --json` to
 check a vault. This command runs on demand and starts no background services.
+
+## Link Routing
+
+Open **All Mods → Link Routing** or run `mods settings link-routing`. Choose
+a local Chrome profile and click **Use this profile**. **Test link** opens
+example.com through the OS, so check the Chrome profile picture. Routing
+starts off. No extension or background URL watcher is needed.
+
+- On Kubuntu with Plasma 6, Desktop Mods installs a user launcher and
+  remembers the previous HTTP, HTTPS and Plasma browser choices. **Restore
+  defaults** restores entries still managed by Desktop Mods.
+- On Windows, select **Desktop Mods Link Routing** for both HTTP and HTTPS
+  in Default apps. To restore, select your previous browser for those
+  protocols and click **Restore defaults** to remove the registration.
+- Apps that explicitly open a browser and links within Chrome keep their
+  own behavior. Restore defaults before removing Chrome or the chosen
+  profile. Profile names and directory identifiers stay local.
+
+Use `mods links status --json` to see the local profile directory IDs.
+For example, `mods links use "Profile 1"`, `mods links test` and
+`mods links restore` perform the corresponding actions.

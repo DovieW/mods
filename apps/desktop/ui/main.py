@@ -177,6 +177,9 @@ def dispatch(name, args, state, dry=False, as_json=False):
     if name == "update":
         from updater import command as update_command
         return update_command(args)
+    if name.startswith("links "):
+        from link_routing import command as links_command
+        return links_command(state, name, args)
     if name == "browser status":
         return browser_status()
     if name == "android status":
