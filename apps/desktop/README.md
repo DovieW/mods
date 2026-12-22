@@ -26,9 +26,9 @@ outputs. Hardware key mappings remain in system provisioning.
 For one laptop panel and one external screen, choose a mode and confirm within
 15 seconds. Extend recalls the last confirmed direction per monitor. Restore
 uses the preceding layout. More complex setups open KDE Display Configuration.
-Focus a window before opening Instant Menu. In Displays, pin that window to
-all virtual desktops or move it between extended screens. You can also pin
-the front window on another screen. Unpin restores its previous desktops.
+Move window moves the previously focused window between extended screens.
+Keep secondary displays on all workspaces enables the KDE script that keeps
+windows visible across virtual desktops on secondary screens.
 Choose Resolution on any active screen to see its supported sizes. Scaling
 stays unchanged. The closest available refresh rate is selected automatically.
 Changes revert after 15 seconds unless confirmed.

@@ -177,8 +177,6 @@ class DisplayControls(unittest.TestCase):
         self.assertTrue(
             {
                 "Above",
-                "Pin HDMI-1 window",
-                "Unpin Remmina",
                 "Resolution",
                 "Move window",
                 "Mirror",

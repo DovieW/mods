@@ -400,7 +400,6 @@ class Menu:
                 lambda: QProcess.startDetached("systemsettings", ["kcm_kscreen"]),
             )
         )
-        targets = {}
         for name, item in outputs.items():
             title = "Laptop" if item["panel"] else name
             line = row(box)
@@ -413,38 +412,31 @@ class Menu:
             preset = button("Resolution", partial(self.presets, name, item))
             preset.setEnabled(item["enabled"])
             line.addWidget(preset)
-            if item["enabled"]:
-                targets[name] = title
 
-        box.addWidget(QLabel("Keep a window on all virtual desktops"))
-        pins = row(box)
-        generation = self.generation
+        plugin = Path("/usr/share/kwin/scripts/virtualdesktopsonlyonprimary")
+        if plugin.is_dir():
+            args = (
+                "--file",
+                "kwinrc",
+                "--group",
+                "Plugins",
+                "--key",
+                "virtualdesktopsonlyonprimaryEnabled",
+            )
+            enabled = run("kreadconfig6", *args, "--default", "false") == "true"
 
-        def ready(data):
-            if generation != self.generation:
-                return
-            selected = data.get("selected")
+            def toggle_workspaces():
+                value = "false" if enabled else "true"
+                run("kwriteconfig6", *args, value)
+                run("qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
 
-            def add(label, target, connector):
-                pinned = bool(target and target["pinned"])
-                control = button(
-                    ("Unpin " if pinned else "Pin ") + label,
-                    lambda: self.execute(lambda: windows.pin(target, connector)),
-                    pinned,
+            box.addWidget(
+                button(
+                    "Keep secondary displays on all workspaces",
+                    lambda: self.execute(toggle_workspaces),
+                    enabled,
                 )
-                control.setEnabled(bool(target))
-                if not target:
-                    control.setToolTip("Focus a window and reopen Instant Menu.")
-                pins.addWidget(control)
-
-            app = data.get("app", "").split(".")[-1][:24]
-            add(app or "previous window", selected, "")
-            for name, title in targets.items():
-                front = data["fronts"].get(name)
-                if not selected or front != selected:
-                    add(title + " window", front, name)
-
-        self.submit(lambda: windows.request(id=self.active), ready, self.message)
+            )
 
         if len(outputs) != 2 or sum(o["panel"] for o in outputs.values()) != 1:
             return
