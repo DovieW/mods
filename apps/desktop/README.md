@@ -29,9 +29,9 @@ uses the preceding layout. More complex setups open KDE Display Configuration.
 Focus a window before opening Instant Menu. In Displays, pin that window to
 all virtual desktops or move it between extended screens. You can also pin
 the front window on another screen. Unpin restores its previous desktops.
-Choose Resolution and scale on any active screen for its supported sizes,
-refresh rates and scaling presets. Changes revert after 15 seconds unless
-confirmed.
+Choose Resolution on any active screen to see its supported sizes. Scaling
+stays unchanged. The closest available refresh rate is selected automatically.
+Changes revert after 15 seconds unless confirmed.
 
 Start presentation extends above, then after confirmation uses the front
 external window, a three-hour notification inhibitor, a power inhibitor and

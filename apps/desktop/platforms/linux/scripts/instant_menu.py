@@ -357,8 +357,8 @@ class Menu:
 
     def presets(self, name, item):
         dialog = QDialog(self.owner)
-        dialog.setWindowTitle("Display presets · " + name)
-        dialog.resize(540, 460)
+        dialog.setWindowTitle("Resolution · " + name)
+        dialog.resize(570, 360)
         outer = QVBoxLayout(dialog)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -366,55 +366,25 @@ class Menu:
         box = QVBoxLayout(content)
         scroll.setWidget(content)
         outer.addWidget(scroll)
-        current = item["mode"]
-        scale = item["scale"]
 
-        def choose(mode=current, factor=scale):
+        def choose(mode):
             dialog.accept()
-            self.change(display.Preset(name, item["identity"], mode, factor))
+            self.change(display.Preset(name, item["identity"], mode))
 
-        def group(title, options, columns):
-            label = QLabel(title)
-            label.setProperty("heading", True)
-            box.addWidget(label)
-            grid = QGridLayout()
-            box.addLayout(grid)
-            for i, (text, callback, selected) in enumerate(options):
-                control = button(text, callback, selected)
-                control.setEnabled(not selected)
-                grid.addWidget(control, i // columns, i % columns)
-
+        label = QLabel(f"Resolution  ·  Scaling stays at {item['scale']:.0%}")
+        label.setProperty("heading", True)
+        box.addWidget(label)
+        grid = QGridLayout()
+        box.addLayout(grid)
         preferred = (item.get("preferred") or "").split("@")[0]
-        group(
-            "Resolution",
-            [
-                (
-                    size + ("  (preferred)" if size == preferred else ""),
-                    partial(choose, mode),
-                    mode == current,
-                )
-                for mode in display.resolutions(item)
-                for size in [mode.split("@")[0]]
-            ],
-            3,
-        )
-        group(
-            "Refresh rate",
-            [
-                (mode.split("@")[1] + " Hz", partial(choose, mode), mode == current)
-                for mode in item["modes"]
-                if mode.split("@")[0] == current.split("@")[0]
-            ],
-            4,
-        )
-        group(
-            "Scale",
-            [
-                (f"{value:.0%}", partial(choose, current, value), value == scale)
-                for value in sorted({1, 1.25, 1.5, 1.75, 2, scale})
-            ],
-            5,
-        )
+        for index, mode in enumerate(display.resolutions(item)):
+            size = mode.split("@")[0]
+            text = size + ("  (preferred)" if size == preferred else "")
+            selected = mode == item["mode"]
+            control = button(text, partial(choose, mode), selected)
+            control.setMinimumHeight(44)
+            control.setEnabled(not selected)
+            grid.addWidget(control, index // 3, index % 3)
         box.addStretch()
         outer.addWidget(button("Back", dialog.reject))
         dialog.exec()
@@ -435,12 +405,12 @@ class Menu:
             title = "Laptop" if item["panel"] else name
             line = row(box)
             state = (
-                item["mode"].replace("@", " @ ") + f" Hz  ·  {item['scale']:.0%}"
+                item["mode"].split("@")[0] + f"  ·  {item['scale']:.0%} scale"
                 if item["enabled"]
                 else "Off"
             )
             line.addWidget(QLabel(title + "  ·  " + state), 1)
-            preset = button("Resolution and scale", partial(self.presets, name, item))
+            preset = button("Resolution", partial(self.presets, name, item))
             preset.setEnabled(item["enabled"])
             line.addWidget(preset)
             if item["enabled"]:

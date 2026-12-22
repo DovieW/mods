@@ -151,7 +151,6 @@ class Preset:
     connector: str
     identity: str
     mode: str
-    scale: float
 
 
 def resolutions(item):
@@ -187,12 +186,12 @@ def preset_layout(outputs, preset):
     item = result.get(preset.connector)
     if not item or item["identity"] != preset.identity or not item["enabled"]:
         raise ValueError("Display changed. Refresh and choose the screen again.")
-    if preset.mode not in item["modes"] or not 0.5 <= preset.scale <= 4:
+    if preset.mode not in item["modes"]:
         raise ValueError("This display no longer supports that preset.")
     if len(outputs) > 2 and any(x["mirror"] for x in outputs.values()):
         raise ValueError("Use KDE Display Settings for this mirrored setup.")
     before = extent(item)
-    item.update(mode=preset.mode, size=item["modes"][preset.mode], scale=preset.scale)
+    item.update(mode=preset.mode, size=item["modes"][preset.mode])
     # Preserve the offsets along the shared edge, including rotated displays.
     for axis, (old, new) in enumerate(zip(before, extent(item))):
         for other in result.values():

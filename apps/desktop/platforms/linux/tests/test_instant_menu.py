@@ -72,9 +72,9 @@ class InstantMenu(unittest.TestCase):
             panel["mode"]: panel["size"],
         }
         self.assertEqual(display.resolutions(panel), [panel["mode"], "1920x1200@120"])
-        preset = display.Preset("eDP-1", "laptop", "1920x1200@120", 1.5)
+        preset = display.Preset("eDP-1", "laptop", "1920x1200@120")
         result = display.preset_layout(outputs, preset)
-        self.assertEqual(result["HDMI-1"]["pos"], [1280, 0])
+        self.assertEqual(result["HDMI-1"]["pos"], [1097, 0])
         self.assertEqual(outputs, fixture() | {"eDP-1": panel})
         with (
             patch.object(display, "screens", side_effect=[outputs, result]),
@@ -82,7 +82,7 @@ class InstantMenu(unittest.TestCase):
         ):
             display.apply(result)
             self.assertIn("output.eDP-1.mode.1920x1200@120", run.call_args.args)
-            self.assertIn("output.eDP-1.scale.1.5", run.call_args.args)
+            self.assertFalse(any(".scale." in arg for arg in run.call_args.args))
             self.assertNotIn("output.HDMI-1.mode", " ".join(run.call_args.args))
 
     def test_presets_reject_stale_choices(self):
@@ -91,7 +91,7 @@ class InstantMenu(unittest.TestCase):
         for identity in ["monitor", "other"]:
             with self.assertRaises(ValueError):
                 display.preset_layout(
-                    outputs, display.Preset("HDMI-1", identity, "800x600@60", 1)
+                    outputs, display.Preset("HDMI-1", identity, "800x600@60")
                 )
 
     def test_native_mirror(self):
@@ -179,7 +179,7 @@ class DisplayControls(unittest.TestCase):
                 "Above",
                 "Pin HDMI-1 window",
                 "Unpin Remmina",
-                "Resolution and scale",
+                "Resolution",
                 "Move window",
                 "Mirror",
             }
