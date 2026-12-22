@@ -588,10 +588,17 @@ if __name__ == "__main__":
         if not window.menu.busy and not QApplication.activeModalWidget():
             window.close()
     server.newConnection.connect(toggle)
+    # Paint while KWin is finding the window that was focused before launch.
+    window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    window.show()
+
     def ready(result):
         if result.get("active"):
             window.menu.active = result["active"]["id"]
-        window.show()
+        if not window.isVisible():
+            return
+        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        window.activateWindow()
         if window.menu.active:
             window.menu.refresh()
     window.menu.submit(request, ready, lambda _: ready({}))
