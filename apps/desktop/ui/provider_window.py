@@ -1,4 +1,4 @@
-"""Manage service accounts and device-local grants. Configure the shared transcription default."""
+"""Manage service accounts. Configure the shared transcription default."""
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Qt, QUrl
 from PySide6.QtGui import QDesktopServices
@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
 from catalog_window import button, label, title
 import accounts
 import providers as api
-import tool_identity
 import vault
 
 
@@ -198,7 +197,6 @@ class Providers(QDialog):
         super().__init__()
         self.state = state
         self.discovered = {}
-        self.pins = {}
         self.setWindowTitle("AI Providers · Desktop Mods")
         self.resize(700, 610)
         layout = QVBoxLayout(self)
@@ -251,57 +249,11 @@ class Providers(QDialog):
         self.status.setObjectName("muted")
         box.addWidget(self.status)
         self.status.setMaximumHeight(42)
-        row(
-            box,
-            title("Application access", 1.1),
-            None,
-            button("Scan again", self.scan),
-            button("Grant all", lambda: self.bulk(True)),
-            button("Revoke all", lambda: self.bulk(False)),
-        )
-        box.addWidget(
-            label(
-                "Allowed apps can make billable requests. Kol access includes updates "
-                "at the same installation. ImageGen needs approval after each update."
-            )
-        )
-        self.perms = {}
-        self.browser = QCheckBox("Browser Mods")
-        self.browser.clicked.connect(self.toggle_browser)
-        self.kol_tasks = {}
-        for key, text in api.FEATURES.items():
-            if key == "browser-text":
-                box.addWidget(self.browser)
-            check = QCheckBox(text)
-            check.clicked.connect(lambda on, k=key: self.grant(k, on))
-            if key.startswith("browser-"):
-                check.setStyleSheet("margin-left:24px")
-            box.addWidget(check)
-            if key == "kol":
-                for task, name in (
-                    ("text", "Writing and cleanup"),
-                    ("transcribe", "Dictation and file transcription"),
-                ):
-                    entry = QCheckBox(name)
-                    entry.setStyleSheet("margin-left:24px")
-                    entry.clicked.connect(lambda on, k=task: self.toggle_task(k, on))
-                    self.kol_tasks[task] = entry
-                    box.addWidget(entry)
-            self.perms[key] = check
+        box.addWidget(label("Connected apps can use configured providers. Requests may incur charges."))
         box.addStretch()
         row(layout, None, button("Done", self.accept))
         self.keys.currentIndexChanged.connect(self.refresh)
         self.reload()
-        self.scan()
-
-    def scan(self):
-        self.pins = {}
-        self.refresh()
-        QThreadPool.globalInstance().start(Job(tool_identity.discover, self.scanned))
-
-    def scanned(self, value):
-        self.pins = value if isinstance(value, dict) else {}
-        self.refresh()
 
     def reload(self, selected=None):
         self.items = accounts.load(self.state)
@@ -326,12 +278,10 @@ class Providers(QDialog):
         if any(r["alias"] == alias for r in choices(self.state, False)):
             self.state.set("ai.default.transcription", alias)
             self.refresh()
-            self.status.setText("Saved. Each app still needs its own access grant.")
+            self.status.setText("Transcription default saved.")
             self.status.show()
 
     def refresh(self):
-        from main import browser_status
-
         key = self.keys.currentData()
         cfg = self.items.get(key)
         self.status.clear()
@@ -360,9 +310,6 @@ class Providers(QDialog):
             self.models,
             self.enter_key,
             self.get_key,
-            self.browser,
-            *self.kol_tasks.values(),
-            *self.perms.values(),
         ):
             w.setEnabled(bool(cfg))
         if not cfg:
@@ -384,126 +331,6 @@ class Providers(QDialog):
         self.summary.setText(
             accounts.TYPES[cfg["kind"]] + "   ·   " + info + "\n" + cfg["base"]
         )
-        browser = browser_status()["registered"]
-        tasks = {
-            t
-            for r in api.catalog(self.state).values()
-            if r["provider"] == key
-            for t in r["tasks"]
-        }
-        try:
-            api.engine()
-            engine = True
-        except ValueError:
-            engine = False
-        for feature, w in self.perms.items():
-            supported = {
-                "browser-text": "general" in tasks,
-                "browser-forms": key == "openai",
-                "browser-audio": "transcription" in tasks and cfg["kind"] != "custom",
-                "screenshot-tools": "vision" in tasks,
-                "kol": cfg["kind"]
-                in ("openai", "groq", "assemblyai", "deepgram", "elevenlabs")
-                or bool({"general", "transcription"} & tasks)
-                and cfg["kind"] == "custom",
-                "imagegen": cfg["kind"] == "openai" or "image" in tasks,
-            }[feature]
-            available = (
-                bool(self.pins.get(feature))
-                if feature in tool_identity.APPS
-                else engine
-                if feature == "screenshot-tools"
-                else browser
-            )
-            granted = api.allowed(self.state, key, feature)
-            saved = self.state.get(f"grant.{feature}.{key}") if granted else None
-            legacy = feature == "kol" and isinstance(saved, list) and any(
-                isinstance(entry, dict) and "sha256" in entry for entry in saved
-            )
-            detected = self.pins.get(feature)
-            if legacy:
-                detected = self.pins.get("kol-builds", detected)
-            stale = granted and feature in tool_identity.APPS and detected != saved
-            suffix = (
-                "Unsupported"
-                if not supported
-                else "Not detected · Install and scan again"
-                if not available
-                else "Renew access"
-                if stale
-                else "Build only · Uncheck and recheck to include updates"
-                if legacy
-                else ""
-            )
-            caption = {
-                "browser-text": "Page Scripts explanations",
-                "browser-forms": "Form Fill field matching",
-                "browser-audio": "Meeting and voice tools",
-                "kol": "Kol",
-            }.get(feature, api.FEATURES[feature])
-            w.setText(caption + ("   ·   " + suffix if suffix else ""))
-            w.setChecked(granted and not stale)
-            w.setEnabled(
-                (available and supported and self.state.enabled("ai-providers"))
-                or w.isChecked()
-            )
-
-        from tool_provider import choices
-
-        capabilities = choices("kol", cfg)
-        settings = self.state.get(f"grant.tasks.kol.{key}", {})
-        for task, entry in self.kol_tasks.items():
-            entry.setVisible(self.perms["kol"].isChecked() and task in capabilities)
-            entry.setChecked(settings.get(task, True))
-        children = [
-            self.perms[name]
-            for name in ("browser-text", "browser-audio", "browser-forms")
-            if self.perms[name].isEnabled()
-        ]
-        self.browser.setEnabled(bool(children))
-        self.browser.setChecked(any(w.isChecked() for w in children))
-        if (
-            children
-            and self.browser.isChecked()
-            and not all(w.isChecked() for w in children)
-        ):
-            self.browser.setText("Browser Mods · Partial access")
-        else:
-            self.browser.setText("Browser Mods")
-
-    def toggle_browser(self, on):
-        for name in ("browser-text", "browser-audio", "browser-forms"):
-            if self.perms[name].isEnabled():
-                self.grant(name, on, False)
-        self.refresh()
-
-    def toggle_task(self, task, on):
-        key = f"grant.tasks.kol.{self.keys.currentData()}"
-        self.state.set(key, {**self.state.get(key, {}), task: on})
-        if not any(w.isChecked() and not w.isHidden() for w in self.kol_tasks.values()):
-            self.grant("kol", False)
-
-    def grant(self, feature, on, refresh=True):
-        key = self.keys.currentData()
-        if key:
-            if on and feature in tool_identity.APPS and not self.pins.get(feature):
-                return
-            self.state.set(
-                f"grant.{feature}.{key}", self.pins.get(feature, True) if on else False
-            )
-            if feature == "kol" and on:
-                self.state.set(f"grant.tasks.kol.{key}", {})
-        if refresh:
-            self.refresh()
-
-    def bulk(self, on):
-        for feature, w in self.perms.items():
-            if not on or (
-                w.isEnabled()
-                and (not w.isChecked() or feature == "kol" and self.pins.get(feature))
-            ):
-                self.grant(feature, on, False)
-        self.refresh()
 
     def link(self):
         QDesktopServices.openUrl(

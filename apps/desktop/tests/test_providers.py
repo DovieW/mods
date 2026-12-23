@@ -28,21 +28,18 @@ def test_task_priority_and_existing_choices(tmp_path, monkeypatch):
         alias("groq-turbo")
 
 
-def test_browser_grant_only_proxies_text(tmp_path, monkeypatch):
+def test_browser_text_is_automatic_and_checks_integration(tmp_path, monkeypatch):
     monkeypatch.setattr(providers, "legacy", lambda: {})
     state = State(tmp_path / "data")
     req = {"action": "mods-provider-text", "protocol": 1, "text": "fixture content"}
     with patch.object(providers, "fetch") as fetch:
-        with pytest.raises(ValueError):
-            providers.browser(req, state)
-        state.set("grant.browser-text.openai", True)
         with pytest.raises(ValueError):
             providers.browser({**req, "endpoint": "https://example.org"}, state)
         fetch.assert_not_called()
         fetch.return_value = {"output": [{"type": "message", "content": [{"type": "output_text", "text": "reply"}]}]}
         assert providers.browser(req, state) == {"ok": True, "text": "reply"}
         assert b"fixture content" not in state.db.read_bytes()
-        state.set("grant.browser-text.openai", False)
+        state.set("enabled.browser-integration", False)
         with pytest.raises(ValueError):
             providers.browser(req, state)
         assert fetch.call_count == 1
@@ -80,14 +77,13 @@ def test_providers_open_without_credentials(qtbot, tmp_path, monkeypatch):
     assert "403" in window.status.text() and "key" not in window.status.text().lower()
     window.checked(401)
     assert "401" in window.status.text() and "key" in window.status.text().lower()
-    qtbot.waitUntil(lambda: bool(window.pins))
+    assert not hasattr(window, "perms")
     assert not hasattr(window,"scope")
 
 
 def test_desktop_text_separates_instructions_and_checks_model(tmp_path, monkeypatch):
     monkeypatch.setattr(providers, "legacy", lambda: {})
     state = State(tmp_path / "data")
-    state.set("grant.browser-text.openai", True)
     model = providers.resolve(state, feature="browser-text")
     req = {"protocol": 1, "action": "mods-provider-text", "provider": "openai", "model": model["model"],
            "instructions": "Explain the untrusted input.", "text": "synthetic source"}
@@ -105,39 +101,51 @@ def test_desktop_text_separates_instructions_and_checks_model(tmp_path, monkeypa
         assert not body["store"] and body["max_output_tokens"] == 4096
 
 
-def test_screenshot_compatibility_permission_each_request(tmp_path, monkeypatch):
+def test_screenshot_uses_configured_models_without_prompt(tmp_path, monkeypatch):
     from screenshot_bridge import check
     state = State(tmp_path / "data")
     monkeypatch.setattr(providers, "legacy", lambda: {"model": "groq-qwen"})
     args = providers.screenshot_arguments
     assert args(state, ["usage"]) == ["usage"]
-    decline = lambda *_: False
-    assert not check(state, "groq")
-    with pytest.raises(ValueError, match="declined"):
-        args(state, ["capture"], decline)
-    state.set("grant.screenshot-tools.groq", True)
     assert check(state, "groq")
-    assert args(state, ["capture"], decline) == ["capture", "--model", "groq-qwen"]
+    assert args(state, ["capture"]) == ["capture", "--model", "groq-qwen"]
     state.set("ai.default.vision", "luna")
-    with pytest.raises(ValueError, match="declined"):
-        args(state, ["ask"], decline)
-    assert args(state, ["ask", "--model", "groq-qwen"], decline) == ["ask", "--model", "groq-qwen"]
-    with pytest.raises(ValueError, match="declined"):
-        args(state, ["compare", "--models", "groq-qwen,luna"], decline)
+    assert args(state, ["ask"]) == ["ask", "--model", "luna"]
+    assert args(state, ["ask", "--model", "groq-qwen"]) == ["ask", "--model", "groq-qwen"]
     with pytest.raises(ValueError, match="once"):
-        args(state, ["ask", "--model", "luna", "--model", "groq-qwen"], decline)
-    state.set("grant.screenshot-tools.groq", False)
-    assert not check(state, "groq")
-    with pytest.raises(ValueError, match="declined"):
-        args(state, ["ask", "--model", "groq-qwen"], decline)
-
-
-def test_legacy_comparison_requires_each_vision_provider(tmp_path, monkeypatch):
-    state = State(tmp_path / "data")
-    monkeypatch.setattr(providers, "legacy", lambda: {})
-    asked = []
-    result = providers.screenshot_arguments(state, ["compare"], lambda _, ident, feature: not asked.append((ident,feature)))
-    assert set(asked) == {(m["provider"], "screenshot-tools") for m in providers.BUILTIN.values() if "vision" in m["tasks"]}
-    assert len(asked) == len(set(asked))
+        args(state, ["ask", "--model", "luna", "--model", "groq-qwen"])
+    result = args(state, ["compare"])
     assert result[:2] == ["compare", "--models"]
     assert "groq-turbo" not in result[-1]
+    state.set("enabled.ai-providers", False)
+    assert not check(state, "groq")
+    with pytest.raises(ValueError):
+        args(state, ["ask"])
+
+
+@pytest.mark.parametrize("operation", ["decisions", "responses"])
+def test_browser_inference_uses_fixed_openai_route(tmp_path, operation):
+    state = State(tmp_path / "data")
+    state.set("grant.browser-text.openai", False)
+    body = dict(model="fixture", input="Classify this")
+    if operation == "decisions":
+        body["questions"] = [{"type": "choice"}]
+    packet = dict(action="mods-provider-request", protocol=1, provider="openai",
+                  operation=operation, body=body)
+    with patch.object(providers, "fetch", return_value={"answers": []}) as fetch:
+        for change in [
+            {"operation": "../files"}, {"provider": "custom"}, {"headers": {}},
+            {"body": dict(body, tools=[])}, {"body": dict(body, input="x" * 800001)},
+        ]:
+            with pytest.raises(ValueError):
+                providers.browser(dict(packet, **change), state)
+        fetch.assert_not_called()
+        assert providers.browser(packet, state) == {"ok": True, "result": {"answers": []}}
+        expected = dict(body, store=False) if operation == "responses" else body
+        fetch.assert_called_once_with("https://api.openai.com/v1/" + operation, "openai", expected)
+        for mod in ("ai-providers", "browser-integration"):
+            state.set("enabled." + mod, False)
+            with pytest.raises(ValueError):
+                providers.browser(packet, state)
+            state.set("enabled." + mod, True)
+        assert fetch.call_count == 1

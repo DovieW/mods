@@ -1,4 +1,4 @@
-"""Device-local task defaults and explicit, feature-scoped provider access."""
+"""Device-local task defaults and shared provider access."""
 
 from __future__ import annotations
 import json
@@ -138,31 +138,8 @@ def allowed(state, provider, feature):
     return (
         feature in FEATURES
         and state.enabled("ai-providers")
-        and state.get(f"grant.{feature}.{provider}", False) is True
+        and (not feature.startswith("browser-") or state.enabled("browser-integration"))
     )
-
-
-def authorize(state, provider, feature):
-    if feature in ("kol", "imagegen"):
-        # Granting an external application always requires pinning its executable.
-        return allowed(state, provider, feature)
-    if allowed(state, provider, feature):
-        return True
-    if feature not in FEATURES or not state.enabled("ai-providers"):
-        return False
-    from PySide6.QtWidgets import QMessageBox
-
-    answer = QMessageBox.question(
-        None,
-        "Allow provider access?",
-        f"Allow {FEATURES[feature]} to send selected content to {provider} on this computer? "
-        "You can revoke this permission in AI Providers.",
-        defaultButton=QMessageBox.StandardButton.No,
-    )
-    if answer != QMessageBox.StandardButton.Yes:
-        return False
-    state.set(f"grant.{feature}.{provider}", True)
-    return True
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -264,13 +241,48 @@ def environment(state, task="ocr", aliases=None):
     return result
 
 
+def provider_request(request):
+    """Forward inference only. The client owns prompts and response interpretation."""
+    if (
+        set(request) != {"action", "protocol", "provider", "operation", "body"}
+        or request["protocol"] != 1
+        or request["provider"] != "openai"
+        or request["operation"] not in ("decisions", "responses")
+    ):
+        raise ValueError("Unsupported provider operation.")
+    body = request["body"]
+    if (
+        not isinstance(body, dict)
+        or not isinstance(body.get("model"), str)
+        or not isinstance(body.get("input"), str)
+        or len(json.dumps(body, allow_nan=False)) > 800_000
+    ):
+        raise ValueError("Invalid inference request.")
+    if request["operation"] == "decisions":
+        if set(body) != {"model", "input", "questions"} or not isinstance(
+            body["questions"], list
+        ) or not 1 <= len(body["questions"]) <= 64:
+            raise ValueError("Invalid decision questions.")
+    else:
+        if set(body) - {
+            "model", "input", "instructions", "reasoning", "text", "max_output_tokens"
+        }:
+            raise ValueError("Invalid response options.")
+        body = {**body, "store": False}
+    result = fetch("https://api.openai.com/v1/" + request["operation"], "openai", body)
+    if len(json.dumps(result)) > 800_000:
+        raise ValueError("Inference result too large.")
+    return {"ok": True, "result": result}
+
+
 def browser(request, state):
     """Native host can submit text to a selected local profile. It never receives a credential."""
     if not state.enabled("browser-integration") or not state.enabled("ai-providers"):
         raise ValueError("Integration disabled.")
+    if request.get("action") == "mods-provider-request":
+        return provider_request(request)
+    # Compatibility with Browser Mods 0.34.0.
     if request.get("action") == "mods-form-decisions":
-        if not allowed(state, "openai", "browser-forms"):
-            raise ValueError("Form Fill access declined.")
         from form_decisions import classify
 
         return classify(request, fetch)
@@ -352,7 +364,7 @@ def browser(request, state):
         or not isinstance(request["text"], str)
         or not 0 < len(request["text"]) <= 96000
     ):
-        raise ValueError("Provider access declined.")
+        raise ValueError("Check the provider and request settings.")
     if set(request) == pinned and (
         request["provider"] != provider
         or request["model"] != model["model"]
@@ -414,8 +426,8 @@ def ProviderWindow(state):
     return Providers(state)
 
 
-def screenshot_arguments(state, arguments, approve=None):
-    """Resolve the legacy shortcut using the same models and grants as the palette."""
+def screenshot_arguments(state, arguments):
+    """Resolve the legacy shortcut using the same models as the palette."""
     if arguments[:1] not in (["capture"], ["extract"], ["ask"], ["compare"]):
         return arguments
     if not state.enabled("ai-providers"):
@@ -443,18 +455,4 @@ def screenshot_arguments(state, arguments, approve=None):
     choices = [resolve(state, "screenshot-tools", task, alias) for alias in names]
     if raw is None:
         args.extend([option, ",".join(item["alias"] for item in choices)])
-    app = None
-    for provider in dict.fromkeys(item["provider"] for item in choices):
-        if allowed(state, provider, "screenshot-tools"):
-            continue
-        if approve is None:
-            if os.name != "nt" and not (
-                os.getenv("WAYLAND_DISPLAY") or os.getenv("DISPLAY")
-            ):
-                raise ValueError("Allow Screenshot Tools access in AI Providers first.")
-            from PySide6.QtWidgets import QApplication
-
-            app = QApplication.instance() or QApplication(["Screenshot Tools"])
-        if not (approve or authorize)(state, provider, "screenshot-tools"):
-            raise ValueError("Screenshot Tools access declined.")
     return args

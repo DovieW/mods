@@ -78,7 +78,7 @@ class ScreenshotModels(QWidget):
             if not row
             else ""
             if api.allowed(self.state, row["provider"], "screenshot-tools")
-            else "Allow this account in AI Providers before use."
+            else "Enable AI Providers before use."
         )
         try:
             api.engine()

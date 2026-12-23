@@ -33,7 +33,7 @@ fn valid_key(value: &str) -> bool {
 }
 
 fn api_key(action: &str) -> Result<String, &'static str> {
-    // Preserve existing standalone credentials. Sharing requires a local audio grant.
+    // Preserve existing standalone credentials. Sharing follows the browser integration setting.
     match legacy_api_key() {
         Err("key_missing") => crate::broker::audio_access(action)
             .filter(|allowed| *allowed)
@@ -123,7 +123,7 @@ fn launch(output: Stdio, playwright: bool) -> Result<Child, &'static str> {
 }
 
 fn start(output: Stdio, request: &Value) -> Result<Child, &'static str> {
-    // This operation always goes through inference.py and its per-account grant.
+    // This operation always goes through inference.py and its account selection.
     let api_key = if request["action"] == "speech-transcribe" {
         String::from("desktop")
     } else {

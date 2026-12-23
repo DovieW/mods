@@ -24,11 +24,8 @@ def configured(tmp_path, monkeypatch):
     return state
 
 
-def test_accounts_require_individual_grants_and_never_substitute(configured):
+def test_accounts_are_automatic_and_never_substitute(configured):
     state = configured
-    assert speech.status(state)["default"] is None
-    for account in (*speech.LIVE, *speech.BATCH):
-        state.set("grant.browser-audio." + account, True)
     info = speech.status(state)
     assert {r["kind"] for r in info["choices"]} == set(speech.BATCH) | set(speech.LIVE)
     route = info["default"]
@@ -42,7 +39,7 @@ def test_accounts_require_individual_grants_and_never_substitute(configured):
         )
         assert speech.submit(state, request) == {"text": "approved"}
         assert send.call_args.args[0] == "groq"
-        state.set("grant.browser-audio.groq", False)
+        state.set("enabled.browser-integration", False)
         with pytest.raises(ValueError):
             speech.submit(state, request)
         assert send.call_count == 1

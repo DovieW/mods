@@ -3,12 +3,9 @@ Desktop Mods
 
 Run the installed mods command to open Desktop Mods. Use mods doctor --json to check local integrations.
 
-### Application access
+### Shared providers
 
-In AI Providers, approving Kol covers the detected Kol and transcribe installations,
-including updates in place. A different installation needs separate approval. An
-older approval for a single build remains limited to that build until you revoke
-it and approve the installation. ImageGen approvals remain limited to one build.
+Choose Desktop Mods in a connected app to use compatible accounts. Standard installations of Kol, transcribe and ImageGen can update without renewed approval. Requests may incur charges. Disable AI Providers to stop shared inference.
 
 ### Browser Assistant
 

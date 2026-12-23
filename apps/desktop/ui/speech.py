@@ -115,7 +115,7 @@ def selected(state, request, browser=True):
     for choice in choices(state, browser):
         if all(request.get(k) == choice[k] for k in ("account", "model", "kind")):
             return choice
-    raise ValueError("Review the selected transcription account and grant.")
+    raise ValueError("Review the selected transcription account.")
 
 
 def submit(state, packet, *, browser=True):

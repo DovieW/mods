@@ -54,21 +54,19 @@ with tempfile.TemporaryDirectory() as d, HTTPServer(("127.0.0.1", 0), LocalModel
         prefs.set("provider.custom", {"base": base, "model": "local-fixture"})
         prefs.set("ai.default.ocr", "custom")
         model = providers.compatible(base, "local-fixture")
-        grant = "grant.screenshot-tools." + model["provider"]
-        prefs.set(grant, True)
         suffix = ".exe" if os.name == "nt" else ""
         argv = ["extract", str(source), "--json"]
         run = subprocess.run([package / ("mods" + suffix), "_ocr", *argv], env=env,
                              stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
         assert run.returncode == 0, run.stderr
         assert json.loads(run.stdout)["content"] == "Example"
-        prefs.set(grant, False)
+        prefs.set("enabled.ai-providers", False)
         env["MODS_CUSTOM_MODEL"] = json.dumps(model)
         run = subprocess.run([package / ("screenshot-tools" + suffix), *argv, "--model", "custom"],
                              env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
-        assert run.returncode != 0 and b"Allow Screenshot Tools" in run.stderr, run.stderr
+        assert run.returncode != 0 and b"Check AI Providers" in run.stderr, run.stderr
         assert LocalModel.requests == ["local-fixture"]
-        print("Packaged provider, compatibility command and in-flight grant recheck passed")
+        print("Packaged provider, compatibility command and in-flight provider disable passed")
     finally:
         server.shutdown()
         thread.join()

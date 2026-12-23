@@ -308,12 +308,12 @@ class ImageActions:
                      lambda text: self.desktop.report("ImageGen result", text))
 
     def ai_action(self, action, image):
-        from providers import engine, resolve, authorize
+        from providers import engine, resolve, allowed
         state = self.desktop.state
         task = ("translation" if action == "translate" else
                            "ocr" if action == "extract-text" else "vision")
         selected = resolve(state,"screenshot-tools",task)
-        if not authorize(state, selected["provider"], "screenshot-tools"):
+        if not allowed(state, selected["provider"], "screenshot-tools"):
             return
         if action == "ask-web" and not selected.get("webSearch"):
             raise ValueError("Choose a model with web search in Screenshot Tools.")

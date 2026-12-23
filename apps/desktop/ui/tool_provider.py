@@ -367,13 +367,6 @@ def legacy_accounts(items):
     return {alias: keys[0] for alias, keys in grouped.items() if len(keys) == 1}
 
 
-def task_permitted(state, client, key, pin, task):
-    return (
-        tool_identity.admitted(state, client, key, pin)
-        and state.get(f"grant.tasks.{client}.{key}", {}).get(task, True) is True
-    )
-
-
 def status(state, client, pin, version=1):
     tasks = TASKS[client]
     available = {}
@@ -414,11 +407,7 @@ def status(state, client, pin, version=1):
     for key, cfg in items.items():
         if not tool_identity.admitted(state, client, key, pin):
             continue
-        models = {
-            k: v
-            for k, v in choices(client, cfg).items()
-            if task_permitted(state, client, key, pin, k)
-        }
+        models = choices(client, cfg)
         output_key = key
         if version == 1:
             if not key.startswith("custom-") or client != "kol" or "text" not in models:
@@ -440,15 +429,6 @@ def status(state, client, pin, version=1):
             elif key.startswith("custom-"):
                 info["base"] = cfg["base"]
             available[output_key] = info
-    for key, info in available.items():
-        if info["granted"] and key in items:
-            info["models"] = {
-                k: v
-                for k, v in info["models"].items()
-                if task_permitted(state, client, key, pin, k)
-            }
-            if not info["models"]:
-                info["granted"] = False
     if (
         version == 1
         and defaults.get("transcribe", {}).get("provider") in streaming.LIVE
@@ -485,7 +465,7 @@ def dispatch(request, state, peer):
     )
     kind = cfg["kind"]
 
-    require(task_permitted(state, client, provider, pin, task), "access_denied")
+    require(tool_identity.admitted(state, client, provider, pin), "access_denied")
     require(cfg["keyless"] or vault.location(provider).is_file(), "unconfigured")
     require(
         task != "transcribe" or model not in LIVE or kind == "openai",
@@ -498,7 +478,7 @@ def dispatch(request, state, peer):
             and model == streaming.LIVE[kind]
             and request["data"] == {}
         )
-        require(task_permitted(state, client, provider, pin, task), "access_denied")
+        require(tool_identity.admitted(state, client, provider, pin), "access_denied")
         try:
             return {"session": streaming.session(provider, kind)}
         except Exception:
@@ -552,7 +532,7 @@ def dispatch(request, state, peer):
         raise Rejected("invalid_request") from None
     # Recheck immediately before dispatch. The client might have been
     # revoked while decoding large references.
-    require(task_permitted(state, client, provider, pin, task), "access_denied")
+    require(tool_identity.admitted(state, client, provider, pin), "access_denied")
     try:
         if provider in BASE:
             raw = send(provider, route, body)
@@ -581,24 +561,12 @@ def dispatch(request, state, peer):
         raise Rejected("unconfirmed") from None
 
 
-def identify_client(state):
-    # Avoid hashing a large transcribe executable on every request once the
-    # user has switched all Kol approvals to installation grants.
-    legacy = any(
-        isinstance(entry, dict) and "sha256" in entry
-        for key in accounts.load(state)
-        if isinstance(grants := state.get(f"grant.kol.{key}"), list)
-        for entry in grants
-    )
-    return tool_identity.caller(include_build=legacy)
-
-
 def main(state):
     if sys.stdin.isatty() or sys.stdout.isatty():
         return 2
     version = 1
     try:
-        peer = identify_client(state)
+        peer = tool_identity.caller()
         packet = sys.stdin.buffer.read(LIMIT + 1)
         require(len(packet) <= LIMIT, "request_too_large")
         request = json.loads(packet)

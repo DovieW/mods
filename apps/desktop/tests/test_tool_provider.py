@@ -17,7 +17,7 @@ import tool_provider as api
 import vault
 
 
-PIN = {"name": "kol", "sha256": "1" * 64}
+PIN = {"name": "kol", "installation": "fixture"}
 PEER = ("kol", PIN)
 AUDIO = {
     "v": 1,
@@ -37,6 +37,7 @@ PNG = base64.b64encode(b"\x89PNG\r\n\x1a\npixels").decode()
 
 @pytest.fixture()
 def state(tmp_path, monkeypatch):
+    monkeypatch.setattr(identity, "discover", lambda: {"kol": [PIN], "imagegen": [{**PIN, "name": "imagegen"}]})
     monkeypatch.setattr(providers, "legacy", lambda: {})
     monkeypatch.setattr(vault, "location", lambda provider: tmp_path / provider)
     monkeypatch.setattr(
@@ -50,13 +51,11 @@ def state(tmp_path, monkeypatch):
     return State(tmp_path / "prefs")
 
 
-def test_compatible_endpoint_is_selected_by_grant_not_request(state, monkeypatch):
+def test_compatible_endpoint_is_selected_by_account_not_request(state, monkeypatch):
     base = "https://service.example/v1"
     key = vault.binding("custom", base)
     state.set("provider.custom", {"base": base, "model": "test"})
     vault.location(key).touch()
-    assert key not in api.status(state, *PEER)["providers"]
-    state.set("grant.kol." + key, [PIN])
     assert api.status(state, *PEER)["providers"][key]["base"] == base
     send = Mock(
         return_value={
@@ -81,18 +80,13 @@ def test_compatible_endpoint_is_selected_by_grant_not_request(state, monkeypatch
     send.assert_called_once()
 
 
-def test_grant_per_binary_client_and_model(state, monkeypatch):
+def test_installed_client_and_model(state, monkeypatch):
     send = Mock(
         return_value={"text": "hello", "usage": {"seconds": 2, "internal": "no"}}
     )
     monkeypatch.setattr(api, "send", send)
     status = {"v": 1, "client": "kol", "op": "status"}
     before = api.dispatch(status, state, PEER)
-    assert not before["providers"]["openai"]["configured"]
-    state.set("grant.kol.openai", True)
-    with pytest.raises(api.Rejected, match="access_denied"):
-        api.dispatch(AUDIO, state, PEER)
-    state.set("grant.kol.openai", [PIN])
     assert api.dispatch(status, state, PEER)["providers"]["openai"]["configured"]
     for changes in (
         {"client": "imagegen"},
@@ -100,7 +94,6 @@ def test_grant_per_binary_client_and_model(state, monkeypatch):
         {"endpoint": "elsewhere"},
         {"model": "unknown"},
         {"op": "image"},
-        {"provider": "groq", "model": "whisper-large-v3"},
         {"data": {**AUDIO["data"], "headers": {}}},
         {"data": {**AUDIO["data"], "audio": "?"}},
     ):
@@ -119,7 +112,7 @@ def test_grant_per_binary_client_and_model(state, monkeypatch):
     assert (
         b'name="language' not in raw and b"Fixture name" in raw and "multipart/" in mime
     )
-    assert b"Fixture name" not in state.db.read_bytes()
+    assert not state.db.exists() or b"Fixture name" not in state.db.read_bytes()
     state.set("enabled.ai-providers", False)
     with pytest.raises(api.Rejected, match="access_denied"):
         api.dispatch(AUDIO, state, PEER)
@@ -127,7 +120,7 @@ def test_grant_per_binary_client_and_model(state, monkeypatch):
     original = api.speech
 
     def revoke(*args):
-        state.set("grant.kol.openai", False)
+        state.set("enabled.ai-providers", False)
         return original(*args)
 
     monkeypatch.setattr(api, "speech", revoke)
@@ -148,7 +141,6 @@ def test_task_constraints(state, monkeypatch):
         }
     )
     monkeypatch.setattr(api, "send", send)
-    state.set("grant.kol.openai", [PIN])
     text = {
         **AUDIO,
         "op": "text",
@@ -163,7 +155,6 @@ def test_task_constraints(state, monkeypatch):
     send.return_value = {
         "choices": [{"finish_reason": "stop", "message": {"content": "groq"}}]
     }
-    state.set("grant.kol.groq", [PIN])
     assert (
         api.dispatch(
             {**text, "provider": "groq", "model": "openai/gpt-oss-20b"}, state, PEER
@@ -198,7 +189,6 @@ def test_task_constraints(state, monkeypatch):
 
 def test_images_allow_only_supported_arguments(state, monkeypatch):
     pin = {**PIN, "name": "imagegen"}
-    state.set("grant.imagegen.openai", [pin])
     send = Mock(return_value={"data": [{"b64_json": PNG}]})
     monkeypatch.setattr(api, "send", send)
     req = {
@@ -245,7 +235,6 @@ def test_images_allow_only_supported_arguments(state, monkeypatch):
 
 def test_fixed_transport_never_exposes_failures(monkeypatch, state):
     monkeypatch.setattr(vault, "read", lambda _: "fixture")
-    state.set("grant.kol.openai", [PIN])
     opener = Mock()
 
     def factory(redirect):
@@ -271,7 +260,7 @@ def test_fixed_transport_never_exposes_failures(monkeypatch, state):
     assert req.get_header("Authorization") == "Bearer fixture"
 
 
-def test_kol_update_keeps_installation_access_and_ui_revoke(state, tmp_path, monkeypatch, qtbot):
+def test_kol_update_keeps_installation_access(state, tmp_path, monkeypatch, qtbot):
     exe = tmp_path / ("kol.exe" if os.name == "nt" else "kol")
     magic = b"MZ" if os.name == "nt" else b"\x7fELF"
     exe.write_bytes(magic + b"1")
@@ -280,12 +269,6 @@ def test_kol_update_keeps_installation_access_and_ui_revoke(state, tmp_path, mon
     assert app == "kol"
     monkeypatch.setattr(identity, "discover", lambda: {"kol": [pin], "imagegen": []})
     window = providers.ProviderWindow(state)
-    qtbot.addWidget(window)
-    qtbot.waitUntil(lambda: bool(window.pins))
-    window.keys.setCurrentIndex(window.keys.findData("openai"))
-    window.perms["imagegen"].click()
-    assert not identity.admitted(state, app, "openai", pin)
-    window.perms["kol"].click()
     assert identity.admitted(state, app, "openai", pin)
     exe.write_bytes(magic + b"2")
     assert identity.admitted(state, app, "openai", identity.selected(exe)[1])
@@ -294,8 +277,8 @@ def test_kol_update_keeps_installation_access_and_ui_revoke(state, tmp_path, mon
     other.write_bytes(exe.read_bytes())
     other.chmod(0o700)
     assert not identity.admitted(state, app, "openai", identity.selected(other)[1])
-    assert not identity.admitted(state, app, "groq", pin)
-    window.perms["kol"].click()
+    assert identity.admitted(state, app, "groq", pin)
+    state.set("enabled.ai-providers", False)
     assert not identity.admitted(state, app, "openai", pin)
     exe.write_bytes(b"#!/bin/sh")
     with pytest.raises(ValueError):
@@ -326,39 +309,15 @@ def test_only_current_version_inherits_kol_slot(tmp_path, monkeypatch):
     assert identity.selected(versions[0]) != approved
 
 
-def test_kol_legacy_grant_stays_build_only(state, tmp_path, monkeypatch):
-    exe = tmp_path / ("kol.exe" if os.name == "nt" else "kol")
-    magic = b"MZ" if os.name == "nt" else b"\x7fELF"
-    exe.write_bytes(magic + b"1")
-    exe.chmod(0o700)
-    _, (installation, build) = identity.selected(exe, include_build=True)
-    assert "sha256" in build and "installation" in installation
-    monkeypatch.setattr(identity, "caller", lambda **kw: identity.selected(exe, **kw))
-    state.set("grant.kol.openai", [build])
-    state.set("grant.kol.groq", [installation])
-    peer = api.identify_client(state)
-    assert identity.admitted(state, "kol", "openai", peer[1])
-    assert identity.admitted(state, "kol", "groq", peer[1])
-    exe.write_bytes(magic + b"2")
-    peer = api.identify_client(state)
-    assert not identity.admitted(state, "kol", "openai", peer[1])
-    assert identity.admitted(state, "kol", "groq", peer[1])
-    assert state.get("grant.kol.openai") == [build]
-    state.set("grant.kol.openai", False)
-    assert api.identify_client(state) == ("kol", installation)
-    state.set("grant.kol.groq", False)
-    assert not identity.admitted(state, "kol", "groq", peer[1])
-
-
-def test_imagegen_stays_build_only(tmp_path):
+def test_imagegen_update_keeps_installation_access(tmp_path):
     exe = tmp_path / ("imagegen.exe" if os.name == "nt" else "imagegen")
     magic = b"MZ" if os.name == "nt" else b"\x7fELF"
     exe.write_bytes(magic + b"1")
     exe.chmod(0o700)
-    app, original = identity.selected(exe, include_build=True)
-    assert app == "imagegen" and "sha256" in original
+    app, original = identity.selected(exe)
+    assert app == "imagegen" and "installation" in original
     exe.write_bytes(magic + b"2")
-    assert identity.selected(exe)[1] != original
+    assert identity.selected(exe)[1] == original
 
 
 def test_stream_requires_completion_and_escapes_preview(monkeypatch):
@@ -388,13 +347,12 @@ def test_accounts_roundtrip_and_endpoint_change(state, monkeypatch):
     assert accounts.save(state, dict(config, name="Office"), key) == key
     other = accounts.save(state, config)
     assert other != key
-    pin = {"name": "imagegen", "sha256": "f" * 64}
-    state.set("grant.imagegen." + key, [pin])
+    pin = {**PIN, "name": "imagegen"}
     peer = ("imagegen", pin)
     status = api.dispatch(dict(v=2, client="imagegen", op="status"), state, peer)[
         "providers"
     ]
-    assert status[key]["models"] == {"image": ["paint"]} and other not in status
+    assert status[key]["models"] == {"image": ["paint"]} and other in status
     send = Mock(return_value={"data": [{"b64_json": PNG}]})
     monkeypatch.setattr(api, "send", send)
     request = dict(
@@ -410,29 +368,12 @@ def test_accounts_roundtrip_and_endpoint_change(state, monkeypatch):
     assert send.call_args.kwargs == {"keyless": True}
     changed = accounts.save(state, dict(config, base="http://localhost:8020/v1"), key)
     assert changed != key and key not in accounts.load(state)
-    for target in (key, changed, other):
+    for target in (key,):
         with pytest.raises(api.Rejected):
             api.dispatch(dict(request, provider=target), state, peer)
     assert send.call_count == 1
     with pytest.raises(ValueError):
         accounts.save(state, dict(config, base="https://example.org"))
-
-
-def test_snapshot_and_task_revoke(state, monkeypatch, qtbot):
-    monkeypatch.setattr(identity, "discover", lambda: {"kol": [PIN], "imagegen": []})
-    window = providers.ProviderWindow(state)
-    qtbot.addWidget(window)
-    qtbot.waitUntil(lambda: bool(window.pins))
-    window.bulk(True)
-    assert identity.admitted(state, "kol", "openai", PIN)
-    assert not identity.admitted(state, "imagegen", "openai")
-    window.toggle_task("transcribe", False)
-    with pytest.raises(api.Rejected, match="access_denied"):
-        api.dispatch(AUDIO, state, PEER)
-    window.scanned({"kol": [dict(PIN, sha256="2" * 64)], "imagegen": []})
-    assert "Renew" in window.perms["kol"].text()
-    window.bulk(False)
-    assert not identity.admitted(state, "kol", "openai", PIN)
 
 
 def test_custom_kol_v1_and_v2(state, monkeypatch):
@@ -448,7 +389,6 @@ def test_custom_kol_v1_and_v2(state, monkeypatch):
         models={"tiny": ["Text"]},
     )
     key = accounts.save(state, cfg)
-    state.set("grant.kol." + key, [PIN])
     legacy = vault.binding("custom", base)
     assert legacy in api.status(state, *PEER)["providers"]
     assert key in api.status(state, *PEER, 2)["providers"]
@@ -487,6 +427,7 @@ def test_screenshot_feature_settings(state, qtbot):
         == "Keep columns"
     )
     assert not providers.resolve(state, "screenshot-tools", "vision")["settings"]
+    state.set("enabled.ai-providers", False)
     with pytest.raises(ValueError):
         inference.screenshot(
             state, dict(task="ocr", alias="luna", body={"model": "gpt-6-luna"})
@@ -494,11 +435,10 @@ def test_screenshot_feature_settings(state, qtbot):
 
 
 def test_browser_choices_and_revoke(state, monkeypatch):
-    state.set("grant.browser-text.openai", True)
     choices = providers.browser(
         dict(action="mods-provider-status", protocol=1, choices=True), state
     )["choices"]
-    assert all(c["provider"] == "openai" for c in choices)
+    assert {"openai", "groq"} <= {c["provider"] for c in choices}
     req = dict(
         action="mods-provider-text",
         protocol=1,
@@ -519,6 +459,6 @@ def test_browser_choices_and_revoke(state, monkeypatch):
     monkeypatch.setattr(providers, "fetch", send)
     assert providers.browser(req, state)["text"] == "yes"
     assert send.call_args.args[2]["reasoning"] == {"effort": "low"}
-    state.set("grant.browser-text.openai", False)
+    state.set("enabled.ai-providers", False)
     with pytest.raises(ValueError):
         providers.browser(req, state)

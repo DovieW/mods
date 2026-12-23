@@ -20,7 +20,7 @@ export async function checkGrant(provider: string): Promise<void> {
   const proc = Bun.spawn(bridge("check", provider), {
     stdin: "ignore", stdout: "ignore", stderr: "ignore",
   });
-  if (await proc.exited !== 0) throw new Error("Allow Screenshot Tools access in AI Providers before submitting.");
+  if (await proc.exited !== 0) throw new Error("Check AI Providers and the selected model.");
 }
 
 

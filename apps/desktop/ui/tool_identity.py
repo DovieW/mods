@@ -6,7 +6,6 @@ not an OS sandbox against someone already controlling the user's account.
 
 from __future__ import annotations
 
-import hashlib
 import os
 from pathlib import Path
 import re
@@ -17,9 +16,9 @@ APPS = {"kol": ("kol", "kol-desktop", "transcribe"), "imagegen": ("imagegen",)}
 PROVIDERS = {"kol": {"openai", "groq", "assemblyai", "deepgram", "elevenlabs"}, "imagegen": {"openai"}}
 
 
-def kol_installation(path, info):
+def installation_path(path, info):
     # Use the OS executable path, never a caller-supplied ID or PATH lookup.
-    # A process still running from a replaced file must not inherit a grant.
+    # A process still running from a replaced file must not qualify as installed.
     if not path.is_absolute() or not os.path.samestat(info, path.stat()):
         raise ValueError("Restart Kol after upgrading.")
     if sys.platform == "linux":
@@ -39,7 +38,7 @@ def kol_installation(path, info):
     return os.path.normcase(str(path))
 
 
-def identity(path, file, *, include_build=False):
+def identity(path, file):
     name = path.name.lower().removesuffix(".exe") if os.name == "nt" else path.name
     app = next((key for key, names in APPS.items() if name in names), None)
     info = os.fstat(file.fileno())
@@ -58,23 +57,13 @@ def identity(path, file, *, include_build=False):
         os.name != "nt" and magic != b"\x7fELF"
     ):
         raise ValueError("Only compiled applications can use provider access.")
-    if app == "kol":
-        installation = {"name": name, "installation": kol_installation(path, info)}
-        if not include_build:
-            return app, installation
-    h = hashlib.sha256(magic)
-    while chunk := file.read(256 * 1024):
-        h.update(chunk)
-    build = {"name": name, "sha256": h.hexdigest()}
-    # Older approvals must remain bound to the approved executable bytes.
-    # Only the OS-identified caller can present these alternatives.
-    return app, (installation, build) if app == "kol" else build
+    return app, {"name": name, "installation": installation_path(path, info)}
 
 
-def selected(path, *, include_build=False):
+def selected(path):
     path = Path(path).resolve(strict=True)
     with path.open("rb") as file:
-        return identity(path, file, include_build=include_build)
+        return identity(path, file)
 
 
 def windows_process(pid):
@@ -118,7 +107,7 @@ def windows_process(pid):
         kernel.CloseHandle(handle)
 
 
-def caller(*, include_build=False):
+def caller():
     pid = os.getppid()
     if sys.platform == "linux":
         # On Unix the launcher execs the isolated interpreter, preserving ppid.
@@ -127,7 +116,7 @@ def caller(*, include_build=False):
         if link.lstat().st_uid != os.getuid():
             raise ValueError("Unknown application.")
         with link.open("rb") as file:
-            result = identity(path, file, include_build=include_build)
+            result = identity(path, file)
         if os.getppid() != pid:
             raise ValueError("Client disconnected.")
         return result
@@ -139,7 +128,7 @@ def caller(*, include_build=False):
         path, parent = windows_process(parent)
         if path == base.parent / "commands" / "mods.exe":
             path, parent = windows_process(parent)
-        return selected(path, include_build=include_build)
+        return selected(path)
     raise ValueError("Unsupported client platform.")
 
 
@@ -152,16 +141,12 @@ def supports(app, provider):
 def admitted(state, app, provider, pin=None):
     if not supports(app, provider) or not state.enabled("ai-providers"):
         return False
-    grants = state.get(f"grant.{app}.{provider}", [])
-    if not isinstance(grants, list):
-        return False
-    if app == "kol" and isinstance(pin, tuple):
-        return any(candidate in grants for candidate in pin)
-    return bool(grants) if pin is None else pin in grants
+    installed = discover().get(app, ())
+    return bool(installed) if pin is None else pin in installed
 
 
 def discover():
-    """Snapshot installed builds in standard application locations, never the working directory."""
+    """Find current installations in standard application locations, never the working directory."""
     roots = [Path.home() / ".local/bin", Path("/usr/local/bin"), Path("/usr/bin")]
     if os.name == "nt":
         roots = [
@@ -177,7 +162,6 @@ def discover():
             )
         ]
     found = {app: [] for app in APPS}
-    found["kol-builds"] = []
     for app, names in APPS.items():
         for name in names:
             for root in roots:
@@ -185,11 +169,7 @@ def discover():
                 try:
                     if not path.is_file() or not os.access(path, os.X_OK):
                         continue
-                    owner, pin = selected(path, include_build=True)
-                    if owner == "kol":
-                        pin, build = pin
-                        if build not in found["kol-builds"]:
-                            found["kol-builds"].append(build)
+                    owner, pin = selected(path)
                     if owner == app and pin not in found[app]:
                         found[app].append(pin)
                     break
