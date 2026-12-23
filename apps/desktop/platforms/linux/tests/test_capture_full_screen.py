@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -26,6 +27,26 @@ class FullScreenCaptureTests(unittest.TestCase):
         self.pictures.mkdir()
         self.path = self.pictures / "Screenshot_20261130_123456.png"
         self.started_ns = time.time_ns()
+
+    def test_spectacle_hands_clipboard_the_whole_png_at_kernel_offset_zero(self):
+        data = capture.PNG_SIGNATURE + bytes(range(256)) * 40
+
+        def screenshot(command, **kwargs):
+            Path(command[-1]).write_bytes(data)
+
+        def check_descriptor(fd, dest):
+            self.assertEqual(dest, 0)
+            self.assertEqual(os.read(fd, len(data)), data)
+
+        for flag in ("--current", "--activewindow"):
+            with self.subTest(flag=flag), patch.object(
+                capture.subprocess, "run", side_effect=screenshot
+            ), patch.object(capture.os, "dup2", side_effect=check_descriptor) as handoff, patch.object(
+                capture.os, "execvp"
+            ) as copy:
+                capture.capture_single(flag)
+                handoff.assert_called_once()
+                copy.assert_called_once_with("wl-copy", ["wl-copy", "--foreground", "--type", "image/png"])
 
     def test_returns_the_original_png_without_leaving_a_file(self):
         data = capture.PNG_SIGNATURE + b"original image bytes"

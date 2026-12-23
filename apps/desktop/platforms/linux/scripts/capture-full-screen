@@ -124,12 +124,15 @@ def capture_single(target_flag):
             ["spectacle", target_flag, "--background", "--nonotify", "--output", str(path)],
             check=True, timeout=10, env={**os.environ, "QT_QPA_PLATFORM": "wayland"},
         )
-        with path.open("rb") as png:
+        # wl-copy inherits the kernel offset. A buffered seek can leave it
+        # past the PNG header even when Python reports position zero.
+        with path.open("rb", buffering=0) as png:
             if png.read(len(PNG_SIGNATURE)) != PNG_SIGNATURE or path.stat().st_size <= len(PNG_SIGNATURE):
                 raise CaptureError("Spectacle did not return a PNG.")
             png.seek(0)
             path.unlink()
             Path(directory).rmdir()
+            print(f"PNG ready from Spectacle ({target_flag}).", flush=True)
             os.dup2(png.fileno(), 0)
             os.execvp("wl-copy", ["wl-copy", "--foreground", "--type", "image/png"])
 

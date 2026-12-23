@@ -1,18 +1,39 @@
 #!/usr/bin/python3
 """Connect to a saved Wi-Fi network or paired Bluetooth device on demand."""
+import os
+import socket
+import sys
+
+
+def notify_menu(path):
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(0.2)
+        try:
+            client.connect(path)
+        except (FileNotFoundError, ConnectionRefusedError):
+            return False
+    return True
+
+
+# A repeated hotkey needs neither a second Qt process nor a display connection.
+if __name__ == "__main__":
+    socket_name = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"),
+                               "mods-instant-menu.sock")
+    if notify_menu(socket_name):
+        sys.exit(0)
+
+
 from contextlib import closing
 from dataclasses import dataclass
 import http.client
-import os
 import subprocess
-import sys
 from time import sleep
 
 import dbus
 from instant_menu import Menu
 from instant_windows import request
-from PyQt6.QtNetwork import QLocalServer, QLocalSocket
-from PyQt6.QtCore import QSettings, Qt, QThread, pyqtSignal
+from PyQt6.QtNetwork import QLocalServer
+from PyQt6.QtCore import QSettings, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QFrame, QGroupBox, QHBoxLayout, QLabel, QPushButton,
@@ -439,11 +460,97 @@ class Window(QDialog):
         self.worker = None
         self.device_worker = None
         self.menu = Menu(self, layout, choices)
+        self.visit = 0
+        self.menu.pin.clicked.connect(self.pin_menu)
+        self.dismiss = QTimer(self)
+        self.dismiss.setSingleShot(True)
+        self.dismiss.timeout.connect(self.dismiss_if_inactive)
+        QApplication.instance().applicationStateChanged.connect(self.focus_changed)
         layout.removeWidget(self.feedback)
         layout.addWidget(self.feedback)
         self.bluetooth.setMinimumHeight(225)
         self.menu.submit(self.read_wifi, self.set_wifi, self.menu.message)
         self.load_bluetooth()
+
+    def pin_menu(self, enabled):
+        visit = self.visit
+        pin = self.menu.pin
+        pin.setEnabled(False)
+
+        def finish(error=None):
+            pin.setEnabled(True)
+            if visit == self.visit and error:
+                pin.setChecked(not enabled)
+                self.menu.message(error)
+
+        self.menu.submit(lambda: request("menu-pin", enabled=enabled),
+                         lambda _: finish(), finish)
+
+    def focus_changed(self, state):
+        # Ignore brief transitions between our own windows on Wayland.
+        if state == Qt.ApplicationState.ApplicationActive:
+            self.dismiss.stop()
+        elif self.isVisible() and not self.menu.pin.isChecked():
+            self.dismiss.start(150)
+
+    def dismiss_if_inactive(self):
+        if (self.menu.pin.isChecked() or not self.isVisible()
+                or QApplication.applicationState() == Qt.ApplicationState.ApplicationActive
+                or QApplication.activeModalWidget() or QApplication.activePopupWidget()):
+            return
+        if self.menu.busy:
+            # Let display changes reach their keep/revert dialog first.
+            self.dismiss.start(250)
+            return
+        self.close()
+
+    def hideEvent(self, event):
+        self.visit += 1
+        self.dismiss.stop()
+        self.menu.pin.setChecked(False)
+        super().hideEvent(event)
+
+    def open_menu(self, first=False):
+        self.visit += 1
+        visit = self.visit
+        self.menu.active = None
+        if self.menu.page:
+            self.menu.home()
+        if not first and not (self.worker and self.worker.isRunning()):
+            self.feedback.hide()
+            self.retry_without_phone.hide()
+            self.menu.reload()
+
+        # Paint first, while KWin identifies the previously active window.
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.showNormal()
+
+        def ready(result):
+            if visit != self.visit or not self.isVisible():
+                return
+            if result.get("active"):
+                self.menu.active = result["active"]["id"]
+            self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+            self.activateWindow()
+            if self.menu.active and self.menu.page:
+                self.menu.refresh()
+
+        self.menu.submit(request, ready, lambda _: ready({}))
+
+    def toggle_menu(self):
+        dialog = QApplication.activeModalWidget()
+        if not dialog and not self.isVisible():
+            self.open_menu()
+        elif dialog or not self.isActiveWindow():
+            target = dialog or self
+            if target.isMinimized():
+                target.showNormal()
+            else:
+                target.show()
+            target.raise_()
+            target.activateWindow()
+        elif not self.menu.busy:
+            self.close()
 
     def keyPressEvent(self, event):
         if self.menu.page and event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Backspace):
@@ -536,7 +643,7 @@ class Window(QDialog):
     def show_connection_result(self, result):
         if isinstance(result, Connected):
             self.status.setText(result.message)
-            if self.auto_close.isChecked():
+            if self.auto_close.isChecked() and not self.menu.pin.isChecked():
                 self.accept()
             else:
                 self.menu.reload()
@@ -571,37 +678,19 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     app.setDesktopFileName("io.github.doview.instant-wifi-connect")
     app.setWindowIcon(QIcon.fromTheme("network-wireless"))
-    socket_name = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/" + str(os.getuid())),
-                               "mods-instant-menu.sock")
-    client = QLocalSocket()
-    client.connectToServer(socket_name)
-    if client.waitForConnected(200):
-        client.disconnectFromServer()
-        sys.exit(0)
+    app.setQuitOnLastWindowClosed(False)
     server = QLocalServer()
     if not server.listen(socket_name):
+        if notify_menu(socket_name):
+            sys.exit(0)
         if not QLocalServer.removeServer(socket_name) or not server.listen(socket_name):
             sys.exit("Could not open the Instant Menu socket.")
     window = Window()
     def toggle():
         server.nextPendingConnection().deleteLater()
-        if not window.menu.busy and not QApplication.activeModalWidget():
-            window.close()
+        window.toggle_menu()
     server.newConnection.connect(toggle)
-    # Paint while KWin is finding the window that was focused before launch.
-    window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-    window.show()
-
-    def ready(result):
-        if result.get("active"):
-            window.menu.active = result["active"]["id"]
-        if not window.isVisible():
-            return
-        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
-        window.activateWindow()
-        if window.menu.active:
-            window.menu.refresh()
-    window.menu.submit(request, ready, lambda _: ready({}))
+    window.open_menu(first=True)
     exit_code = app.exec()
     server.close()
     for worker in (window.worker, window.device_worker, *window.menu.jobs):

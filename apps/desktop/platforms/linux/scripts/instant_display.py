@@ -275,6 +275,10 @@ def change(action):
         after = read("previous") if action == "Restore" else layout(before, action)
     if not after:
         raise ValueError("No previous layout saved.")
+    return apply_transaction(before, after)
+
+
+def apply_transaction(before, after):
     token = uuid.uuid4().hex
     save("previous", before)
     save("pending-" + token, before)
@@ -338,6 +342,102 @@ def lights(selected=None, percent=None):
         bus.close()
 
 
+def arrival_layout(outputs):
+    """Prefer Full HD without forcing an unsupported timing or changing scale."""
+    panel, external = pair(outputs)
+    result = deepcopy(outputs)
+    monitor = result[external]
+    for mode in resolutions(monitor):
+        if monitor["modes"][mode] == {"width": 1920, "height": 1080}:
+            monitor.update(mode=mode, size=monitor["modes"][mode])
+            break
+    result[panel]["primary"] = True
+    monitor["primary"] = False
+    return layout(result, "Above")
+
+
+def apply_arrival(outputs):
+    target = arrival_layout(outputs)
+    if target != outputs:
+        token, after, _ = apply_transaction(outputs, target)
+        keep(token, after)
+    if Path("/usr/share/kwin/scripts/virtualdesktopsonlyonprimary").is_dir():
+        args = (
+            "--file",
+            "kwinrc",
+            "--group",
+            "Plugins",
+            "--key",
+            "virtualdesktopsonlyonprimaryEnabled",
+        )
+        if run("kreadconfig6", *args, "--default", "false") != "true":
+            run("kwriteconfig6", *args, "true")
+            run("qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.reconfigure")
+
+
+def connected_monitors():
+    names = set()
+    for status in Path("/sys/class/drm").glob("card*-*/status"):
+        name = status.parent.name.split("-", 1)[1]
+        if name.startswith(("eDP", "LVDS", "DSI", "Virtual", "Writeback")):
+            continue
+        try:
+            if status.read_text().strip() == "connected":
+                names.add(name)
+        except FileNotFoundError:
+            continue
+    return names
+
+
+def configure_arrival(name):
+    # KScreen can lag the DRM event while KDE restores its saved arrangement.
+    for _ in range(6):
+        time.sleep(0.5)
+        if connected_monitors() != {name}:
+            return
+        if any(
+            "closed" in path.read_text()
+            for path in Path("/proc/acpi/button/lid").glob("*/state")
+        ):
+            return
+        try:
+            outputs = screens()
+            panel, external = pair(outputs)
+        except (ValueError, RuntimeError):
+            continue
+        if external == name:
+            if not outputs[panel]["enabled"] and not list(
+                Path("/proc/acpi/button/lid").glob("*/state")
+            ):
+                return
+            apply_arrival(outputs)
+            return
+
+
+def watch_monitors():
+    import pyudev
+
+    monitor = pyudev.Monitor.from_netlink(pyudev.Context())
+    monitor.filter_by("drm")
+    monitor.start()
+    previous = set()
+    while True:
+        try:
+            current = connected_monitors()
+            added = current - previous
+            previous = current
+            if len(current) == 1 and added:
+                configure_arrival(next(iter(added)))
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(
+                f"External display setup failed: {error}", file=sys.stderr, flush=True
+            )
+        monitor.poll()
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--watch-monitors"]:
+        watch_monitors()
+        sys.exit(0)
     time.sleep(15)
     rollback(uuid.UUID(sys.argv[1]).hex)

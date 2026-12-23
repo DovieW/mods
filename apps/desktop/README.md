@@ -20,7 +20,11 @@ Open Instant Menu from the catalog or the existing Instant Connect launcher.
 Use a fixed shortcut for one-click connection, or open Connections for all
 saved networks, paired devices and auto-close. Displays, Audio and Quick
 actions open separate pages. Back, Escape or Backspace returns home.
-Refresh rescans devices. Brightness uses individual PowerDevil
+After the first launch, the menu stays loaded in the background for this login.
+Reopening returns home and refreshes saved connections and the focused window.
+Switching apps dismisses the menu. Use the pin beside Refresh to keep it
+above other windows on all workspaces, even after a successful connection.
+Closing the menu resets the pin. Refresh rescans devices. Brightness uses individual PowerDevil
 outputs. Hardware key mappings remain in system provisioning.
 
 For one laptop panel and one external screen, choose a mode and confirm within

@@ -29,6 +29,17 @@ function snapshot(w) {
     return w ? {id:id(w), desktops:w.desktops.map(d => d.id), pinned:w.onAllDesktops} : null;
 }
 function perform() {
+    if (req.op === "menu-pin") {
+        const menu = workspace.stackingOrder.find(w => !w.deleted && !w.transient &&
+            w.pid === req.pid && String(w.resourceClass) === "io.github.doview.instant-wifi-connect");
+        if (!menu) return {error:"Instant Menu is no longer visible."};
+        menu.keepAbove = req.enabled;
+        menu.desktops = req.enabled ? [] : [workspace.currentDesktop];
+        if (req.enabled) workspace.raiseWindow(menu);
+        if (menu.keepAbove !== req.enabled || menu.onAllDesktops !== req.enabled)
+            return {error:"KDE could not change the menu pin."};
+        return {};
+    }
     if (req.op === "inspect") {
         const fronts = {};
         for (const w of windows)

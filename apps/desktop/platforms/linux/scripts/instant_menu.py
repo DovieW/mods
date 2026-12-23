@@ -7,8 +7,8 @@ from functools import partial
 from pathlib import Path
 from time import monotonic
 
-from PyQt6.QtGui import QPixmap
-from PyQt6.QtCore import Qt, QTimer, QThread, pyqtSignal, QProcess
+from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtCore import QSize, Qt, QTimer, QThread, pyqtSignal, QProcess
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -91,6 +91,8 @@ def symbol(name, color):
         "video-display": "M3 4h18v13H3z M12 17v4 M8 21h8",
         "audio-volume-high": "M3 9h4l5-5v16l-5-5H3z M16 9q3 3 0 6 M19 6q6 6 0 12",
         "system-run": "M14 2 4 14h7l-1 8 10-12h-7z",
+        "pin": "M8 3h8 M9 3v7l-4 4v1h14v-1l-4-4V3 M12 15v6",
+        "refresh": "M20 10a8 8 0 1 0-1 7 M20 4v6h-6",
         "next": "M10 7l5 5-5 5",
     }[name]
     pixmap = QPixmap()
@@ -115,6 +117,7 @@ RDP_SIZES = {
     "native": "Native display",
     "1080p": "Full HD  ·  1920 × 1080",
     "4k": "4K  ·  3840 × 2160",
+    "16x10": "16:10  ·  2880 × 1800",
 }
 
 
@@ -210,7 +213,16 @@ class Menu:
             QPushButton[selected="true"]:focus {{ border: 2px solid white; }}
             QLabel[heading="true"] {{ font-weight: bold; color: {accent}; padding: 4px 0; }}
             QLabel#pageTitle {{ font-size: 18px; font-weight: bold; }}
-            QLabel[hint="true"] {{ color: {muted}; }}
+            QPushButton[tool="true"] {{ padding: 0; }}
+            QPushButton:checked {{ background: #1758a6; border-color: #66adff; }}
+            QPushButton:checked:focus {{ border: 2px solid white; }}
+            QPushButton[tool="true"]:focus {{ background: {hover}; }}
+            QPushButton[tool="true"]:checked {{ background: #1758a6; }}
+            QPushButton[tool="true"]:checked:focus {{ background: #206bc2; }}
+            QPushButton[tool="true"]:focus, QPushButton[tool="true"]:hover,
+            QPushButton[tool="true"]:checked, QPushButton[tool="true"]:checked:focus {{
+                border: 1px solid {border};
+            }}
             QGroupBox {{ border: 1px solid {outline}; border-radius: 9px; margin-top: 10px; }}
             QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 5px; }}
             QMenu::item {{ padding: 7px 24px; }}
@@ -227,11 +239,28 @@ class Menu:
         self.heading = QLabel("Quick connect" if entries else "Explore")
         self.heading.setObjectName("pageTitle")
         top.addWidget(self.heading, 1)
-        refresh = button("Refresh", self.reload)
-        refresh.setIcon(
-            owner.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload)
+
+        def tool(name, label, callback=None):
+            control = button("", callback)
+            control.setProperty("tool", True)
+            control.setAccessibleName(label)
+            control.setToolTip(label)
+            control.setFixedSize(38, 38)
+            icon = QIcon(symbol(name, accent))
+            icon.addPixmap(symbol(name, "white"), QIcon.Mode.Normal, QIcon.State.On)
+            control.setIcon(icon)
+            control.setIconSize(QSize(22, 22))
+            top.addWidget(control)
+            return control
+
+        self.pin = tool("pin", "Keep menu above windows on all workspaces")
+        self.pin.setCheckable(True)
+        self.pin.toggled.connect(
+            lambda on: self.pin.setToolTip(
+                "Unpin menu" if on else self.pin.accessibleName()
+            )
         )
-        top.addWidget(refresh)
+        self.refresh_button = tool("refresh", "Refresh", self.reload)
         self.stack = QStackedWidget()
         layout.addWidget(self.stack, 1)
         self.pages = {}
@@ -278,19 +307,12 @@ class Menu:
             line.setSpacing(12)
             glyph = QLabel()
             line.addWidget(glyph)
-            caption = QVBoxLayout()
-            caption.setSpacing(3)
-            caption.setAlignment(Qt.AlignmentFlag.AlignVCenter)
-            line.addLayout(caption, 1)
             label = QLabel(title)
             label.setTextFormat(Qt.TextFormat.PlainText)
             font = label.font()
             font.setBold(True)
             label.setFont(font)
-            caption.addWidget(label)
-            b.detail = QLabel()
-            b.detail.setTextFormat(Qt.TextFormat.PlainText)
-            caption.addWidget(b.detail)
+            line.addWidget(label, 1)
             b.arrow = QLabel()
             line.addWidget(b.arrow)
             b.glyph = glyph
@@ -299,7 +321,6 @@ class Menu:
             glyph.setPixmap(b.normal_image)
             for child in b.findChildren(QLabel):
                 child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            b.detail.setProperty("hint", True)
             tiles.addWidget(b, index // 2, index % 2)
             return b
 
@@ -308,7 +329,6 @@ class Menu:
             for i, (kind, name) in enumerate(entries):
                 icon = "audio-headphones" if kind == "bluetooth" else "network-wireless"
                 b = tile(pins, i, name, icon, partial(self.connect_pin, kind, name))
-                b.detail.setText("Bluetooth" if kind == "bluetooth" else "Wi-Fi")
                 b.setEnabled(False)
                 self.pins[kind, name] = b
             home.addSpacing(6)
@@ -320,14 +340,8 @@ class Menu:
             name: tile(categories, i, name, icon, partial(self.open, name))
             for i, (name, (icon, _)) in enumerate(SECTIONS.items())
         }
-        for name, subtitle in {
-            "Connections": "Wi-Fi and paired devices",
-            "Displays": "Layout, screenshots and RDP",
-            "Audio": "Speakers and microphone",
-            "Quick actions": "Focus, power and VPN",
-        }.items():
-            self.links[name].detail.setText(subtitle)
-            self.links[name].arrow.setPixmap(symbol("next", muted))
+        for link in self.links.values():
+            link.arrow.setPixmap(symbol("next", muted))
         home.addStretch()
         QApplication.instance().screenAdded.connect(self.screen_changed)
         QApplication.instance().screenRemoved.connect(self.screen_changed)
@@ -351,12 +365,11 @@ class Menu:
                 if selected
                 else ("Connect" if pin.target else "Unavailable")
             )
-            pin.detail.setText(f"{kind_text}  ·  {state}")
             pin.glyph.setPixmap(pin.selected_image if selected else pin.normal_image)
             pin.arrow.setText("✓" if selected else "")
             for child in pin.findChildren(QLabel):
                 child.setStyleSheet("color: white;" if selected else "")
-            pin.setAccessibleDescription(pin.detail.text())
+            pin.setAccessibleDescription(f"{kind_text}  ·  {state}")
             pin.style().unpolish(pin)
             pin.style().polish(pin)
 
@@ -559,7 +572,7 @@ class Menu:
         box.addWidget(
             QLabel(
                 "Press Right Ctrl + Space, then choose a size.\n"
-                "1   Native       2   Full HD       3   4K\n"
+                "1   Native       2   Full HD       3   4K       4   16:10\n"
                 "Live resizing requires server support."
             )
         )
