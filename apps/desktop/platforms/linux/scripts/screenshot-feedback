@@ -2,6 +2,7 @@
 """A short-lived, input-transparent cue. Never read the selection or an image."""
 
 from html import escape
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -98,38 +99,45 @@ def extras(data, prefs, message, preview):
             pass
 
 
-def visual(style, prefs, message, reduced):
-    if os.environ.get("XDG_SESSION_TYPE") != "wayland" or not os.environ.get(
-        "WAYLAND_DISPLAY"
-    ):
+def targets(target, screens):
+    """Return capture bounds relative to each intersecting logical output."""
+    if target == "active":
+        yield {"name": "", "full": True, "x": 0, "y": 0, "w": 0, "h": 0}
         return
-    os.environ.update(
-        QT_QPA_PLATFORM="wayland",
-        QT_WAYLAND_SHELL_INTEGRATION="layer-shell",
-        QT_QUICK_BACKEND="software",
-    )
-    from PyQt6.QtGui import QGuiApplication
-    from PyQt6.QtQml import QQmlApplicationEngine
-    from PyQt6.QtCore import QTimer, QUrl
-
-    app = QGuiApplication(["mods-screenshot-feedback"])
-    engine = QQmlApplicationEngine()
-    if reduced and style == "flash":
-        style = "glow"
-    config = dict(prefs, style=style, reduced=reduced, message=message)
-    engine.rootContext().setContextProperty("cue", config)
-    engine.load(QUrl.fromLocalFile(str(HERE.with_name("ScreenshotFeedback.qml"))))
-    if not engine.rootObjects():
-        return 1
-    QTimer.singleShot(prefs["duration"] + 35, app.quit)
-    return app.exec()
+    for name, (x, y, w, h) in screens:
+        if target == "all" or target == "screen " + name:
+            yield {"name": name, "full": True, "x": 0, "y": 0, "w": w, "h": h}
+        elif target.startswith("rect "):
+            try:
+                left, top, width, height = map(int, target.split()[1:])
+            except ValueError:
+                return
+            if width <= 0 or height <= 0 or max(width, height) > 65536:
+                return
+            if left < x + w and top < y + h and left + width > x and top + height > y:
+                yield {
+                    "name": name,
+                    "full": False,
+                    "x": left - x,
+                    "y": top - y,
+                    "w": width,
+                    "h": height,
+                }
 
 
 def main(args):
     if (
         len(args) not in (1, 2)
         or args[0] not in settings.EVENTS
-        or args[1:] not in ([], ["--preview"])
+        or args[1:]
+        not in (
+            [],
+            ["--preview"],
+            ["--await-copy"],
+            ["--page"],
+            ["--extras"],
+            ["--visual"],
+        )
     ):
         return 2
     data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
@@ -139,14 +147,61 @@ def main(args):
     style = data["style"]
     prefs = data["styles"][style]
     message = settings.EVENTS[args[0]]
-    if prefs["sound"] or prefs["notification"]:
+    if data["reduced"] and style == "flash":
+        style = "glow"
+    visual = dict(prefs, style=style, reduced=data["reduced"], message=message)
+    page = "--page" in args
+    render = (
+        style != "none"
+        and not page
+        and "--extras" not in args
+        and os.environ.get("XDG_SESSION_TYPE") == "wayland"
+        and os.environ.get("WAYLAND_DISPLAY")
+    )
+    if render:
+        os.environ.update(
+            QT_QPA_PLATFORM="wayland",
+            QT_WAYLAND_SHELL_INTEGRATION="layer-shell",
+            QT_QUICK_BACKEND="software",
+        )
+        from PyQt6.QtGui import QGuiApplication
+        from PyQt6.QtQml import QQmlComponent, QQmlEngine
+        from PyQt6.QtCore import QTimer, QUrl
+
+        app = QGuiApplication(["mods-screenshot-feedback"])
+        engine = QQmlEngine()
+        engine.rootContext().setContextProperty("cue", visual)
+        component = QQmlComponent(
+            engine, QUrl.fromLocalFile(str(HERE.with_name("ScreenshotFeedback.qml")))
+        )
+    target = "active"
+    if "--await-copy" in args or "--visual" in args:
+        target = sys.stdin.readline(256).strip()
+        if not target:
+            return 0  # Cancelled, failed, or the publisher exited.
+    if page:
+        # Only allow normalized presentation fields to leave the host.
+        print(
+            json.dumps(
+                {k: v for k, v in visual.items() if k not in ("sound", "notification")}
+            ),
+            flush=True,
+        )
+    if "--visual" not in args and (prefs["sound"] or prefs["notification"]):
         import threading
 
         threading.Thread(
-            target=extras, args=(data, prefs, message, len(args) == 2)
+            target=extras, args=(data, prefs, message, "--preview" in args)
         ).start()
-    if style != "none":
-        return visual(style, prefs, message, data["reduced"])
+    if render:
+        screens = [(s.name(), s.geometry().getRect()) for s in app.screens()]
+        views = [
+            component.createWithInitialProperties({"area": area})
+            for area in targets(target, screens)
+        ]
+        if any(views):
+            QTimer.singleShot(prefs["duration"] + 35, app.quit)
+            return app.exec()
     return 0
 
 

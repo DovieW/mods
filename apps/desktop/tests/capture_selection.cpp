@@ -23,6 +23,8 @@ int main(int argc, char **argv)
         QTest::mouseMove(view, QPoint(50, 200));
         QTest::mouseRelease(view, Qt::LeftButton, Qt::NoModifier, QPoint(50, 200));
     });
-    assert(selectRegion(frame, 1) == 0);
+    QRect selected;
+    assert(selectRegion(frame, 1, &selected) == 0);
+    assert(selected == QRect(50, 90, 230, 110));
     assert(frame == copy.copy(50, 90, 230, 110));
 }

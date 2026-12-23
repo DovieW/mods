@@ -1,5 +1,7 @@
-//! Fast path for the three existing KDE shortcuts. The KWin grant belongs
-//! only to the separate frame reader. This process owns the clipboard.
+#[path = "glow.rs"]
+mod glow;
+// Fast path for the three existing KDE shortcuts. The KWin grant belongs
+// only to the separate frame reader. This process owns the clipboard.
 use anyhow::{ensure, Result};
 use rusqlite::{Connection as Db, OpenFlags, OptionalExtension};
 use std::{
@@ -63,6 +65,28 @@ fn mode(pref: &str) -> &'static str {
     }
 }
 
+fn prepare(root: &Path) -> Option<std::process::Child> {
+    prepare_script(&crate::feedback::script(root)?, "--await-copy")
+}
+
+fn complete(mut child: std::process::Child, target: &str) {
+    if let Some(mut input) = child.stdin.take() {
+        let _ = writeln!(input, "{target}");
+    }
+    crate::feedback::reap(child);
+}
+
+fn prepare_script(script: &Path, mode: &str) -> Option<std::process::Child> {
+    Command::new(script)
+        .args(["copied", mode])
+        .process_group(0)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+}
+
 pub fn run(root: &Path, args: &[OsString]) -> Option<ExitCode> {
     if rustix::process::geteuid().is_root() || env::var_os("WAYLAND_DISPLAY").is_none() {
         return None;
@@ -87,6 +111,9 @@ pub fn run(root: &Path, args: &[OsString]) -> Option<ExitCode> {
         eprintln!("Screenshot Tools unavailable. Check Desktop Mods settings.");
         return Some(ExitCode::FAILURE);
     }
+    let mut native = None;
+    let mut cue = None;
+    let mut target = String::from("active");
     let bytes = if selected == "stdin" {
         // The compatibility scripts have already validated and unlinked their file.
         let mut png = Vec::new();
@@ -109,10 +136,16 @@ pub fn run(root: &Path, args: &[OsString]) -> Option<ExitCode> {
         {
             return None;
         }
+        native = directory("XDG_CONFIG_HOME", ".config")
+            .and_then(|p| glow::style(&p.join("mods/screenshot-feedback.json")));
+        if native.is_none() {
+            cue = prepare(root);
+        }
         let output = Command::new(exe)
+            .env("MODS_CUE_TARGET", "1")
             .arg(selected)
             .stdin(Stdio::null())
-            .stderr(Stdio::inherit())
+            .stderr(Stdio::piped())
             .output()
             .ok()?;
         // Never reopen a cancelled selector or write old data to the clipboard.
@@ -125,9 +158,39 @@ pub fn run(root: &Path, args: &[OsString]) -> Option<ExitCode> {
             }
             return None;
         }
+        target = std::str::from_utf8(&output.stderr)
+            .unwrap_or_default()
+            .lines()
+            .find_map(|line| line.strip_prefix("cue "))
+            .unwrap_or("unknown")
+            .to_owned();
         output.stdout
     };
-    match publish(root, bytes, start) {
+    match publish(bytes, start, || {
+        if let Some(style) = native {
+            let script = crate::feedback::script(root);
+            if style.extras {
+                if let Some(path) = &script {
+                    if let Ok(child) = Command::new(path).args(["copied", "--extras"]).spawn() {
+                        crate::feedback::reap(child);
+                    }
+                }
+            }
+            let _ = std::thread::Builder::new().spawn(move || {
+                if glow::show(style, &target).is_err() {
+                    if let Some(script) = script {
+                        if let Some(child) = prepare_script(&script, "--visual") {
+                            complete(child, &target);
+                        }
+                    }
+                }
+            });
+        } else if let Some(child) = cue {
+            complete(child, &target);
+        } else if selected == "stdin" {
+            crate::feedback::send(root, "copied");
+        }
+    }) {
         Ok(()) => Some(ExitCode::SUCCESS),
         Err(e) => {
             eprintln!("Screenshot clipboard unavailable: {e}");
@@ -202,7 +265,7 @@ impl Dispatch<Source, ()> for Selection {
     }
 }
 
-fn publish(root: &Path, bytes: Vec<u8>, start: Instant) -> Result<()> {
+fn publish(bytes: Vec<u8>, start: Instant, ready: impl FnOnce()) -> Result<()> {
     let connection = Connection::connect_to_env()?;
     let (globals, mut queue) = registry_queue_init::<Selection>(&connection)?;
     let qh = queue.handle();
@@ -229,7 +292,7 @@ fn publish(root: &Path, bytes: Vec<u8>, start: Instant) -> Result<()> {
     queue.roundtrip(&mut state)?;
     if !state.cancelled {
         eprintln!("PNG ready in {} ms", start.elapsed().as_millis());
-        crate::feedback::send(root, "copied");
+        ready();
     }
     while !state.cancelled {
         queue.blocking_dispatch(&mut state)?;

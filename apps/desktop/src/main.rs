@@ -76,11 +76,31 @@ fn dark_reader_request(value: &Value) -> Result<(), &'static str> {
 
 #[cfg(target_os = "linux")]
 fn screenshot_event(value: &Value) -> Option<&str> {
-    if value.as_object()?.len() != 2 || value["action"] != "screenshot-feedback" {
+    let expected = if value["surface"] == "page" { 3 } else { 2 };
+    if value.as_object()?.len() != expected || value["action"] != "screenshot-feedback" {
         return None;
     }
     let event = value["event"].as_str()?;
     matches!(event, "copied" | "attached" | "captured" | "saved").then_some(event)
+}
+
+#[cfg(target_os = "linux")]
+fn page_cue(root: &Path, kind: &str) -> Option<Value> {
+    use std::io::BufRead;
+    // Read just the visual response. A sound or notification can finish later.
+    let mut process = std::process::Command::new(feedback::script(root)?)
+        .args([kind, "--page"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .ok()?;
+    let mut line = String::new();
+    let out = process.stdout.take()?;
+    feedback::reap(process);
+    io::BufReader::new(out.take(4096))
+        .read_line(&mut line)
+        .ok()?;
+    serde_json::from_str(&line).ok()
 }
 
 fn handle(
@@ -96,6 +116,10 @@ fn handle(
             };
             if let Ok(exe) = env::current_exe() {
                 if let Some(root) = exe.parent() {
+                    if value["surface"] == "page" {
+                        let cue = page_cue(root, kind);
+                        return json!({"ok":true, "visual":cue});
+                    }
                     feedback::send(root, kind);
                 }
             }
@@ -403,6 +427,18 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn screenshot_feedback_accepts_only_fixed_outcomes() {
+        assert_eq!(
+            screenshot_event(
+                &json!({"action":"screenshot-feedback","event":"copied","surface":"page"})
+            ),
+            Some("copied")
+        );
+        assert_eq!(
+            screenshot_event(
+                &json!({"action":"screenshot-feedback","event":"copied","surface":"page","url":"extra"})
+            ),
+            None
+        );
         for event in ["copied", "attached", "captured", "saved"] {
             assert_eq!(
                 screenshot_event(&json!({"action":"screenshot-feedback","event":event})),

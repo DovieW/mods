@@ -118,6 +118,20 @@ int main(int argc, char **argv)
         return 3;
     }
     const auto values = reply.value();
+    // Keep metadata out of the PNG. Only the launcher consumes this private pipe.
+    const bool target = qEnvironmentVariableIsSet("MODS_CUE_TARGET");
+    QRect area;
+    if (target && mode == "window") {
+        // Use the ID returned with the image, even if focus has already changed.
+        auto query = QDBusMessage::createMethodCall("org.kde.KWin", "/KWin", "org.kde.KWin", "getWindowInfo");
+        query << values.value("windowId").toString();
+        const QDBusReply<QVariantMap> info = QDBusConnection::sessionBus().call(query, QDBus::Block, 60);
+        if (info.isValid()) {
+            const auto map = info.value();
+            area = QRect(map.value("x").toInt(), map.value("y").toInt(),
+                         map.value("width").toInt(), map.value("height").toInt());
+        }
+    }
     const int width = values.value("width").toInt();
     const int height = values.value("height").toInt();
     const int format = values.value("format").toInt();
@@ -130,10 +144,18 @@ int main(int argc, char **argv)
     close(fds[0]);
     const auto captured = timer.elapsed();
     if (mode == "region") {
-        const int result = selectRegion(raw, values.value("scale", 1).toDouble());
+        const int result = selectRegion(raw, values.value("scale", 1).toDouble(), &area);
         if (result)
             return result;
         timer.restart();
+    }
+    if (target) {
+        if (mode == "all")
+            fprintf(stderr, "cue all\n");
+        else if (mode == "monitor")
+            fprintf(stderr, "cue screen %s\n", qPrintable(values.value("screen").toString()));
+        else if (area.isValid())
+            fprintf(stderr, "cue rect %d %d %d %d\n", area.x(), area.y(), area.width(), area.height());
     }
     const auto image = std::move(raw).convertToFormat(QImage::Format_RGBA8888);
     if (image.isNull() || !encode(image))

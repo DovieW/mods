@@ -105,7 +105,7 @@ public:
     }
 };
 
-static int selectRegion(QImage &raw, double scale)
+static int selectRegion(QImage &raw, double scale, QRect *chosen = nullptr)
 {
     const auto screens = QGuiApplication::screens();
     QRect desktop;
@@ -128,6 +128,8 @@ static int selectRegion(QImage &raw, double scale)
     views.clear();
     if (result != 0 || state.dragging || state.rect.isEmpty())
         return 4;
+    if (chosen)
+        *chosen = state.rect;
     raw = raw.copy(state.pixels(state.rect));
     return raw.isNull() ? 1 : 0;
 }

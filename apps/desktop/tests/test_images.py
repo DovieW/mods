@@ -180,3 +180,31 @@ def test_shortcut_while_loading_is_applied_once_to_the_live_image(qtbot, tmp_pat
         assert isinstance(window, Editor)
         assert window.canvas.tool == "Crop"
         assert not menu.isVisible()
+
+
+def test_search_opens_screenshot_action_once_and_keeps_settings(qtbot, tmp_path, monkeypatch):
+    import catalog_window as module
+    monkeypatch.setattr(module, "QSettings", lambda *args: QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat))
+    desktop = Desktop(State(tmp_path / "data"))
+    desktop.present("home", [])
+    window = desktop.window
+    qtbot.addWidget(window)
+    window.query.setText("screenshot")
+    results = window.results
+    with patch.object(window, "run") as run:
+        for i in range(results.count()):
+            item = results.item(i)
+            owner, action = item.data(Qt.ItemDataRole.UserRole)
+            if owner != "screenshot-tools":
+                continue
+            results.scrollToItem(item)
+            qtbot.mouseClick(results.viewport(), Qt.MouseButton.LeftButton, pos=results.visualItemRect(item).center())
+            if action:
+                run.assert_called_once_with(action)
+                run.reset_mock()
+            else:
+                run.assert_not_called()
+        results.setCurrentRow(0)
+        results.setFocus()
+        qtbot.keyClick(results, Qt.Key.Key_Return)
+        run.assert_called_once_with(results.item(0).data(Qt.ItemDataRole.UserRole)[1])

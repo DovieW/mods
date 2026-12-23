@@ -6,19 +6,27 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub fn send(root: &Path, kind: &str) {
+pub fn script(root: &Path) -> Option<PathBuf> {
     let config = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".config")));
     if config.is_none_or(|p| !p.join("mods/screenshot-feedback.json").is_file()) {
-        return;
+        return None;
     }
     let script = root.join("platforms/linux/scripts/screenshot-feedback");
-    if !script.is_file() {
-        return;
-    }
-    if let Ok(mut child) = Command::new(script)
+    script.is_file().then_some(script)
+}
+
+pub fn reap(mut child: std::process::Child) {
+    let _ = std::thread::Builder::new().spawn(move || {
+        let _ = child.wait();
+    });
+}
+
+pub fn send(root: &Path, kind: &str) {
+    let Some(script) = script(root) else { return };
+    if let Ok(child) = Command::new(script)
         .arg(kind)
         .process_group(0)
         .stdin(Stdio::null())
@@ -26,8 +34,6 @@ pub fn send(root: &Path, kind: &str) {
         .stderr(Stdio::null())
         .spawn()
     {
-        let _ = std::thread::Builder::new().spawn(move || {
-            let _ = child.wait();
-        });
+        reap(child);
     }
 }

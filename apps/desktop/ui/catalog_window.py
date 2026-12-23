@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import Qt, QSize, QProcess, QSettings
+from PySide6.QtCore import Qt, QSize, QProcess, QSettings, QEvent
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
@@ -111,7 +111,9 @@ class CatalogWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self.navigate)
         self.query.textChanged.connect(self.populate)
         self.results.currentItemChanged.connect(self.detail_row)
-        self.results.itemActivated.connect(self.run_current)
+        self.results.itemClicked.connect(self.click_result)
+        self.results.itemActivated.connect(self.activate_result)
+        self.results.installEventFilter(self)
         self.query.returnPressed.connect(self.run_current)
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self.focus_search)
         QShortcut(QKeySequence("Escape"), self, activated=self.escape)
@@ -212,6 +214,27 @@ class CatalogWindow(QMainWindow):
         self.detail.setWidget(widget)
         return layout
 
+    def eventFilter(self, watched, event):
+        if watched is self.results and event.type() == QEvent.Type.KeyPress and event.key() in (
+                Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if not event.isAutoRepeat():
+                self.run_current()
+            return True
+        return super().eventFilter(watched, event)
+
+    def is_tool(self, item):
+        name, action = item.data(Qt.ItemDataRole.UserRole)
+        return bool(self.query.text().strip() and name == "screenshot-tools" and action)
+
+    def click_result(self, item):
+        if self.is_tool(item):
+            self.run_current()
+
+    def activate_result(self, item):
+        # Some desktops emit activated as well as clicked on a single press.
+        if not self.is_tool(item):
+            self.run_current()
+
     def run_current(self, *_args):
         if (item := self.results.currentItem()) and self.results.isVisible():
             identity, action = item.data(Qt.ItemDataRole.UserRole)
@@ -225,6 +248,18 @@ class CatalogWindow(QMainWindow):
             return
         name, selected = item.data(Qt.ItemDataRole.UserRole)
         data = describe(MODS[name], self.state)
+        if name == "screenshot-tools" and selected and self.query.text().strip():
+            action = ACTIONS[selected][1]
+            page = self.panel(action["name"])
+            page.addWidget(label(data["name"]))
+            launch = button(action["name"], lambda: self.run(selected))
+            launch.setEnabled(data["enabled"] and data["available"])
+            page.addWidget(launch)
+            for warning in data["remediation"]:
+                page.addWidget(label(warning))
+            page.addWidget(button("Screenshot Tools settings", lambda: self.populate(selected=name)))
+            page.addStretch()
+            return
         page = self.panel(data["name"])
         page.addWidget(label(data["description"]))
         controls = QHBoxLayout()

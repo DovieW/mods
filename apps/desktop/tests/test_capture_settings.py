@@ -158,3 +158,28 @@ def test_cancel_does_not_call_fallback(monkeypatch):
     monkeypatch.setattr(image_source.subprocess, "run", fallback)
     assert image_source.capture()[0].isNull()
     assert not fallback.called
+
+
+def test_cues_are_bound_to_original_logical_target():
+    targets = runpy.run_path(str(script))["targets"]
+    screens = [("above", (-100, -900, 1600, 900)), ("below", (0, 0, 1600, 900))]
+    assert [t["name"] for t in targets("all", screens)] == ["above", "below"]
+    assert [t["name"] for t in targets("screen above", screens)] == ["above"]
+    assert not list(targets("screen unplugged", screens))
+    assert not list(targets("rect 20 30 -1 200", screens))
+    assert not list(targets("unknown", screens))
+    assert [
+        (t["name"], t["x"], t["y"]) for t in targets("rect 100 -30 90 50", screens)
+    ] == [
+        ("above", 200, 870),
+        ("below", 100, -30),
+    ]
+
+
+def test_page_feedback_only_returns_visual_preferences(capsys):
+    prefs.save({"style": "label", "message": "private"})
+    assert runpy.run_path(str(script))["main"](["copied", "--page"]) == 0
+    value = json.loads(capsys.readouterr().out)
+    assert value["message"] == "Image copied"
+    assert value["style"] == "label"
+    assert not ({"tone", "notification", "volume", "sound"} & value.keys())

@@ -48,6 +48,13 @@ Audio uses pactl. Optional commands may be missing on other Linux systems.
 
 ### Screenshot feedback on KDE
 
+Select a screenshot action in search to run it. Select **Screenshot Tools**
+for settings. Fast captures draw feedback on the original display, window
+or selected rectangle. Edge glow draws directly on Wayland after clipboard
+publication. Browser Mods 0.33.1 and later can draw in the source page or
+crop selection via the optional desktop connection. Protected pages and
+hidden tabs may suppress visual feedback.
+
 Open **Desktop Mods → Screenshot Tools → Screenshot feedback**. None is
 selected initially. Sound and Notification start off for each style, including
 None. Try Preview without capturing anything. All styles share one tone,
