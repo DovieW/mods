@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from typing import Any
 
 
@@ -164,7 +165,9 @@ def activate(source: str, session_id: str) -> None:
 def deactivate(source: str, session_id: str) -> None:
     state = load_state()
     key = f"{source}:{session_id}"
-    state["sessions"].pop(key, None)
+    if key not in state["sessions"]:
+        return
+    del state["sessions"][key]
     current = panel_states()
     if state["sessions"]:
         save_state(state)
@@ -174,6 +177,27 @@ def deactivate(source: str, session_id: str) -> None:
     set_panels(restore_states(current, state["original"]))
     STATE_FILE.unlink(missing_ok=True)
     log(f"deactivated {key}; restored panel visibility")
+
+
+def taskbar(action: str) -> None:
+    state = load_state()
+    current = panel_states()
+    remote = bool(state["sessions"])
+    preferred = restore_states(current, state["original"]) if remote else current
+    visible = all(panel["hiding"] == "none" for panel in preferred)
+    if action == "mode":
+        print(json.dumps({"visible": visible, "remote": remote}))
+        return
+    show = not visible if action == "toggle" else action == "show"
+    desired = [{"id": p["id"], "hiding": "none" if show else "autohide"} for p in current]
+    if remote:
+        state["original"] = desired
+        save_state(state)
+        desired = visible_states(current)
+    if current != desired:
+        set_panels(desired)
+        if panel_states() != desired:
+            raise RuntimeError("Plasma did not apply taskbar visibility")
 
 
 def status() -> None:
@@ -186,26 +210,37 @@ def status() -> None:
 
 
 def main() -> int:
-    if len(sys.argv) < 2 or sys.argv[1] not in {"activate", "deactivate", "status"}:
+    simple = {"mode", "toggle", "show", "autohide", "status"}
+    if len(sys.argv) < 2 or sys.argv[1] not in simple | {"activate", "deactivate"}:
         print(
-            "usage: remote-panel activate|deactivate SOURCE SESSION | status",
+            "usage: remote-panel activate|deactivate SOURCE SESSION | status | mode | toggle | show | autohide",
             file=sys.stderr,
         )
         return 2
     action = sys.argv[1]
-    if action != "status" and len(sys.argv) != 4:
+    if len(sys.argv) != (2 if action in simple else 4):
         print(f"remote-panel {action} requires SOURCE and SESSION", file=sys.stderr)
         return 2
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     try:
+        # Plasma can still be starting at XDG autostart. Wait outside the lock.
+        if action in {"show", "autohide"}:
+            for _ in range(30):
+                try:
+                    panel_states()
+                    break
+                except RuntimeError:
+                    time.sleep(1)
         with LOCK_FILE.open("w", encoding="utf-8") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if action == "activate":
                 activate(sys.argv[2], sys.argv[3])
             elif action == "deactivate":
                 deactivate(sys.argv[2], sys.argv[3])
-            else:
+            elif action == "status":
                 status()
+            else:
+                taskbar(action)
     except Exception as error:
         log(f"{action} failed: {error}")
         print(f"remote-panel {action} failed: {error}", file=sys.stderr)

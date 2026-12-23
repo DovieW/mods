@@ -34,7 +34,7 @@ import screenshot_target
 
 SECTIONS = {
     "Connections": ("network-wireless", ()),
-    "Displays": ("video-display", ("layout", "lights")),
+    "Displays": ("video-display", ("layout", "taskbar", "lights")),
     "Audio": ("audio-volume-high", ("audio",)),
     "Quick actions": ("system-run", ("base", "power", "tailscale")),
 }
@@ -456,6 +456,8 @@ class Menu:
             self.submit(query, show, lambda e: show(e, True))
 
         load("layout", display.screens, self.displays)
+        panel = str(Path(__file__).with_name("remote-panel"))
+        load("taskbar", lambda: json.loads(run(panel, "mode")), self.taskbar)
         load("lights", display.lights, self.lights)
         load("audio", actions.audio, self.audio)
         load(
@@ -578,6 +580,16 @@ class Menu:
         )
         box.addWidget(button("Back", dialog.reject))
         dialog.exec()
+
+    def taskbar(self, box, mode):
+        label = "Show taskbar" + (" after disconnect" if mode["remote"] else "")
+        control = button(
+            label + ("  ·  On" if mode["visible"] else "  ·  Auto-hide"),
+            lambda: self.command(str(Path(__file__).with_name("remote-panel")), "toggle"),
+            mode["visible"],
+        )
+        control.setToolTip("Resets at login. Remote Desktop keeps the taskbar visible while connected.")
+        box.addWidget(control)
 
     def displays(self, box, outputs):
         labels = row(box)

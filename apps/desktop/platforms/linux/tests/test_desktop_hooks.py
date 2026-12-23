@@ -67,3 +67,28 @@ class IntegrationTests(unittest.TestCase):
             [{"id": 74, "hiding": "autohide"}],
         )
         self.assertEqual(restored, [{"id": 149, "hiding": "autohide"}])
+
+    def test_taskbar_login_toggle_and_remote_restore(self):
+        from unittest.mock import patch
+        module = runpy.run_path(str(ROOT / "scripts/remote-panel"))
+        live = [{"id": 24, "hiding": "autohide"}]
+        state = {"sessions": {}, "original": []}
+        def apply(panels):
+            live[:] = panels
+        with patch.dict(module["taskbar"].__globals__, {
+            "panel_states": lambda: list(live), "set_panels": apply,
+            "load_state": lambda: state, "save_state": lambda _: None,
+            "log": lambda _: None, "STATE_FILE": unittest.mock.Mock(),
+        }):
+            module["taskbar"]("show")
+            module["deactivate"]("krdp", "absent")
+            self.assertEqual(live[0]["hiding"], "none")
+            module["activate"]("krdp", "test")
+            module["taskbar"]("toggle")
+            self.assertEqual(live[0]["hiding"], "none")
+            module["deactivate"]("krdp", "test")
+            self.assertEqual(live[0]["hiding"], "autohide")
+            module["taskbar"]("toggle")
+            self.assertEqual(live[0]["hiding"], "none")
+            module["taskbar"]("autohide")
+            self.assertEqual(live[0]["hiding"], "autohide")
