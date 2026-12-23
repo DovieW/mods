@@ -399,6 +399,7 @@ class Providers(QDialog):
         for feature, w in self.perms.items():
             supported = {
                 "browser-text": "general" in tasks,
+                "browser-forms": key == "openai",
                 "browser-audio": "transcription" in tasks and cfg["kind"] != "custom",
                 "screenshot-tools": "vision" in tasks,
                 "kol": cfg["kind"]
@@ -436,6 +437,7 @@ class Providers(QDialog):
             )
             caption = {
                 "browser-text": "Page Scripts explanations",
+                "browser-forms": "Form Fill field matching",
                 "browser-audio": "Meeting and voice tools",
                 "kol": "Kol",
             }.get(feature, api.FEATURES[feature])
@@ -455,7 +457,7 @@ class Providers(QDialog):
             entry.setChecked(settings.get(task, True))
         children = [
             self.perms[name]
-            for name in ("browser-text", "browser-audio")
+            for name in ("browser-text", "browser-audio", "browser-forms")
             if self.perms[name].isEnabled()
         ]
         self.browser.setEnabled(bool(children))
@@ -470,7 +472,7 @@ class Providers(QDialog):
             self.browser.setText("Browser Mods")
 
     def toggle_browser(self, on):
-        for name in ("browser-text", "browser-audio"):
+        for name in ("browser-text", "browser-audio", "browser-forms"):
             if self.perms[name].isEnabled():
                 self.grant(name, on, False)
         self.refresh()

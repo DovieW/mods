@@ -31,6 +31,7 @@ TASKS = {
 FEATURES = {
     "screenshot-tools": "Screenshot Tools",
     "browser-text": "Browser Mods · Text",
+    "browser-forms": "Browser Mods · Form Fill",
     "browser-audio": "Browser Mods · Meeting and voice tools",
     "kol": "Kol · Audio and text",
     "imagegen": "ImageGen · Images",
@@ -267,6 +268,12 @@ def browser(request, state):
     """Native host can submit text to a selected local profile. It never receives a credential."""
     if not state.enabled("browser-integration") or not state.enabled("ai-providers"):
         raise ValueError("Integration disabled.")
+    if request.get("action") == "mods-form-decisions":
+        if not allowed(state, "openai", "browser-forms"):
+            raise ValueError("Form Fill access declined.")
+        from form_decisions import classify
+
+        return classify(request, fetch)
     from accounts import load
 
     items = load(state)
