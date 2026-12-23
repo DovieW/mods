@@ -1,5 +1,6 @@
 """Desktop entry points owned by the existing Qt session."""
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
+from catalog import SYSTEM
 
 
 def install_tray(app, desktop):
@@ -16,6 +17,9 @@ def install_tray(app, desktop):
     ):
         entry = menu.addAction(label)
         entry.triggered.connect(lambda checked=False, name=action: desktop.present(name, []))
+    if SYSTEM == "linux":
+        from video_earphones import add_video_earphones
+        add_video_earphones(app, menu)
     menu.setDefaultAction(menu.actions()[0])
     tray.setContextMenu(menu)
 

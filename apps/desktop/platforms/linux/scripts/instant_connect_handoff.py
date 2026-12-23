@@ -31,7 +31,7 @@ def release_earbuds(config, address):
     return None
 
 
-def request_android_mods(config, action, address):
+def request_android_mods(config, action, address=None):
     host, port, token = config["host"], config["port"], config["token"]
     if (
         not isinstance(host, str)
@@ -43,20 +43,36 @@ def request_android_mods(config, action, address):
     ):
         raise ValueError("Invalid Android Mods endpoint or token")
 
-    expected = {"release": "disconnected", "connect": "connected"}[action]
-    if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", address):
-        raise ValueError("Invalid Bluetooth address")
+    states = {"release": "disconnected", "connect": "connected",
+              "video-release": "disconnected", "video-target": "available"}
+    expected = states[action]
+    address_pattern = r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}"
+    if action == "video-target":
+        if address is not None:
+            raise ValueError("Unexpected target")
+        payload = {}
+    else:
+        if not isinstance(address, str) or not re.fullmatch(address_pattern, address):
+            raise ValueError("Invalid Bluetooth address")
+        payload = {"address": address.upper()}
     connection = http.client.HTTPConnection(host, port, timeout=12)
     try:
         connection.request(
             "POST", f"/v1/bluetooth/{action}",
-            body=json.dumps({"address": address.upper()}),
+            body=json.dumps(payload),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"},
         )
         with connection.getresponse() as response:
             if response.status != 200:
                 raise ValueError(f"Android Mods returned HTTP {response.status}")
-            state = json.loads(response.read(1024))["state"]
+            reply = json.loads(response.read(1024))
+            state = reply["state"]
+            if action == "video-target":
+                target = reply.get("address")
+                if (state != expected or not isinstance(target, str)
+                        or not re.fullmatch(address_pattern, target)):
+                    raise ValueError("No eligible earphones")
+                return target.upper()
             if state not in (expected, "not_paired"):
                 raise ValueError(f"Android Mods did not confirm {expected}")
             return state

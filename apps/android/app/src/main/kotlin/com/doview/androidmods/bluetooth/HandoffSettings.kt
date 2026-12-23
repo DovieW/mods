@@ -40,6 +40,7 @@ internal fun HandoffSettings(enabled: Boolean, setEnabled: (Boolean) -> Unit) {
     val prefs = remember { context.handoffPrefs() }
     val status by HandoffService.status.collectAsStateWithLifecycle()
     var probe by remember { mutableStateOf<String?>(null) }
+    var video by remember { mutableStateOf(prefs.getBoolean(VIDEO_EARPHONES, false)) }
     var fallback by remember { mutableStateOf(prefs.getBoolean("allow-pause", false)) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -57,6 +58,11 @@ internal fun HandoffSettings(enabled: Boolean, setEnabled: (Boolean) -> Unit) {
                 }
             }) { Text("Check privileged bridge") }
             probe?.let { Text(it) }
+            Toggle("Let video playback on my computer take my earphones", video) {
+                video = it
+                prefs.edit().putBoolean(VIDEO_EARPHONES, it).apply()
+            }
+            Text("Shares the most recently connected pair still available for media with your paired computer. Skips calls, recording and phone playback. Never pauses Bluetooth.")
             Toggle("Allow 30-second radio pause when targeted release is unavailable", fallback) {
                 fallback = it
                 prefs.edit().putBoolean("allow-pause", it).apply()

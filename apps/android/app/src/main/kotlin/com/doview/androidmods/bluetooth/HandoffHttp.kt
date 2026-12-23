@@ -10,9 +10,11 @@ import kotlinx.serialization.json.JsonPrimitive
 internal enum class HandoffAction(val path: String, val command: String) {
     RELEASE("/v1/bluetooth/release", "release"),
     CONNECT("/v1/bluetooth/connect", "connect"),
+    VIDEO_TARGET("/v1/bluetooth/video-target", "video-target"),
+    VIDEO_RELEASE("/v1/bluetooth/video-release", "release"),
 }
 
-internal data class HandoffReply(val code: Int, val state: String) {
+internal data class HandoffReply(val code: Int, val state: String, val address: String? = null) {
     fun send(output: OutputStream) {
         val reason = when (code) {
             200 -> "OK"
@@ -24,7 +26,10 @@ internal data class HandoffReply(val code: Int, val state: String) {
             504 -> "Gateway Timeout"
             else -> "Service Unavailable"
         }
-        val body = "{\"state\":\"$state\"}"
+        val body = JsonObject(buildMap {
+            put("state", JsonPrimitive(state))
+            if (address != null) put("address", JsonPrimitive(address))
+        }).toString()
         output.write(("HTTP/1.1 $code $reason\r\nContent-Type: application/json\r\n" +
             "Content-Length: ${body.length}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n$body").encodeToByteArray())
         output.flush()
@@ -74,6 +79,10 @@ internal class HandoffHttp(private val token: String) {
             val count = input.read(payload, read, length - read)
             if (count < 0) return malformed
             read += count
+        }
+        if (action == HandoffAction.VIDEO_TARGET) {
+            if (payload.decodeToString() != "{}") return malformed
+            return operate(action, "")
         }
         val address = runCatching {
             val objectValue = Json.parseToJsonElement(payload.decodeToString()) as JsonObject

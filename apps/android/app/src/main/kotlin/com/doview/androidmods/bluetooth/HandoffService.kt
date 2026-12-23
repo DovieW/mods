@@ -51,6 +51,7 @@ private fun InetAddress.isTailnetV4(): Boolean = this is Inet4Address &&
 
 class HandoffService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var video: VideoEarphones? = null
     private val operations = handoffOperations
     private val clientSlots = Semaphore(4)
     private val prefs by lazy { handoffPrefs() }
@@ -72,6 +73,7 @@ class HandoffService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("Bluetooth audio handoff").setContentIntent(settings).setOngoing(true).build())
         if (!running) {
+            video = VideoEarphones(this).also { it.start() }
             running = true
             scope.launch { supervise() }
         }
@@ -176,6 +178,12 @@ class HandoffService : Service() {
                 prefs.getString("paused-device", null) == device && prefs.contains(RESTORE))
                 HandoffReply(200, "disconnected") else HandoffReply(409, "radio_unavailable")
         }
+        if (action == HandoffAction.VIDEO_TARGET || action == HandoffAction.VIDEO_RELEASE) {
+            if (prefs.contains(RESTORE)) return HandoffReply(409, "radio_pause_in_progress")
+            val current = video?.target(radio) ?: return HandoffReply(409, "no_video_target")
+            if (action == HandoffAction.VIDEO_TARGET) return HandoffReply(200, "available", current)
+            if (current != device) return HandoffReply(409, "target_changed")
+        }
         if (radio.bondedDevices.none { it.address == device }) return HandoffReply(200, "not_paired")
         val startedAt = SystemClock.elapsedRealtime()
         val result = HandoffBridge.run(this, action.command, device)
@@ -238,6 +246,8 @@ class HandoffService : Service() {
     } == true
 
     override fun onDestroy() {
+        video?.stop()
+        video = null
         running = false
         scope.cancel()
         status.value = "Listener stopped"

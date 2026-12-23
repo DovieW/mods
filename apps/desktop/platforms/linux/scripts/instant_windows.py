@@ -29,6 +29,13 @@ function snapshot(w) {
     return w ? {id:id(w), desktops:w.desktops.map(d => d.id), pinned:w.onAllDesktops} : null;
 }
 function perform() {
+    if (req.op === "video") {
+        if (!active || !visible(active)) return {source:""};
+        const app = String(active.resourceClass).toLowerCase();
+        const browser = /^(google-chrome(-stable)?|chrome|chromium(-browser)?|brave-browser|firefox|microsoft-edge)$/.test(app);
+        const youtube = browser && / - YouTube(?: [—–-] .*|$)/.test(active.caption);
+        return {source:app === "mpv" ? "mpv" : youtube ? "youtube" : "", process:active.pid};
+    }
     if (req.op === "menu-pin") {
         const menu = workspace.stackingOrder.find(w => !w.deleted && !w.transient &&
             w.pid === req.pid && String(w.resourceClass) === "io.github.doview.instant-wifi-connect");
