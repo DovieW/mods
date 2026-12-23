@@ -11,7 +11,10 @@ Personal tools for Android, Chromium browsers and desktop computers. Build any p
 
 The [local actions SDK](shared/actions/README.md) provides the routine format, catalog, examples and Kotlin, TypeScript and Python implementations. Use a local action in one app or bind it to an NFC tag on Android.
 
-The [build workflow](.github/workflows/build.yml) runs tests and builds from source on standard hosted runners. It has read access to source and no deployment credentials. Pull requests cannot sign or release software through this workflow. Successful builds on main keep test artifacts for one day. These include the unpacked extension, unsigned ARM64 APK and Desktop build components for Linux and Windows (without deployment bindings, unsuitable for installation).
+Build and test locally. The [manual Windows fallback](.github/workflows/build.yml)
+only runs on explicit dispatch from main. It has read-only source access and
+retains Windows components for one day. They lack deployment bindings and
+cannot be used directly for upgrades.
 
 Android release builds are unsigned. Use a disposable emulator for debug builds. Desktop source builds use offline updates and a placeholder for the managed Relay endpoint. Use a personal Relay for pairing. Keep signing keys, machine configuration, local histories, provider credentials and real evaluation data outside Git. When testing changes, use isolated profiles to protect existing installations.
 
