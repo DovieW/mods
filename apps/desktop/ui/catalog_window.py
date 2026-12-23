@@ -285,6 +285,12 @@ class CatalogWindow(QMainWindow):
             else:
                 action_grid.addWidget(item, index, 0)
         if name == "screenshot-tools":
+            if SYSTEM == "linux":
+                from capture_window import CaptureSettings
+                page.addWidget(title("Screenshot feedback", 1.1))
+                controls = CaptureSettings()
+                controls.setEnabled(data["available"] and enabled)
+                page.addWidget(controls)
             from feature_models import ScreenshotModels
             page.addWidget(title("Model settings",1.1))
             page.addWidget(ScreenshotModels(self.state))

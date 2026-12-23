@@ -1,7 +1,7 @@
 [package]
 name = "desktop-mods"
 default-run = "desktop-mods"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2021"
 
 [dependencies]
@@ -36,7 +36,7 @@ chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 wl-clipboard-rs = "0.9.4"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client","staging"] }
-rustix = { version = "1", features = ["event"] }
+rustix = { version = "1", features = ["event", "process"] }
 
 [dependencies.aes-gcm]
 version = "0.10"

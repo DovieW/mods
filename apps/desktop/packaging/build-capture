@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+# Qt provides KWin's image formats and the platform D-Bus transport.
+exec c++ -std=c++17 -O2 -fPIC -Wall -Wextra -Werror platforms/linux/capture/snapshot.cpp \
+    -o "$1" $(pkg-config --cflags --libs Qt6Gui Qt6DBus libpng)

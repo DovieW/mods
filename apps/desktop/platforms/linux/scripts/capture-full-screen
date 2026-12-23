@@ -117,6 +117,13 @@ def open_portal_png(path, pictures, started_ns):
         raise
 
 
+def publish():
+    launcher = os.environ.get("MODS_LAUNCHER")
+    if launcher and os.environ.get("WAYLAND_DISPLAY") and os.access(launcher, os.X_OK):
+        os.execv(launcher, [launcher, "_publish-png"])
+    os.execvp("wl-copy", ["wl-copy", "--foreground", "--type", "image/png"])
+
+
 def capture_single(target_flag):
     with tempfile.TemporaryDirectory(prefix="mods-screenshot-") as directory:
         path = Path(directory) / "capture.png"
@@ -134,7 +141,7 @@ def capture_single(target_flag):
             Path(directory).rmdir()
             print(f"PNG ready from Spectacle ({target_flag}).", flush=True)
             os.dup2(png.fileno(), 0)
-            os.execvp("wl-copy", ["wl-copy", "--foreground", "--type", "image/png"])
+            publish()
 
 
 def main():
@@ -175,7 +182,7 @@ def main():
                 return 0
             print("Full-screen PNG ready from the KDE portal.", flush=True)
             os.dup2(png.fileno(), 0)
-            os.execvp("wl-copy", ["wl-copy", "--foreground", "--type", "image/png"])
+            publish()
     except (CaptureError, GLib.Error, OSError) as error:
         print(f"Full-screen capture failed. {error}", file=sys.stderr)
         return 1

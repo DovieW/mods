@@ -1,4 +1,10 @@
 //! Stable entry point. Keep Chrome native messaging in desktop-mods.
+#[cfg(target_os = "linux")]
+#[path = "mods/capture.rs"]
+mod capture;
+#[cfg(target_os = "linux")]
+#[path = "../feedback.rs"]
+mod feedback;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -77,6 +83,10 @@ fn run() -> std::io::Result<ExitCode> {
         return launch(companion);
     }
     let args: Vec<_> = env::args_os().skip(1).collect();
+    #[cfg(target_os = "linux")]
+    if let Some(result) = capture::run(&root, &args) {
+        return Ok(result);
+    }
     if args.len() == 1 && (args[0] == "--version" || args[0] == "version") {
         println!("Desktop Mods {}", env!("CARGO_PKG_VERSION"));
         return Ok(ExitCode::SUCCESS);

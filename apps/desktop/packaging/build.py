@@ -74,6 +74,7 @@ def build(root):
         copy(root, name)
     if not WINDOWS:
         copy(root, "platforms/linux")
+        run(PACK / "build-capture", (root / "mods-kde-capture").resolve())
     for folder in ("capabilities", "design/brand", "design/icons"):
         shutil.copytree(SHARED / folder, root / "shared" / folder)
     actions = root / "shared/actions"

@@ -29,12 +29,11 @@ esac
     exit 1
 }
 
-wl-copy --foreground --type image/png < "$capture" &
-clipboard_owner=$!
-
-# CopyQ must read from a stable clipboard owner. Flameshot's transient provider
-# can disappear while KSystemClipboard is fetching PNG data and crash the
-# monitor; wl-copy remains alive until another clipboard owner replaces it.
+# Open the file before removing its name. A background redirection races unlink.
+exec 3< "$capture"
 unlink "$capture"
 trap - EXIT
-wait "$clipboard_owner"
+if [[ -n "${WAYLAND_DISPLAY:-}" && -x "${MODS_LAUNCHER:-}" ]]; then
+    exec "$MODS_LAUNCHER" _publish-png <&3
+fi
+exec wl-copy --foreground --type image/png <&3

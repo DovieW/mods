@@ -16,6 +16,8 @@ mod clipboard_history;
 mod codex;
 mod codex_local;
 mod desktops;
+#[cfg(target_os = "linux")]
+mod feedback;
 mod focus_channel;
 mod migration;
 mod openai;
@@ -72,12 +74,33 @@ fn dark_reader_request(value: &Value) -> Result<(), &'static str> {
     return backend::dark_reader_keypress();
 }
 
+#[cfg(target_os = "linux")]
+fn screenshot_event(value: &Value) -> Option<&str> {
+    if value.as_object()?.len() != 2 || value["action"] != "screenshot-feedback" {
+        return None;
+    }
+    let event = value["event"].as_str()?;
+    matches!(event, "copied" | "attached" | "captured" | "saved").then_some(event)
+}
+
 fn handle(
     request: io::Result<Value>,
     send: fn() -> Result<(), &'static str>,
     rdp_active: fn() -> io::Result<bool>,
 ) -> Value {
     match request {
+        #[cfg(target_os = "linux")]
+        Ok(value) if value["action"] == "screenshot-feedback" => {
+            let Some(kind) = screenshot_event(&value) else {
+                return json!({"ok":false,"code":"invalid_request"});
+            };
+            if let Ok(exe) = env::current_exe() {
+                if let Some(root) = exe.parent() {
+                    feedback::send(root, kind);
+                }
+            }
+            json!({"ok":true})
+        }
         Ok(value) if value == json!({"action":"status"}) => {
             json!({"ok":true,"version":VERSION,"ready":backend::ready()})
         }
@@ -377,6 +400,23 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn screenshot_feedback_accepts_only_fixed_outcomes() {
+        for event in ["copied", "attached", "captured", "saved"] {
+            assert_eq!(
+                screenshot_event(&json!({"action":"screenshot-feedback","event":event})),
+                Some(event)
+            );
+        }
+        for value in [
+            json!({"action":"screenshot-feedback","event":"copied","text":"not allowed"}),
+            json!({"action":"screenshot-feedback","event":"capture"}),
+            json!({"action":"screenshot-feedback","event":null}),
+        ] {
+            assert!(screenshot_event(&value).is_none());
+        }
+    }
     use super::*;
     #[test]
     fn rejects_expired_or_extra_dark_reader_arguments() {

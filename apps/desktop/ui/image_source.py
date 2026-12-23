@@ -91,6 +91,11 @@ def stage(image):
 
 
 def capture():
+    if SYSTEM == "linux":
+        from capture_settings import region
+        data = region()
+        if data is not None:
+            return (QImage.fromData(data, "PNG"), "Region capture") if data else (QImage(), "")
     with tempfile.TemporaryDirectory() as temp:
         output = Path(temp) / "capture.png"
         if SYSTEM == "windows":

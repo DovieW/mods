@@ -285,6 +285,9 @@ class Editor(QMainWindow):
 
     def copy(self):
         QApplication.clipboard().setImage(flattened(self.document.image))
+        if QApplication.clipboard().ownsClipboard():
+            from capture_settings import feedback
+            feedback("copied")
         self.statusBar().showMessage("Copied the flattened image.")
 
     def save(self):
@@ -292,6 +295,8 @@ class Editor(QMainWindow):
         if path:
             try:
                 export(self.document.image, path)
+                from capture_settings import feedback
+                feedback("saved")
                 self.saved = self.document.image.cacheKey()
                 self.refresh()
                 return True

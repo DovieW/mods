@@ -20,6 +20,7 @@ class AskDialog(QDialog):
         super().__init__()
         self.setWindowTitle("Ask AI")
         self.resize(620, 445)
+        self.feedback = settings.get("feedback")
         self.copy_response = settings["copyResponse"]
 
         self.transcript = QScrollArea()
@@ -209,6 +210,8 @@ class AskDialog(QDialog):
             self.copy_message(message)
         elif self.pending_question is None:
             copied = code == 0 and status == QProcess.ExitStatus.NormalExit
+            if copied and self.feedback:
+                QProcess.startDetached(self.feedback, ["text"])
             self.status.setText("Copied to clipboard." if copied else "Could not copy to the clipboard.")
 
     def clipboard_failed(self, error):

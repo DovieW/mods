@@ -46,6 +46,42 @@ remain separate. The existing session integrations require KDE Plasma 6,
 KScreen with native mirroring, system PyQt6, dbus-python and PyGObject.
 Audio uses pactl. Optional commands may be missing on other Linux systems.
 
+### Screenshot feedback on KDE
+
+Open **Desktop Mods → Screenshot Tools → Screenshot feedback**. None is
+selected initially. Sound and Notification start off for each style, including
+None. Try Preview without capturing anything. All styles share one tone,
+volume and notification message. Leave the message blank for the actual
+result or include `{result}` anywhere in your own message. Do Not Disturb
+silences automatic sounds and notifications.
+
+| Visual | Options |
+| --- | --- |
+| None | Optional sound and notification only |
+| Edge glow | Edges, color, width and duration |
+| Checkmark | Corner, color, size and duration |
+| Label | Corner, color, text size, detail and duration |
+| Flash | Color, intensity and duration |
+
+Reduce motion disables fading and replaces the flash with a steady edge.
+Each profile saves local settings in `~/.config/mods/screenshot-feedback.json`.
+Browser Mods can report a successful action through its optional desktop
+connection. Only a fixed result name travels over that connection.
+
+**Use fast KWin capture** registers the installed `mods-kde-capture` executable
+for KDE ScreenShot2 in the user's applications directory. It captures only on
+request. Only the helper needs the KDE grant. No image is stored for feedback.
+Turn this off to remove the entry and use the KDE portal, Spectacle and
+Flameshot again. The fast path uses Wayland, Qt 6 and libpng. The visual cues
+use system PyQt6 QtQuick and KDE LayerShellQt. Tones use PipeWire.
+
+Print uses the target chosen in Instant Menu. Alt+Print and Meta+Print copy
+the active window. Meta+Shift+S copies a rectangle. Release the mouse to copy,
+or press Escape or right-click to cancel. Meta+Ctrl+Shift+S opens the editor
+instead. Meta+Shift+T extracts text and Meta+Shift+L opens Ask. These two
+actions retain the existing AI provider controls. Plain image capture stays
+local. Selecting a region for editing or Ask leaves the clipboard untouched.
+
 ### Obsidian
 
 The optional Obsidian Mods command uses Node.js 24 or later and a separate

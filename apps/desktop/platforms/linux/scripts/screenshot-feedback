@@ -1,0 +1,154 @@
+#!/usr/bin/python3 -IB
+"""A short-lived, input-transparent cue. Never read the selection or an image."""
+
+from html import escape
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve()
+sys.path.insert(0, str(HERE.parents[3] / "ui"))
+import capture_settings as settings  # noqa: E402
+
+
+def audio(tone, volume):
+    import array
+    import math
+
+    duration, low, high = {
+        "tick": (0.06, 1550, 1250),
+        "drop": (0.13, 1000, 450),
+        "chime": (0.24, 660, 990),
+        "soft": (0.10, 530, 700),
+    }[tone]
+    count = int(duration * 48000)
+    samples = array.array("h")
+    for i in range(count):
+        x = i / count
+        t = 2 * math.pi * i / 48000
+        envelope = min(i / 220, 1) * (1 - x) ** 2
+        wave = math.sin(t * (low + x * (high - low) / 2))
+        if tone == "chime":
+            wave = 0.6 * math.sin(t * low) + 0.4 * math.sin(t * high)
+        samples.append(round(120 * volume * envelope * wave))
+    return samples.tobytes()
+
+
+def dnd():
+    try:
+        output = subprocess.run(
+            [
+                "/usr/bin/busctl",
+                "--user",
+                "get-property",
+                "org.freedesktop.Notifications",
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+                "Inhibited",
+            ],
+            capture_output=True,
+            timeout=0.4,
+            check=True,
+        )
+        return output.stdout.strip() != b"b false"
+    except (subprocess.SubprocessError, OSError):
+        return True
+
+
+def extras(data, prefs, message, preview):
+    if not preview and dnd():
+        return
+    commands = []
+    if prefs["notification"]:
+        text = data["message"].strip().replace("{result}", message) or message
+        commands.append(
+            (
+                [
+                    "/usr/bin/notify-send",
+                    "--app-name=Screenshot Tools",
+                    "--transient",
+                    "--expire-time=1600",
+                    "--hint=string:x-canonical-private-synchronous:mods-capture",
+                    "--",
+                    "Screenshot preview" if preview else "Screenshot Tools",
+                    escape(text),
+                ],
+                None,
+            )
+        )
+    if prefs["sound"]:
+        commands.append(
+            (
+                [
+                    "/usr/bin/pw-play",
+                    "--raw",
+                    "--format=s16",
+                    "--channels=1",
+                    "--rate=48000",
+                    "-",
+                ],
+                audio(data["tone"], data["volume"]),
+            )
+        )
+    for cmd, pcm in commands:
+        try:
+            subprocess.run(cmd, input=pcm, capture_output=True, timeout=2)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def visual(style, prefs, message, reduced):
+    if os.environ.get("XDG_SESSION_TYPE") != "wayland" or not os.environ.get(
+        "WAYLAND_DISPLAY"
+    ):
+        return
+    os.environ.update(
+        QT_QPA_PLATFORM="wayland",
+        QT_WAYLAND_SHELL_INTEGRATION="layer-shell",
+        QT_QUICK_BACKEND="software",
+    )
+    from PyQt6.QtGui import QGuiApplication
+    from PyQt6.QtQml import QQmlApplicationEngine
+    from PyQt6.QtCore import QTimer, QUrl
+
+    app = QGuiApplication(["mods-screenshot-feedback"])
+    engine = QQmlApplicationEngine()
+    if reduced and style == "flash":
+        style = "glow"
+    config = dict(prefs, style=style, reduced=reduced, message=message)
+    engine.rootContext().setContextProperty("cue", config)
+    engine.load(QUrl.fromLocalFile(str(HERE.with_name("ScreenshotFeedback.qml"))))
+    if not engine.rootObjects():
+        return 1
+    QTimer.singleShot(prefs["duration"] + 35, app.quit)
+    return app.exec()
+
+
+def main(args):
+    if (
+        len(args) not in (1, 2)
+        or args[0] not in settings.EVENTS
+        or args[1:] not in ([], ["--preview"])
+    ):
+        return 2
+    data_home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    if (data_home / "desktop-mods/screenshot-tools.disabled").exists():
+        return 0
+    data = settings.load()
+    style = data["style"]
+    prefs = data["styles"][style]
+    message = settings.EVENTS[args[0]]
+    if prefs["sound"] or prefs["notification"]:
+        import threading
+
+        threading.Thread(
+            target=extras, args=(data, prefs, message, len(args) == 2)
+        ).start()
+    if style != "none":
+        return visual(style, prefs, message, data["reduced"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

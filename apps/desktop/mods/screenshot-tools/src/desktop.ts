@@ -1,5 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { tmpdir } from "node:os";
 
 async function run(command: string[], options: { input?: string | Uint8Array } = {}): Promise<{ code: number; stdout: Uint8Array }> {
@@ -14,6 +16,41 @@ async function run(command: string[], options: { input?: string | Uint8Array } =
 
 import { bridge } from "./bridge";
 
+const root = dirname(process.execPath);
+const bundled = process.platform === "linux" && existsSync(join(root, "release.json"));
+
+export function feedbackScript(): string | undefined {
+  if (!bundled) return;
+  const config = process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+  const script = join(root, "platforms/linux/scripts/screenshot-feedback");
+  if (existsSync(join(config, "mods/screenshot-feedback.json")) && existsSync(script)) return script;
+}
+
+export async function feedback(kind: "text" | "captured"): Promise<void> {
+  const script = feedbackScript();
+  if (!script) return;
+  try {
+    // A oneshot service stops all children on exit. Keep the cue alive only
+    // after the result is already usable, without delaying the clipboard.
+    await Bun.spawn([script, kind], { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited;
+  } catch { /* An optional cue cannot change the outcome of the operation. */ }
+}
+
+async function nativeRegion(): Promise<Uint8Array | null | undefined> {
+  if (!bundled || !process.env.WAYLAND_DISPLAY) return;
+  const data = process.env.XDG_DATA_HOME || join(homedir(), ".local/share");
+  const executable = join(root, "mods-kde-capture");
+  if (!existsSync(join(data, "applications/io.github.doview.mods.capture.desktop")) || !existsSync(executable)) return;
+  const proc = Bun.spawn([executable, "region"], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+  const bytes = new Uint8Array(await new Response(proc.stdout).arrayBuffer());
+  const code = await proc.exited;
+  if (code === 4) return null;
+  if (code === 3 || code === 127) return;
+  if (code || bytes.length < 45 || !Buffer.from(bytes.subarray(0, 8)).equals(Buffer.from("89504e470d0a1a0a", "hex")))
+    throw Error("The selection could not be captured.");
+  return bytes;
+}
+
 export async function captureRegion(): Promise<Uint8Array | null> {
   if (process.platform === "win32") {
     const proc = Bun.spawn(bridge("capture"), { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
@@ -21,6 +58,8 @@ export async function captureRegion(): Promise<Uint8Array | null> {
     if (await proc.exited !== 0) throw new Error("Could not capture a region.");
     return data.length ? data : null;
   }
+  const native = await nativeRegion();
+  if (native !== undefined) return native;
   const directory = await mkdtemp(join(tmpdir(), "luna-ocr-"));
   const path = join(directory, "capture.png");
   try {

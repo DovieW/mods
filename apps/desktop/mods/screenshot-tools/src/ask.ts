@@ -2,7 +2,7 @@ import { managed } from "./bridge";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { readConfig } from "./config";
-import { captureRegion } from "./desktop";
+import { captureRegion, feedback, feedbackScript } from "./desktop";
 import { appendHistory, formatHistory, readHistory } from "./history";
 import { modelByAlias } from "./models";
 import { infer, openOpenAIConversation, type AssistantTurn } from "./provider";
@@ -18,6 +18,7 @@ export async function askLuna(initialQuestion: string | undefined, alias: string
   const model = modelByAlias(alias ?? config.model);
   const region = image ? new Uint8Array(await readFile(image)) : await captureRegion();
   if (!region) return;
+  if (!image) void feedback("captured");
 
   if (web && !model.webSearch) throw new Error("Select a model with web search.");
   const webSearch = (config.askWebSearch || web) && Boolean(model.webSearch);
@@ -29,7 +30,7 @@ export async function askLuna(initialQuestion: string | undefined, alias: string
 
   try {
     await runQtDialog("Ask AI", askWindow, {
-      initialQuestion, webSearch, copyResponse: config.askCopyResponse,
+      initialQuestion, webSearch, feedback: feedbackScript(), copyResponse: config.askCopyResponse,
     }, async (message, signal) => {
       const { question } = submission.parse(message);
       if (model.responsesApi && !managed) {

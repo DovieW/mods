@@ -29,6 +29,8 @@ def address():
 def request(name, args):
     if name not in SHELL | IMAGES or not isinstance(args, list) or not all(isinstance(a, str) for a in args):
         raise ValueError("Unknown activation.")
+    if name == "screenshot capture" and args == ["--edit"]:
+        return {"action": name, "args": args}
     if name in IMAGES and args:
         if len(args) != 2 or args[0] != "--file":
             raise ValueError("Use --file PATH to select an image.")

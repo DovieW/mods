@@ -4,7 +4,7 @@ import { MODELS, PROVIDERS, modelByAlias, type Provider } from "./models";
 import { getConfiguredModel, readConfig, setConfiguredModel } from "./config";
 import { credentialExists, removeCredential, setCredential } from "./credentials";
 import { infer } from "./provider";
-import { captureRegion, commandAvailable, copyText, notify } from "./desktop";
+import { captureRegion, commandAvailable, copyText, notify, feedback } from "./desktop";
 import { readUsage, recordUsage, renderUsage, summarizeUsage } from "./usage";
 import { clearHistory, formatHistory, readHistory } from "./history";
 import { askLuna } from "./ask";
@@ -113,7 +113,7 @@ async function main(): Promise<void> {
     if (command === "extract") return console.log(args.includes("--json") ? JSON.stringify(output) : output.content);
     if (output.kind === "empty") return;
     await copyText(output.content);
-    await notify("Copied the result to your clipboard.");
+    await feedback("text");
     return;
   }
   if (command === "compare") {

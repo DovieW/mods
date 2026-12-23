@@ -184,6 +184,13 @@ def main():
             print("Image-path paste is ready.")
             return 0
         paste_path(save_image())
+        cue = Path(__file__).resolve().with_name("screenshot-feedback")
+        if cue.is_file():
+            try:
+                subprocess.Popen([cue, "inserted"], start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
         return 0
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         # Do not put clipboard contents or subprocess output in desktop notices.

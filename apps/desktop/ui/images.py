@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout)
 from catalog import ACTIONS, SYSTEM, BIN
 import image_source
+from capture_settings import feedback
 from symbols import icon, ACTIONS as ACTION_ICONS
 
 KEYS = {"T": "extract-text", "A": "ask", "W": "ask-web", "L": "translate", "M": "markup",
@@ -171,6 +172,8 @@ class ImageActions:
         self.dismiss()
         self.waiting = None if name in ("screenshot actions", "screenshot capture") else name.split()[1]
         if name == "screenshot capture":
+            if args == ["--edit"]:
+                self.waiting = "edit"
             self.capture()
             return
         if args:
@@ -234,11 +237,13 @@ class ImageActions:
         def done(value):
             if serial == self.request and not value[0].isNull():
                 self.accept(value)
+                if SYSTEM == "linux":
+                    feedback("captured")
         if SYSTEM == "windows":
             from windows import select_region
             select_region(self.desktop, done)
         else:
-            self.background(image_source.capture, done, lambda: self.desktop.error("Could not open Flameshot."))
+            self.background(image_source.capture, done, lambda: self.desktop.error("Could not capture a region. Check Screenshot Tools settings."))
 
     def perform(self, action):
         if self.loading:
@@ -265,8 +270,12 @@ class ImageActions:
                 path, _ = QFileDialog.getSaveFileName(None, "Save As", "Screenshot.png", "PNG (*.png);;JPEG (*.jpg *.jpeg)")
                 if path:
                     export(image, path)
+                    if SYSTEM == "linux":
+                        feedback("saved")
             elif action == "path":
                 QApplication.clipboard().setText(str(image_source.stage(image)))
+                if SYSTEM == "linux" and QApplication.clipboard().ownsClipboard():
+                    feedback("path")
             elif action in ("ask", "ask-web", "translate", "extract-text"):
                 self.desktop.check("ai providers")
                 self.ai_action(action, image)
@@ -316,6 +325,8 @@ class ImageActions:
                 output = json.loads(text)
                 if output["kind"] != "empty":
                     QApplication.clipboard().setText(output["content"])
+                    if SYSTEM == "linux" and QApplication.clipboard().ownsClipboard():
+                        feedback("text")
                     self.desktop.report("Extracted Text", output["content"])
             args = ["extract", path, "--json"]
         else:

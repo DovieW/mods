@@ -184,6 +184,10 @@ def dispatch(name, args, state, dry=False, as_json=False):
         return browser_status()
     if name == "android status":
         return {"protocol": "remote-send-v1", "source": "local compatibility data", "device_contacted": False}
+    if SYSTEM == "linux" and name == "screenshot capture" and args == ["--edit"]:
+        from capture_settings import registered
+        if not registered():
+            return execute(["/usr/bin/flameshot", "gui"])
     if name in ("home", "settings", "background", "clipboard history") or name.startswith("screenshot ") or name == "ai settings":
         from activation import activate
         return activate(name, args)
