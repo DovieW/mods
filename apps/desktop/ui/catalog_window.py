@@ -17,7 +17,7 @@ ROUTES = ["Home", "All Mods", "Favorites", "Recent Actions", "AI", "Devices", "S
 ICONS = ["user-home", "view-grid", "rating", "document-open-recent", "tools-wizard",
          "computer", "preferences-system", "utilities-system-monitor", "system-software-update"]
 MOD_ICONS = {
-    "window-drag": "transform-move",
+    "window-drag": "scaling",
     "link-routing": "internet-web-browser",
     "screenshot-tools": "camera-photo", "clipboard": "edit-paste", "safe-keystroke-paste": "input-keyboard",
     "keyboard-shortcuts": "preferences-desktop-keyboard", "battery-charging": "battery",
