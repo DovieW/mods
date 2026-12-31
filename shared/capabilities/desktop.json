@@ -1289,6 +1289,79 @@
       "tests": [
         "tests/test_link_routing.py"
       ]
+    },
+    {
+      "id": "window-drag",
+      "name": "Window Drag",
+      "category": "Desktop",
+      "portable": false,
+      "description": "Move or resize a window without aiming for its title bar or edges.",
+      "keywords": [
+        "altsnap",
+        "altdrag",
+        "alt",
+        "meta",
+        "windows",
+        "mouse",
+        "drag",
+        "move",
+        "resize",
+        "kwin"
+      ],
+      "actions": [
+        {
+          "id": "drag status",
+          "name": "Window Drag status",
+          "inputs": [],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "drag use",
+          "name": "Choose window drag key",
+          "inputs": [
+            "modifier"
+          ],
+          "outputs": [
+            "status"
+          ]
+        },
+        {
+          "id": "drag restore",
+          "name": "Restore window gestures",
+          "inputs": [],
+          "outputs": [
+            "status"
+          ]
+        }
+      ],
+      "platforms": [
+        "linux",
+        "windows"
+      ],
+      "requires": [
+        "linux:kreadconfig6",
+        "linux:kwriteconfig6",
+        "linux:qdbus6"
+      ],
+      "settings": [
+        "Window drag key"
+      ],
+      "access": [
+        "KDE mouse bindings or Windows mouse input"
+      ],
+      "background": "KDE handles gestures directly. Windows uses the tray while configured.",
+      "disabled": "Restore managed KDE bindings or stop Windows gestures.",
+      "limitations": "Requires KDE Plasma 6 or Windows. Alt may conflict with application shortcuts.",
+      "shortcuts": {},
+      "migration": 1,
+      "diagnostics": [
+        "runtime"
+      ],
+      "tests": [
+        "tests/test_window_drag.py"
+      ]
     }
   ]
 }

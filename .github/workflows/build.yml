@@ -39,6 +39,7 @@ jobs:
       - run: cargo test --locked
       - run: cargo build --locked --release
       - run: python packaging/build.py --output dist/installed
+      - run: python tests/windows_drag_smoke.py
       - run: python tests/screenshot_package.py dist/installed
       - run: python packaging/components.py dist/installed dist/packages
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

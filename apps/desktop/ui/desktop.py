@@ -34,6 +34,9 @@ class Desktop:
         try:
             self.check(action)
             if action == "background":
+                if SYSTEM == "windows":
+                    from window_drag import refresh
+                    refresh(QApplication.instance(), self.state)
                 return
             if action.startswith("screenshot "):
                 self.images.open(action, args)

@@ -113,3 +113,23 @@ starts off. No extension or background URL watcher is needed.
 Use `mods links status --json` to see the local profile directory IDs.
 For example, `mods links use "Profile 1"`, `mods links test` and
 `mods links restore` perform the corresponding actions.
+
+## Window Drag
+
+Open **All Mods → Window Drag** or run `mods settings window-drag`. Choose
+**Alt** or **Meta / Windows** and select **Use selected key**. Hold that key
+and drag inside a window. The left button moves it. The right button resizes
+it from the side or corner near the pointer. Release the button to finish.
+
+On KDE Plasma 6 these gestures normally work with Meta already. Changing the
+modifier also changes the key used with KDE's middle button and wheel actions.
+**Restore KDE settings** keeps changes you made separately. KDE continues
+handling the gestures after Desktop Mods closes.
+
+On Windows the gestures start off and run only while Desktop Mods is in the
+tray. Use normal, non-elevated windows. Maximized windows and the taskbar
+are excluded. Fixed windows can move but cannot resize. Disable competing
+mouse gestures in other tools first. **Turn off** stops the mouse listener.
+
+Use `mods drag status --json`, `mods drag use alt`, `mods drag use meta`
+or `mods drag restore`. Installing or upgrading leaves existing gestures alone.

@@ -81,6 +81,9 @@ class State:
             raise ValueError("Unknown mod")
         if self.enabled(name) == enable:
             return False
+        if name == "window-drag" and not enable:
+            from window_drag import configure
+            configure(self, None)
         if name == "link-routing" and not enable:
             from link_routing import restore
             restore(self)

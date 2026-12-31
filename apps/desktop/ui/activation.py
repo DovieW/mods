@@ -175,6 +175,8 @@ def serve():
 
     service.newConnection.connect(accept)
     desktop.listener = install_listener(app, desktop)
+    if SYSTEM == "windows":
+        desktop.present("background", [])
     desktop.tray, desktop.tray_menu = install_tray(app, desktop)
     token = DATA / ".ui-token"
     temp = DATA / (".ui-token-" + secrets.token_hex(6))

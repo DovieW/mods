@@ -17,6 +17,7 @@ ROUTES = ["Home", "All Mods", "Favorites", "Recent Actions", "AI", "Devices", "S
 ICONS = ["user-home", "view-grid", "rating", "document-open-recent", "tools-wizard",
          "computer", "preferences-system", "utilities-system-monitor", "system-software-update"]
 MOD_ICONS = {
+    "window-drag": "transform-move",
     "link-routing": "internet-web-browser",
     "screenshot-tools": "camera-photo", "clipboard": "edit-paste", "safe-keystroke-paste": "input-keyboard",
     "keyboard-shortcuts": "preferences-desktop-keyboard", "battery-charging": "battery",
@@ -274,6 +275,13 @@ class CatalogWindow(QMainWindow):
             page.addWidget(label(warning))
         if data["limitations"]:
             page.addWidget(label(data["limitations"]))
+        if name == "window-drag":
+            if enabled and data["available"]:
+                from window_drag import render
+                render(self, page)
+            else:
+                page.addStretch()
+            return
         if name == "link-routing":
             if enabled and data["available"]:
                 from link_window import render
@@ -391,6 +399,9 @@ class CatalogWindow(QMainWindow):
     def run(self, action):
         try:
             self.desktop.check(action)
+            if action.startswith("drag "):
+                self.open_settings("window-drag")
+                return
             if action in ("links use", "links status", "links restore"):
                 self.open_settings("link-routing")
                 return
